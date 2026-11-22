@@ -29,6 +29,11 @@ services:
 
   backend:
     build: ./backend
+    environment:
+      PENEDOMOVE_MQTT_BROKER_URL: tcp://mqtt:1883
+    depends_on:
+      mqtt:
+        condition: service_healthy
     ports:
       - "8080:8080"
     healthcheck:
@@ -46,6 +51,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  simulator:
+    build: ./simulator
+    environment:
+      MQTT_HOST: mqtt
+    depends_on:
+      mqtt:
+        condition: service_healthy
 
 volumes:
   db-data:
