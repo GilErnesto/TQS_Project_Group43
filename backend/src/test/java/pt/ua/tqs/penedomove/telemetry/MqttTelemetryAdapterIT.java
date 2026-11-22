@@ -1,0 +1,137 @@
+package pt.ua.tqs.penedomove.telemetry;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.eclipse.paho.mqttv5.client.MqttClient;
+import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
+import org.eclipse.paho.mqttv5.common.MqttMessage;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.MountableFile;
+
+@SpringBootTest
+@Testcontainers
+class MqttTelemetryAdapterIT {
+
+    private static final BlockingQueue<TelemetryReading> RECEIVED= new LinkedBlockingQueue<>();
+    private static final AtomicBoolean FAIL_NEXT= new AtomicBoolean(false);
+
+    @Container
+    static final GenericContainer<?> MOSQUITTO= new GenericContainer<>("eclipse-mosquitto:2")
+            .withExposedPorts(1883)
+            .withCopyFileToContainer(
+                    MountableFile.forHostPath(Path.of("..", "infra", "mosquitto", "mosquitto.conf")),
+                    "/mosquitto/config/mosquitto.conf")
+            .waitingFor(Wait.forLogMessage(".*running.*\\n", 1));
+
+    private static MqttClient publisher;
+
+    @Autowired
+    private MqttTelemetryAdapter adapter;
+
+    @DynamicPropertySource
+    static void brokerUrl(DynamicPropertyRegistry registry) {
+        registry.add("penedomove.mqtt.broker-url", MqttTelemetryAdapterIT::brokerUrl);
+    }
+
+    @BeforeAll
+    static void connectPublisher() throws Exception {
+        publisher= new MqttClient(brokerUrl(), "it-publisher", new MemoryPersistence());
+        publisher.connect();
+    }
+
+    @AfterAll
+    static void disconnectPublisher() throws Exception {
+        publisher.disconnect();
+        publisher.close();
+    }
+
+    @BeforeEach
+    void awaitSubscriptionAndClear() throws Exception {
+        for (int attempt= 0; attempt < 100 && !adapter.isSubscribed(); attempt++) {
+            Thread.sleep(100);
+        }
+        assertThat(adapter.isSubscribed()).as("adapter subscribed to the telemetry topic").isTrue();
+        RECEIVED.clear();
+        FAIL_NEXT.set(false);
+    }
+
+    @Test
+    void validReadingReachesTheHandlerWithinFiveSeconds() throws Exception {
+        var sentAt= System.nanoTime();
+
+        publish("EB-001", TelemetrySamples.VALID);
+
+        var reading= RECEIVED.poll(5, TimeUnit.SECONDS);
+        assertThat(reading).isNotNull();
+        assertThat(reading.vehicleId()).isEqualTo("EB-001");
+        assertThat(reading.batteryPercent()).isEqualTo(87);
+        assertThat(Duration.ofNanos(System.nanoTime() - sentAt)).isLessThan(Duration.ofSeconds(5));
+    }
+
+    @Test
+    void invalidPayloadIsDiscardedAndLaterReadingsStillArrive() throws Exception {
+        publish("EB-009", "not-json");
+        publish("EB-009", TelemetrySamples.VALID.replace("\"batteryPercent\":87", "\"batteryPercent\":101"));
+        publish("EB-002", TelemetrySamples.VALID.replace("EB-001", "EB-002"));
+
+        var reading= RECEIVED.poll(5, TimeUnit.SECONDS);
+        assertThat(reading).isNotNull();
+        assertThat(reading.vehicleId()).isEqualTo("EB-002");
+        assertThat(RECEIVED).isEmpty();
+    }
+
+    @Test
+    void failingHandlerDoesNotStopTheAdapter() throws Exception {
+        FAIL_NEXT.set(true);
+        publish("EB-003", TelemetrySamples.VALID.replace("EB-001", "EB-003"));
+        publish("EB-004", TelemetrySamples.VALID.replace("EB-001", "EB-004"));
+
+        var reading= RECEIVED.poll(5, TimeUnit.SECONDS);
+        assertThat(reading).isNotNull();
+        assertThat(reading.vehicleId()).isEqualTo("EB-004");
+    }
+
+    private static void publish(String vehicleId, String payload) throws Exception {
+        var message= new MqttMessage(payload.getBytes(StandardCharsets.UTF_8));
+        message.setQos(1);
+        publisher.publish("penedomove/telemetry/" + vehicleId, message);
+    }
+
+    private static String brokerUrl() {
+        return "tcp://" + MOSQUITTO.getHost() + ":" + MOSQUITTO.getMappedPort(1883);
+    }
+
+    @TestConfiguration
+    static class CapturingHandlerConfig {
+
+        @Bean
+        TelemetryHandler capturingHandler() {
+            return reading -> {
+                if (FAIL_NEXT.getAndSet(false)) {
+                    throw new IllegalStateException("handler failure on purpose");
+                }
+                RECEIVED.add(reading);
+            };
+        }
+    }
+}
