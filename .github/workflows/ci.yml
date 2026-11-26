@@ -21,7 +21,14 @@ jobs:
           cache: pip
           cache-dependency-path: simulator/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: pytest
+      - run: pytest --junitxml=test-results/simulator.xml
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: simulator-results
+          path: simulator/test-results/
+          retention-days: 1
 
   build:
     runs-on: ubuntu-latest
@@ -41,6 +48,15 @@ jobs:
 
       - name: Build, test and coverage
         run: mvn -B verify
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backend-results
+          path: |
+            backend/target/surefire-reports/TEST-*.xml
+            backend/target/failsafe-reports/TEST-*.xml
+          retention-days: 1
 
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
@@ -93,3 +109,45 @@ jobs:
           "-Dsonar.coverage.exclusions=**/PenedoMoveApplication.java"
           -Dsonar.qualitygate.wait=true
           -Dsonar.qualitygate.timeout=300
+
+  xray:
+    needs: [build, simulator]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
+      XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+    steps:
+      - name: Require Xray settings
+        run: |
+          if [ -z "$XRAY_CLIENT_ID" ] || [ -z "$XRAY_CLIENT_SECRET" ]; then
+            echo "::error::Set the XRAY_CLIENT_ID and XRAY_CLIENT_SECRET secrets"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+          pattern: '*-results'
+          merge-multiple: true
+
+      - name: Merge JUnit reports
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          root = ET.Element('testsuites')
+          for f in sorted(glob.glob('results/**/*.xml', recursive=True)):
+              r = ET.parse(f).getroot()
+              root.extend([r] if r.tag == 'testsuite' else r.findall('testsuite'))
+          ET.ElementTree(root).write('junit.xml', encoding='utf-8', xml_declaration=True)
+          print(len(root), 'test suites merged')
+          PY
+
+      - name: Import results into Xray
+        run: |
+          token=$(curl -sSf -H "Content-Type: application/json" -X POST \
+            --data "{\"client_id\":\"$XRAY_CLIENT_ID\",\"client_secret\":\"$XRAY_CLIENT_SECRET\"}" \
+            https://xray.cloud.getxray.app/api/v2/authenticate | tr -d '"')
+          curl -sSf -H "Content-Type: text/xml" -H "Authorization: Bearer $token" \
+            --data-binary @junit.xml \
+            "https://xray.cloud.getxray.app/api/v2/import/execution/junit?projectKey=SCRUM"
