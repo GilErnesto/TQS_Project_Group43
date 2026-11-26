@@ -42,9 +42,19 @@ jobs:
       - name: Build, test and coverage
         run: mvn -B verify
 
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        with:
+          name: backend-analysis
+          path: |
+            backend/target/classes
+            backend/target/site/jacoco/jacoco.xml
+          retention-days: 1
+
   sonar:
+    needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tqs-vm]
     defaults:
       run:
         working-directory: backend
@@ -69,9 +79,14 @@ jobs:
           java-version: 21
           cache: maven
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: backend-analysis
+          path: backend/target
+
       - name: SonarQube analysis and quality gate
         run: >
-          mvn -B verify
+          mvn -B
           org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar
           -Dsonar.projectKey=tqs-group43
           -Dsonar.projectName=PenedoMove
