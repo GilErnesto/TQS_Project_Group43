@@ -79,6 +79,7 @@ jobs:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - name: Require Sonar settings
+        working-directory: .
         run: |
           if [ -z "$SONAR_HOST_URL" ] || [ -z "$SONAR_TOKEN" ]; then
             echo "::error::Set the SONAR_HOST_URL variable and the SONAR_TOKEN secret"
