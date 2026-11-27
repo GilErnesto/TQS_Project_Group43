@@ -152,3 +152,79 @@ jobs:
           curl -sSf -H "Content-Type: text/xml" -H "Authorization: Bearer $token" \
             --data-binary @junit.xml \
             "https://xray.cloud.getxray.app/api/v2/import/execution/junit?projectKey=SCRUM"
+
+  images:
+    needs: [build, simulator]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push images
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for service in backend frontend simulator; do
+            docker build \
+              --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+              -t "$prefix/$service:$GITHUB_SHA" \
+              -t "$prefix/$service:latest" \
+              "$service"
+            docker push --all-tags "$prefix/$service"
+          done
+
+  deploy:
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, tqs-vm]
+    permissions:
+      contents: read
+      packages: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      COMPOSE_ENV_FILE: /srv/penedomove/.env
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the VM is ready
+        run: |
+          if [ ! -f "$COMPOSE_ENV_FILE" ]; then
+            echo "::error::Missing $COMPOSE_ENV_FILE. Run infra/vm/deploy-setup.sh on the VM"
+            exit 1
+          fi
+          if ! docker version >/dev/null 2>&1; then
+            echo "::error::The runner user cannot use Docker. Run infra/vm/deploy-setup.sh on the VM"
+            exit 1
+          fi
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - name: Pull images and start the stack
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          compose="docker compose -p penedomove --env-file $COMPOSE_ENV_FILE -f docker-compose.yml -f docker-compose.prod.yml"
+          $compose pull
+          $compose up -d --no-build --remove-orphans --wait
+
+      - name: Smoke test
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 http://localhost:8080/actuator/health
+          curl -fsS --retry 5 --retry-delay 3 -o /dev/null http://localhost/
+
+      - name: Remove unused images
+        run: docker image prune -f
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
