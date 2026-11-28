@@ -89,7 +89,7 @@ class VehicleStateServiceTest {
         service.handle(reading("EB-001", 80, "MOTOR"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.MAINTENANCE);
-        assertThat(events).isEmpty();
+        assertThat(events).containsExactly(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", NOW));
     }
 
     @Test
@@ -133,7 +133,8 @@ class VehicleStateServiceTest {
         service.handle(reading("EB-001", 70, "BRAKE"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.MAINTENANCE);
-        assertThat(events).containsExactly(new ActiveTripFaulted("EB-001", "BRAKE"));
+        assertThat(events).containsExactly(
+                new VehicleFaulted("EB-001", "HUB-01", "BRAKE", NOW), new ActiveTripFaulted("EB-001", "BRAKE"));
     }
 
     @Test
@@ -143,7 +144,8 @@ class VehicleStateServiceTest {
         service.handle(reading("EB-001", 70, "MOTOR"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.MAINTENANCE);
-        assertThat(events).containsExactly(new ReservationAtRisk("EB-001"));
+        assertThat(events).containsExactly(
+                new VehicleFaulted("EB-001", "HUB-01", "MOTOR", NOW), new ReservationAtRisk("EB-001"));
     }
 
     @Test
@@ -175,6 +177,26 @@ class VehicleStateServiceTest {
         var vehicle= repository.findById("EB-001").orElseThrow();
         assertThat(vehicle.batteryPercent()).isEqualTo(64);
         assertThat(vehicle.lastReadingAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void faultWithoutHubStillRaisesFaultEvent() {
+        known("EB-001", VehicleState.AVAILABLE);
+
+        service.handle(new TelemetryReading("EB-001", NOW, 80, 40.64, -8.65, null, false, "GPS"));
+
+        assertThat(events).containsExactly(new VehicleFaulted("EB-001", null, "GPS", NOW));
+    }
+
+    @Test
+    void repeatedFaultReadingsRaiseOnlyOneFaultEvent() {
+        known("EB-001", VehicleState.AVAILABLE);
+
+        service.handle(reading("EB-001", 80, "MOTOR"));
+        service.handle(reading("EB-001", 80, "MOTOR"));
+        service.handle(reading("EB-001", 80, "BRAKE"));
+
+        assertThat(events).hasSize(1);
     }
 
     @Test
