@@ -1,6 +1,7 @@
 package pt.ua.tqs.penedomove.alert;
 
 import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,10 +12,15 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.tqs.penedomove.security.SecurityConfig;
 
 @WebMvcTest(FaultAlertController.class)
+@Import(SecurityConfig.class)
+@WithMockUser(roles= "TECHNICIAN")
 class FaultAlertControllerTest {
 
     private static final FaultAlert ALERT= new FaultAlert(
@@ -30,7 +36,7 @@ class FaultAlertControllerTest {
     void listShowsVehicleHubFaultAndReadingTime() throws Exception {
         given(service.openAlerts()).willReturn(List.of(ALERT));
 
-        mvc.perform(get("/api/alerts"))
+        mvc.perform(get("/api/technician/alerts"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("a1"))
                 .andExpect(jsonPath("$[0].vehicleId").value("EB-001"))
@@ -45,7 +51,7 @@ class FaultAlertControllerTest {
         given(service.openTicket("a1")).willReturn(new FaultAlert(
                 "a1", "EB-001", "HUB-01", "MOTOR", ALERT.readingAt(), AlertStatus.TICKETED, "T-1"));
 
-        mvc.perform(post("/api/alerts/a1/ticket"))
+        mvc.perform(post("/api/technician/alerts/a1/ticket").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("TICKETED"))
                 .andExpect(jsonPath("$.ticketId").value("T-1"));
@@ -55,20 +61,20 @@ class FaultAlertControllerTest {
     void unknownAlertIsNotFound() throws Exception {
         given(service.openTicket("x")).willThrow(new AlertNotFoundException("x"));
 
-        mvc.perform(post("/api/alerts/x/ticket")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/technician/alerts/x/ticket").with(csrf())).andExpect(status().isNotFound());
     }
 
     @Test
     void alreadyTicketedAlertIsConflict() throws Exception {
         given(service.openTicket("a1")).willThrow(new AlertAlreadyTicketedException("a1"));
 
-        mvc.perform(post("/api/alerts/a1/ticket")).andExpect(status().isConflict());
+        mvc.perform(post("/api/technician/alerts/a1/ticket").with(csrf())).andExpect(status().isConflict());
     }
 
     @Test
     void missingTicketingIsNotImplemented() throws Exception {
         given(service.openTicket("a1")).willThrow(new TicketingUnavailableException());
 
-        mvc.perform(post("/api/alerts/a1/ticket")).andExpect(status().isNotImplemented());
+        mvc.perform(post("/api/technician/alerts/a1/ticket").with(csrf())).andExpect(status().isNotImplemented());
     }
 }

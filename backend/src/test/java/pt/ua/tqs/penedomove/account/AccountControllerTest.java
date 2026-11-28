@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,11 +13,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.tqs.penedomove.security.SecurityConfig;
 
 @WebMvcTest(AccountController.class)
+@Import(SecurityConfig.class)
 class AccountControllerTest {
 
     @Autowired
@@ -30,7 +34,7 @@ class AccountControllerTest {
         given(service.register("Emma Clarke", "emma@example.com", "correct-horse"))
                 .willReturn(new Account("a1", "Emma Clarke", "emma@example.com", "$2a$secret", Role.USER));
 
-        mvc.perform(post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content(body(
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
                         "Emma Clarke", "emma@example.com", "correct-horse", "true")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value("a1"))
@@ -73,7 +77,7 @@ class AccountControllerTest {
     void alreadyRegisteredEmailIsConflictWithAClearMessage() throws Exception {
         given(service.register(any(), any(), any())).willThrow(new EmailAlreadyRegisteredException("emma@example.com"));
 
-        mvc.perform(post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content(body(
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
                         "Emma", "emma@example.com", "correct-horse", "true")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("The email emma@example.com is already registered"));
@@ -83,14 +87,14 @@ class AccountControllerTest {
     void weakPasswordIsRefusedWithTheMinimumLength() throws Exception {
         given(service.register(any(), any(), any())).willThrow(new WeakPasswordException(8));
 
-        mvc.perform(post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content(body(
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
                         "Emma", "emma@example.com", "short", "true")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("The password must have at least 8 characters"));
     }
 
     private void refused(String json) throws Exception {
-        mvc.perform(post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content(json))
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").isNotEmpty());
         verify(service, never()).register(any(), any(), any());

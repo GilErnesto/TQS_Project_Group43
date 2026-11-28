@@ -1,6 +1,7 @@
 package pt.ua.tqs.penedomove.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -61,7 +62,7 @@ class RegistrationFlowTest {
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder register(
             String email, String password, boolean acceptedTerms) {
-        return post("/api/accounts").contentType(MediaType.APPLICATION_JSON).content(
+        return post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
                 "{\"name\":\"Emma\",\"email\":\"%s\",\"password\":\"%s\",\"acceptedTerms\":%s}"
                         .formatted(email, password, acceptedTerms));
     }

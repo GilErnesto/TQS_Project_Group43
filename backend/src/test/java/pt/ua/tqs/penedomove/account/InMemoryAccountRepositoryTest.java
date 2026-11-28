@@ -33,4 +33,26 @@ class InMemoryAccountRepositoryTest {
     void unknownEmailIsNotFound() {
         assertThat(new InMemoryAccountRepository().findByEmail("none@example.com")).isEmpty();
     }
+
+    @Test
+    void findByIdLocatesAnAccountAndUnknownIdIsEmpty() {
+        var repository= new InMemoryAccountRepository();
+        var account= account("1", "emma@example.com");
+        repository.add(account);
+
+        assertThat(repository.findById("1")).contains(account);
+        assertThat(repository.findById("2")).isEmpty();
+    }
+
+    @Test
+    void replaceSwapsTheAccountWithTheSameEmail() {
+        var repository= new InMemoryAccountRepository();
+        repository.add(account("1", "emma@example.com"));
+        var promoted= new Account("1", "Emma", "emma@example.com", "hash", Role.ADMIN);
+
+        repository.replace(promoted);
+
+        assertThat(repository.findByEmail("emma@example.com")).contains(promoted);
+        assertThat(repository.findById("1")).contains(promoted);
+    }
 }
