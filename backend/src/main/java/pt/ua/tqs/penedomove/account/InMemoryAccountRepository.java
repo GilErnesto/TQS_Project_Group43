@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.account;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +19,11 @@ class InMemoryAccountRepository implements AccountRepository {
     @Override
     public Optional<Account> findById(String id) {
         return accountsByEmail.values().stream().filter(account -> account.id().equals(id)).findFirst();
+    }
+
+    @Override
+    public List<Account> findByClientId(String clientId) {
+        return accountsByEmail.values().stream().filter(account -> clientId.equals(account.clientId())).toList();
     }
 
     @Override
