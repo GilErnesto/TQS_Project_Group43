@@ -35,7 +35,7 @@ class RegistrationService {
         }
         var normalizedEmail= email.trim().toLowerCase(Locale.ROOT);
         var account= new Account(
-                UUID.randomUUID().toString(), name, normalizedEmail, passwordEncoder.encode(password), Role.USER, null);
+                UUID.randomUUID().toString(), name, normalizedEmail, passwordEncoder.encode(password), Role.USER, null, AccountStatus.ACTIVE);
         if (!repository.add(account)) {
             throw new EmailAlreadyRegisteredException(normalizedEmail);
         }

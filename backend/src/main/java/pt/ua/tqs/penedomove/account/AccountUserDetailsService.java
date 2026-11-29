@@ -21,8 +21,9 @@ class AccountUserDetailsService implements UserDetailsService {
         var account= repository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
         return User.withUsername(account.email())
-                .password(account.passwordHash())
+                .password(account.passwordHash() == null ? "" : account.passwordHash())
                 .roles(account.role().name())
+                .disabled(account.status() != AccountStatus.ACTIVE)
                 .build();
     }
 }
