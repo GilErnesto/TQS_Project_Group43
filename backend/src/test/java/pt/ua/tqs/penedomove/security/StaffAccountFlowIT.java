@@ -28,13 +28,16 @@ import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.mail.SimulatedEmailSender;
 import pt.ua.tqs.penedomove.organisation.Client;
 import pt.ua.tqs.penedomove.organisation.ClientRepository;
+import pt.ua.tqs.penedomove.organisation.ClientType;
+import pt.ua.tqs.penedomove.testdata.Fixtures;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleRepository;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
+import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class StaffAccountFlowTest {
+class StaffAccountFlowIT {
 
     private static final Pattern TOKEN= Pattern.compile("token=([A-Za-z0-9_-]+)");
 
@@ -118,14 +121,15 @@ class StaffAccountFlowTest {
 
     @Test
     void clientManagerIsLinkedToOneClientAndSeesOnlyThatOrganisation() throws Exception {
-        clients.save(new Client("staff-org", "Staff Org"));
-        vehicles.save(new Vehicle("SO-1", VehicleState.AVAILABLE, 90, null, "staff-org", false));
-        vehicles.save(new Vehicle("OTHER-1", VehicleState.AVAILABLE, 90, null, "other-org", false));
+        var staffOrg= UUID.randomUUID().toString();
+        clients.save(new Client(staffOrg, "Staff Org", ClientType.MUNICIPALITY));
+        vehicles.save(new Vehicle("SO-1", VehicleState.AVAILABLE, 90, null, staffOrg, VehicleType.E_BIKE));
+        vehicles.save(new Vehicle("OTHER-1", VehicleState.AVAILABLE, 90, null, Fixtures.OTHER_DEMO_CLIENT, VehicleType.E_BIKE));
         var admin= login("admin", "admin");
 
-        createStaff(admin, "Carlos", "carlos@staff.test", "CLIENT_MANAGER", "staff-org")
+        createStaff(admin, "Carlos", "carlos@staff.test", "CLIENT_MANAGER", staffOrg)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.clientId").value("staff-org"));
+                .andExpect(jsonPath("$.clientId").value(staffOrg));
         setPassword(tokenSentTo("carlos@staff.test"), "his-own-secret").andExpect(status().isNoContent());
 
         var manager= login("carlos@staff.test", "his-own-secret");

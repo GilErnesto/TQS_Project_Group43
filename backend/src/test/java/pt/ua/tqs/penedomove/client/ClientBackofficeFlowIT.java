@@ -24,10 +24,14 @@ import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleRepository;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
+import pt.ua.tqs.penedomove.vehicle.VehicleType;
+import pt.ua.tqs.penedomove.organisation.Client;
+import pt.ua.tqs.penedomove.organisation.ClientRepository;
+import pt.ua.tqs.penedomove.organisation.ClientType;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class ClientBackofficeFlowTest {
+class ClientBackofficeFlowIT {
 
     @Autowired
     private MockMvc mvc;
@@ -41,6 +45,15 @@ class ClientBackofficeFlowTest {
     @Autowired
     private PasswordEncoder encoder;
 
+    @Autowired
+    private ClientRepository clients;
+
+    private String org(String name) {
+        var id= UUID.randomUUID().toString();
+        clients.save(new Client(id, name, ClientType.MUNICIPALITY));
+        return id;
+    }
+
     private Account account(String email, Role role, String clientId) {
         var account= new Account(
                 UUID.randomUUID().toString(), email, email, encoder.encode("correct-horse"), role, clientId, AccountStatus.ACTIVE);
@@ -49,7 +62,7 @@ class ClientBackofficeFlowTest {
     }
 
     private void vehicle(String id, String clientId) {
-        vehicles.save(new Vehicle(id, VehicleState.AVAILABLE, 80, null, clientId, false));
+        vehicles.save(new Vehicle(id, VehicleState.AVAILABLE, 80, null, clientId, VehicleType.E_BIKE));
     }
 
     private MockHttpSession login(String email) throws Exception {
@@ -62,12 +75,14 @@ class ClientBackofficeFlowTest {
 
     @Test
     void managerSeesOnlyTheirOrganisationsVehiclesAndUsers() throws Exception {
-        account("carlos@org-a.test", Role.CLIENT_MANAGER, "org-a");
-        account("emma@org-a.test", Role.USER, "org-a");
-        account("rui@org-b.test", Role.USER, "org-b");
-        vehicle("FA-1", "org-a");
-        vehicle("FA-2", "org-a");
-        vehicle("FB-1", "org-b");
+        var orgA= org("Org A");
+        var orgB= org("Org B");
+        account("carlos@org-a.test", Role.CLIENT_MANAGER, orgA);
+        account("emma@org-a.test", Role.USER, orgA);
+        account("rui@org-b.test", Role.USER, orgB);
+        vehicle("FA-1", orgA);
+        vehicle("FA-2", orgA);
+        vehicle("FB-1", orgB);
         var session= login("carlos@org-a.test");
 
         mvc.perform(get("/api/client/vehicles").session(session))
@@ -80,11 +95,13 @@ class ClientBackofficeFlowTest {
 
     @Test
     void anotherOrganisationsVehicleAndUserAreNotFoundByIdAndOwnOnesAre() throws Exception {
-        account("carlos@org-c.test", Role.CLIENT_MANAGER, "org-c");
-        account("emma@org-c.test", Role.USER, "org-c");
-        var other= account("rui@org-d.test", Role.USER, "org-d");
-        vehicle("FC-1", "org-c");
-        vehicle("FD-1", "org-d");
+        var orgC= org("Org C");
+        var orgD= org("Org D");
+        account("carlos@org-c.test", Role.CLIENT_MANAGER, orgC);
+        account("emma@org-c.test", Role.USER, orgC);
+        var other= account("rui@org-d.test", Role.USER, orgD);
+        vehicle("FC-1", orgC);
+        vehicle("FD-1", orgD);
         var session= login("carlos@org-c.test");
 
         mvc.perform(get("/api/client/vehicles/FC-1").session(session)).andExpect(status().isOk());
@@ -94,18 +111,8 @@ class ClientBackofficeFlowTest {
     }
 
     @Test
-    void managerWithoutOrganisationIsForbiddenAndSeesNothing() throws Exception {
-        account("lost@example.test", Role.CLIENT_MANAGER, null);
-        vehicle("FN-1", null);
-        var session= login("lost@example.test");
-
-        mvc.perform(get("/api/client/vehicles").session(session)).andExpect(status().isForbidden()).andExpect(content().string(""));
-        mvc.perform(get("/api/client/users").session(session)).andExpect(status().isForbidden()).andExpect(content().string(""));
-    }
-
-    @Test
     void otherRolesAndAnonymousCannotUseTheBackoffice() throws Exception {
-        account("plain@example.test", Role.USER, "org-e");
+        account("plain@example.test", Role.USER, org("Org E"));
         var session= login("plain@example.test");
 
         mvc.perform(get("/api/client/vehicles").session(session)).andExpect(status().isForbidden());

@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class AccessControlTest {
+class AccessControlIT {
 
     private static final Map<String, String> AREA_OF_ROLE= Map.of(
             "USER", "/api/user/area",

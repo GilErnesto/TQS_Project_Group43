@@ -7,17 +7,26 @@ import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 import org.mockito.Mockito;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import pt.ua.tqs.penedomove.mail.SimulatedEmailSender;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 
-class PasswordSetupServiceTest {
+@SpringBootTest
+@Transactional
+class PasswordSetupServiceIT {
 
     private final BCryptPasswordEncoder encoder= new BCryptPasswordEncoder(4);
     private final MutableClock clock= new MutableClock(Instant.parse("2026-11-29T10:00:00Z"));
 
-    private InMemoryAccountRepository accounts;
+    @Autowired
+    private AccountRepository accounts;
+    @Autowired
+    private PasswordSetupTokenRepository tokens;
+
     private AccountAdministrationService administration;
     private PasswordSetupService service;
     private SimulatedEmailSender mailer;
@@ -26,8 +35,6 @@ class PasswordSetupServiceTest {
 
     @BeforeEach
     void setUp() {
-        accounts= new InMemoryAccountRepository();
-        var tokens= new InMemoryPasswordSetupTokenRepository();
         mailer= new SimulatedEmailSender();
         administration= new AccountAdministrationService(
                 accounts, tokens, mailer, Mockito.mock(ResidentService.class), clock, "http://app.test",

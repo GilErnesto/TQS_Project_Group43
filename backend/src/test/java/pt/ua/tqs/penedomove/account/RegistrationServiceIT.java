@@ -11,22 +11,28 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.penedomove.testdata.Fixtures;
 import org.mockito.Mockito;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.resident.UnknownClientException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-class RegistrationServiceTest {
+@SpringBootTest
+@Transactional
+class RegistrationServiceIT {
 
     private final BCryptPasswordEncoder encoder= new BCryptPasswordEncoder(4);
 
-    private InMemoryAccountRepository repository;
+    @Autowired
+    private AccountRepository repository;
     private RegistrationService service;
     private ResidentService residents;
 
     @BeforeEach
     void setUp() {
-        repository= new InMemoryAccountRepository();
         residents= Mockito.mock(ResidentService.class);
         service= new RegistrationService(repository, encoder, residents, 8);
     }
@@ -98,10 +104,10 @@ class RegistrationServiceTest {
 
     @Test
     void withAClientTheAccountIsCreatedAndAResidentRequestIsMade() {
-        var account= service.register("Emma", "emma@example.com", "correct-horse", "A");
+        var account= service.register("Emma", "emma@example.com", "correct-horse", Fixtures.DEMO_CLIENT);
 
-        verify(residents).requireClient("A");
-        verify(residents).request(account.id(), "A");
+        verify(residents).requireClient(Fixtures.DEMO_CLIENT);
+        verify(residents).request(account.id(), Fixtures.DEMO_CLIENT);
     }
 
     @Test
@@ -119,7 +125,7 @@ class RegistrationServiceTest {
     void duplicateEmailMakesNoResidentRequest() {
         service.register("Emma", "emma@example.com", "correct-horse", null);
 
-        assertThatThrownBy(() -> service.register("Other", "emma@example.com", "correct-horse", "A"))
+        assertThatThrownBy(() -> service.register("Other", "emma@example.com", "correct-horse", Fixtures.DEMO_CLIENT))
                 .isInstanceOf(EmailAlreadyRegisteredException.class);
 
         verify(residents, never()).request(any(), any());

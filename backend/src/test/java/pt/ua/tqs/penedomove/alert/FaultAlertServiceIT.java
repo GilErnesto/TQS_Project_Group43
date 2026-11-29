@@ -10,21 +10,28 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.vehicle.VehicleFaulted;
 
-class FaultAlertServiceTest {
+@SpringBootTest
+@Transactional
+class FaultAlertServiceIT {
+
+    private static final java.util.Set<String> TEST_VEHICLES= java.util.Set.of("EB-001", "EB-002");
 
     private static final Instant T1= Instant.parse("2026-11-28T10:00:00Z");
     private static final Instant T2= Instant.parse("2026-11-28T10:05:00Z");
 
-    private InMemoryFaultAlertRepository repository;
+    @Autowired
+    private FaultAlertRepository repository;
     private List<String> ticketRequests;
     private TicketOpener opener;
     private FaultAlertService service;
 
     @BeforeEach
     void setUp() {
-        repository= new InMemoryFaultAlertRepository();
         ticketRequests= new ArrayList<>();
         opener= alert -> {
             ticketRequests.add(alert.id());
@@ -37,7 +44,7 @@ class FaultAlertServiceTest {
     void faultEventCreatesOpenAlertWithVehicleHubFaultAndReadingTime() {
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
 
-        assertThat(service.openAlerts()).singleElement().satisfies(alert -> {
+        assertThat(service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).singleElement().satisfies(alert -> {
             assertThat(alert.id()).isNotBlank();
             assertThat(alert.vehicleId()).isEqualTo("EB-001");
             assertThat(alert.hubId()).isEqualTo("HUB-01");
@@ -52,7 +59,7 @@ class FaultAlertServiceTest {
     void alertWithoutHubIsStillCreated() {
         service.onVehicleFaulted(new VehicleFaulted("EB-001", null, "GPS", T1));
 
-        assertThat(service.openAlerts()).singleElement().satisfies(alert -> assertThat(alert.hubId()).isNull());
+        assertThat(service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).singleElement().satisfies(alert -> assertThat(alert.hubId()).isNull());
     }
 
     @Test
@@ -60,13 +67,13 @@ class FaultAlertServiceTest {
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         service.onVehicleFaulted(new VehicleFaulted("EB-002", "HUB-01", "BRAKE", T2));
 
-        assertThat(service.openAlerts()).extracting(FaultAlert::vehicleId).containsExactly("EB-002", "EB-001");
+        assertThat(service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).extracting(FaultAlert::vehicleId).containsExactly("EB-002", "EB-001");
     }
 
     @Test
     void openingTicketMarksAlertTicketedAndStoresTicketId() {
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
-        var id= service.openAlerts().get(0).id();
+        var id= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
 
         var updated= service.openTicket(id);
 
@@ -79,11 +86,11 @@ class FaultAlertServiceTest {
     void ticketedAlertLeavesTheOpenList() {
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         service.onVehicleFaulted(new VehicleFaulted("EB-002", "HUB-01", "BRAKE", T2));
-        var first= service.openAlerts().get(1).id();
+        var first= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(1).id();
 
         service.openTicket(first);
 
-        assertThat(service.openAlerts()).extracting(FaultAlert::vehicleId).containsExactly("EB-002");
+        assertThat(service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).extracting(FaultAlert::vehicleId).containsExactly("EB-002");
     }
 
     @Test
@@ -95,7 +102,7 @@ class FaultAlertServiceTest {
     @Test
     void openingTicketTwiceFailsAndOpensOnlyOne() {
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
-        var id= service.openAlerts().get(0).id();
+        var id= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
         service.openTicket(id);
 
         assertThatThrownBy(() -> service.openTicket(id)).isInstanceOf(AlertAlreadyTicketedException.class);
@@ -106,10 +113,10 @@ class FaultAlertServiceTest {
     void openingTicketWithoutAnOpenerFailsAndKeepsAlertOpen() {
         var withoutOpener= new FaultAlertService(repository, provider(null));
         withoutOpener.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
-        var id= withoutOpener.openAlerts().get(0).id();
+        var id= withoutOpener.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
 
         assertThatThrownBy(() -> withoutOpener.openTicket(id)).isInstanceOf(TicketingUnavailableException.class);
-        assertThat(withoutOpener.openAlerts()).hasSize(1);
+        assertThat(withoutOpener.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).hasSize(1);
     }
 
     @Test
@@ -118,10 +125,10 @@ class FaultAlertServiceTest {
             throw new IllegalStateException("ticket system down");
         }));
         failing.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
-        var id= failing.openAlerts().get(0).id();
+        var id= failing.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
 
         assertThatThrownBy(() -> failing.openTicket(id)).isInstanceOf(IllegalStateException.class);
-        assertThat(failing.openAlerts()).hasSize(1);
+        assertThat(failing.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).hasSize(1);
     }
 
     private static ObjectProvider<TicketOpener> provider(TicketOpener opener) {

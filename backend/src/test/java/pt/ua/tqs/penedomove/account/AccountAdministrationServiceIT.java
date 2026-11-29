@@ -8,24 +8,30 @@ import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 import org.mockito.Mockito;
 import pt.ua.tqs.penedomove.mail.SimulatedEmailSender;
+import pt.ua.tqs.penedomove.testdata.Fixtures;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.resident.UnknownClientException;
 
-class AccountAdministrationServiceTest {
+@SpringBootTest
+@Transactional
+class AccountAdministrationServiceIT {
 
     private static final Instant NOW= Instant.parse("2026-11-29T10:00:00Z");
 
-    private InMemoryAccountRepository accounts;
-    private InMemoryPasswordSetupTokenRepository tokens;
+    @Autowired
+    private AccountRepository accounts;
+    @Autowired
+    private PasswordSetupTokenRepository tokens;
     private SimulatedEmailSender mailer;
     private AccountAdministrationService service;
 
     @BeforeEach
     void setUp() {
-        accounts= new InMemoryAccountRepository();
-        tokens= new InMemoryPasswordSetupTokenRepository();
         mailer= new SimulatedEmailSender();
         var residents= Mockito.mock(ResidentService.class);
         willThrow(new UnknownClientException("zzz")).given(residents).requireClient("zzz");
@@ -35,12 +41,12 @@ class AccountAdministrationServiceTest {
 
     @Test
     void clientManagerIsCreatedPendingAndLinkedToExactlyOneClient() {
-        var account= service.createStaffAccount("Carlos", "  Carlos@Org.TEST ", Role.CLIENT_MANAGER, "org-a");
+        var account= service.createStaffAccount("Carlos", "  Carlos@Org.TEST ", Role.CLIENT_MANAGER, Fixtures.DEMO_CLIENT);
 
         assertThat(account.id()).isNotBlank();
         assertThat(account.email()).isEqualTo("carlos@org.test");
         assertThat(account.role()).isEqualTo(Role.CLIENT_MANAGER);
-        assertThat(account.clientId()).isEqualTo("org-a");
+        assertThat(account.clientId()).isEqualTo(Fixtures.DEMO_CLIENT);
         assertThat(account.status()).isEqualTo(AccountStatus.PENDING_PASSWORD);
         assertThat(account.passwordHash()).isNull();
         assertThat(accounts.findByEmail("carlos@org.test")).contains(account);
@@ -93,7 +99,7 @@ class AccountAdministrationServiceTest {
 
     @Test
     void technicianCannotBelongToAClient() {
-        assertThatThrownBy(() -> service.createStaffAccount("Sofia", "s@example.com", Role.TECHNICIAN, "org-a"))
+        assertThatThrownBy(() -> service.createStaffAccount("Sofia", "s@example.com", Role.TECHNICIAN, Fixtures.DEMO_CLIENT))
                 .isInstanceOf(InvalidStaffAccountException.class);
 
         assertThat(accounts.findByEmail("s@example.com")).isEmpty();
@@ -120,12 +126,13 @@ class AccountAdministrationServiceTest {
 
     @Test
     void deactivatingAnActiveAccountMarksItDeactivated() {
-        accounts.add(new Account("t1", "Sofia", "sofia@example.com", "hash", Role.TECHNICIAN, null, AccountStatus.ACTIVE));
+        var id= Fixtures.uuid();
+        accounts.add(new Account(id, "Sofia", "sofia@example.com", "hash", Role.TECHNICIAN, null, AccountStatus.ACTIVE));
 
-        var updated= service.deactivate("t1", "admin");
+        var updated= service.deactivate(id, "admin");
 
         assertThat(updated.status()).isEqualTo(AccountStatus.DEACTIVATED);
-        assertThat(accounts.findById("t1")).contains(updated);
+        assertThat(accounts.findById(id)).contains(updated);
     }
 
     @Test
@@ -143,10 +150,11 @@ class AccountAdministrationServiceTest {
 
     @Test
     void anAdminCannotDeactivateTheirOwnAccount() {
-        accounts.add(new Account("a1", "Admin", "admin", "hash", Role.ADMIN, null, AccountStatus.ACTIVE));
+        var id= Fixtures.uuid();
+        accounts.add(new Account(id, "Admin", "self-admin@example.com", "hash", Role.ADMIN, null, AccountStatus.ACTIVE));
 
-        assertThatThrownBy(() -> service.deactivate("a1", "admin")).isInstanceOf(SelfDeactivationException.class);
+        assertThatThrownBy(() -> service.deactivate(id, "self-admin@example.com")).isInstanceOf(SelfDeactivationException.class);
 
-        assertThat(accounts.findById("a1").orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
+        assertThat(accounts.findById(id).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
     }
 }

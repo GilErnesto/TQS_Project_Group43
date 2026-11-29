@@ -15,13 +15,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.telemetry.TelemetryReading;
+import pt.ua.tqs.penedomove.testdata.Fixtures;
 
-class VehicleStateServiceTest {
+@SpringBootTest
+@Transactional
+class VehicleStateServiceIT {
 
     private static final Instant NOW= Instant.parse("2026-11-28T10:00:00Z");
 
-    private InMemoryVehicleRepository repository;
+    @Autowired
+    private VehicleRepository repository;
     private List<Object> events;
     private VehicleStateService service;
     private ListAppender<ILoggingEvent> logs;
@@ -29,7 +36,6 @@ class VehicleStateServiceTest {
 
     @BeforeEach
     void setUp() {
-        repository= new InMemoryVehicleRepository(0);
         events= new ArrayList<>();
         service= new VehicleStateService(repository, events::add, 20);
         logger= (Logger) LoggerFactory.getLogger(VehicleStateService.class);
@@ -201,20 +207,20 @@ class VehicleStateServiceTest {
 
     @Test
     void stateChangesKeepTheVehiclesOrganisation() {
-        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, "A", false));
+        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, Fixtures.OTHER_DEMO_CLIENT, VehicleType.E_BIKE));
 
         service.handle(reading("EB-001", 10, null));
 
-        assertThat(repository.findById("EB-001").orElseThrow().clientId()).isEqualTo("A");
+        assertThat(repository.findById("EB-001").orElseThrow().clientId()).isEqualTo(Fixtures.OTHER_DEMO_CLIENT);
     }
 
     @Test
-    void stateChangesKeepTheResidentOnlyFlag() {
-        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, "A", true));
+    void stateChangesKeepTheVehicleType() {
+        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, Fixtures.DEMO_CLIENT, VehicleType.E_SCOOTER));
 
         service.handle(reading("EB-001", 10, null));
 
-        assertThat(repository.findById("EB-001").orElseThrow().residentOnly()).isTrue();
+        assertThat(repository.findById("EB-001").orElseThrow().type()).isEqualTo(VehicleType.E_SCOOTER);
     }
 
     @Test
@@ -231,7 +237,7 @@ class VehicleStateServiceTest {
     }
 
     private void known(String id, VehicleState state) {
-        repository.save(new Vehicle(id, state, 100, null, null, false));
+        repository.save(new Vehicle(id, state, 100, null, Fixtures.DEMO_CLIENT, VehicleType.E_BIKE));
     }
 
     private VehicleState stateOf(String id) {

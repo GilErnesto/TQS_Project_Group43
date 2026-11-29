@@ -24,12 +24,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.MountableFile;
 import pt.ua.tqs.penedomove.telemetry.MqttTelemetryAdapter;
 
-@SpringBootTest(properties= "penedomove.vehicles.seed-count=5")
+@SpringBootTest
 @Testcontainers
 class FaultAlertIT {
 
     private static final String PAYLOAD= """
-            {"vehicleId":"EB-001","timestamp":"2026-11-28T10:00:00Z","batteryPercent":90,\
+            {"vehicleId":"EB-044","timestamp":"2026-11-28T10:00:00Z","batteryPercent":90,\
             "position":{"lat":40.64,"lon":-8.65},"hubId":"HUB-01","locked":true,"fault":%s}""";
 
     @Container
@@ -79,13 +79,13 @@ class FaultAlertIT {
         publish("{\"code\":\"BRAKE\"}");
 
         var start= System.nanoTime();
-        while (alerts.openAlerts().isEmpty() && System.nanoTime() - start < Duration.ofSeconds(5).toNanos()) {
+        while (alerts.openAlerts().stream().filter(alert -> alert.vehicleId().equals("EB-044")).toList().isEmpty() && System.nanoTime() - start < Duration.ofSeconds(5).toNanos()) {
             Thread.sleep(50);
         }
         Thread.sleep(500);
 
-        assertThat(alerts.openAlerts()).singleElement().satisfies(alert -> {
-            assertThat(alert.vehicleId()).isEqualTo("EB-001");
+        assertThat(alerts.openAlerts().stream().filter(alert -> alert.vehicleId().equals("EB-044")).toList()).singleElement().satisfies(alert -> {
+            assertThat(alert.vehicleId()).isEqualTo("EB-044");
             assertThat(alert.hubId()).isEqualTo("HUB-01");
             assertThat(alert.faultCode()).isEqualTo("BRAKE");
             assertThat(alert.readingAt()).isEqualTo(Instant.parse("2026-11-28T10:00:00Z"));
@@ -95,7 +95,7 @@ class FaultAlertIT {
     private static void publish(String fault) throws Exception {
         var message= new MqttMessage(PAYLOAD.formatted(fault).getBytes(StandardCharsets.UTF_8));
         message.setQos(1);
-        publisher.publish("penedomove/telemetry/EB-001", message);
+        publisher.publish("penedomove/telemetry/EB-044", message);
     }
 
     private static String brokerUrl() {

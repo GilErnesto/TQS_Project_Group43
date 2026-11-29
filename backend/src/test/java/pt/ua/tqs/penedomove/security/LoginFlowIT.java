@@ -25,7 +25,7 @@ import pt.ua.tqs.penedomove.account.Role;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class LoginFlowTest {
+class LoginFlowIT {
 
     @Autowired
     private MockMvc mvc;

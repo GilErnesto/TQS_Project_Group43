@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import pt.ua.tqs.penedomove.organisation.Client;
 import pt.ua.tqs.penedomove.organisation.ClientRepository;
+import pt.ua.tqs.penedomove.organisation.ClientType;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.resident.ResidentStatus;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class RegistrationFlowTest {
+class RegistrationFlowIT {
 
     @Autowired
     private MockMvc mvc;
@@ -68,20 +69,21 @@ class RegistrationFlowTest {
 
     @Test
     void registeringAsResidentOfAKnownClientCreatesAPendingRequest() throws Exception {
-        clients.save(new Client("reg-client", "Registration Client"));
+        var regClient= java.util.UUID.randomUUID().toString();
+        clients.save(new Client(regClient, "Registration Client", ClientType.MUNICIPALITY));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
                         "{\"name\":\"Marta\",\"email\":\"flow6@example.com\",\"password\":\"correct-horse\","
-                                + "\"acceptedTerms\":true,\"residentOfClientId\":\"reg-client\"}"))
+                                + "\"acceptedTerms\":true,\"residentOfClientId\":\"" + regClient + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("USER"));
 
         var id= repository.findByEmail("flow6@example.com").orElseThrow().id();
         assertThat(residents.requestsOf(id)).singleElement().satisfies(request -> {
-            assertThat(request.clientId()).isEqualTo("reg-client");
+            assertThat(request.clientId()).isEqualTo(regClient);
             assertThat(request.status()).isEqualTo(ResidentStatus.PENDING);
         });
-        assertThat(residents.isApprovedResident(id, "reg-client")).isFalse();
+        assertThat(residents.isApprovedResident(id, regClient)).isFalse();
     }
 
     @Test

@@ -24,7 +24,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.MountableFile;
 import pt.ua.tqs.penedomove.telemetry.MqttTelemetryAdapter;
 
-@SpringBootTest(properties= "penedomove.vehicles.seed-count=5")
+@SpringBootTest
 @Testcontainers
 class VehicleStateIT {
 
@@ -75,24 +75,24 @@ class VehicleStateIT {
 
     @Test
     void lowBatteryReadingMakesVehicleUnavailableWithinFiveSeconds() throws Exception {
-        publish("EB-001", 10, "null");
+        publish("EB-041", 10, "null");
 
-        assertThat(awaitVehicle("EB-001", v -> v.state() == VehicleState.UNAVAILABLE)).isLessThan(Duration.ofSeconds(5));
+        assertThat(awaitVehicle("EB-041", v -> v.state() == VehicleState.UNAVAILABLE)).isLessThan(Duration.ofSeconds(5));
     }
 
     @Test
     void faultReadingMovesVehicleToMaintenanceWithinFiveSeconds() throws Exception {
-        publish("EB-002", 90, "{\"code\":\"MOTOR\"}");
+        publish("EB-042", 90, "{\"code\":\"MOTOR\"}");
 
-        assertThat(awaitVehicle("EB-002", v -> v.state() == VehicleState.MAINTENANCE)).isLessThan(Duration.ofSeconds(5));
+        assertThat(awaitVehicle("EB-042", v -> v.state() == VehicleState.MAINTENANCE)).isLessThan(Duration.ofSeconds(5));
     }
 
     @Test
     void unknownVehicleIsRejectedAndLaterReadingsStillProcessed() throws Exception {
         publish("EB-900", 10, "{\"code\":\"GPS\"}");
-        publish("EB-003", 10, "null");
+        publish("EB-043", 10, "null");
 
-        awaitVehicle("EB-003", v -> v.state() == VehicleState.UNAVAILABLE);
+        awaitVehicle("EB-043", v -> v.state() == VehicleState.UNAVAILABLE);
         assertThat(repository.findById("EB-900")).isEmpty();
     }
 
