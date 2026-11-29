@@ -34,6 +34,11 @@ class RegistrationServiceTest {
     }
 
     @Test
+    void selfRegisteredAccountBelongsToNoOrganisation() {
+        assertThat(service.register("Emma", "emma@example.com", "correct-horse").clientId()).isNull();
+    }
+
+    @Test
     void emailIsStoredTrimmedAndLowercase() {
         var account= service.register("Emma", "  Emma@Example.COM ", "correct-horse");
 

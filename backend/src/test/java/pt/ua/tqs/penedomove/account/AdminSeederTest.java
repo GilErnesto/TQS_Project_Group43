@@ -30,7 +30,7 @@ class AdminSeederTest {
 
     @Test
     void existingAccountWithThatEmailIsLeftUntouched() throws Exception {
-        var existing= new Account("1", "Emma", "admin", "hash", Role.USER);
+        var existing= new Account("1", "Emma", "admin", "hash", Role.USER, null);
         repository.add(existing);
 
         new AdminSeeder(repository, encoder, "admin", "admin").run(null);

@@ -1,0 +1,99 @@
+package pt.ua.tqs.penedomove.client;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.tqs.penedomove.account.Account;
+import pt.ua.tqs.penedomove.account.Role;
+import pt.ua.tqs.penedomove.security.SecurityConfig;
+import pt.ua.tqs.penedomove.vehicle.Vehicle;
+import pt.ua.tqs.penedomove.vehicle.VehicleState;
+
+@WebMvcTest({ClientVehicleController.class, ClientUserController.class})
+@Import(SecurityConfig.class)
+@WithMockUser(username= "carlos@a.com", roles= "CLIENT_MANAGER")
+class ClientBackofficeControllerTest {
+
+    private static final Vehicle VEHICLE= new Vehicle(
+            "A-1", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"), "A");
+    private static final Account USER= new Account("u1", "Emma", "emma@a.com", "$2a$secret", Role.USER, "A");
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private ClientBackofficeService service;
+
+    @Test
+    void vehicleListShowsStateBatteryAndLastReading() throws Exception {
+        given(service.vehicles("carlos@a.com")).willReturn(List.of(VEHICLE));
+
+        mvc.perform(get("/api/client/vehicles"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("A-1"))
+                .andExpect(jsonPath("$[0].state").value("AVAILABLE"))
+                .andExpect(jsonPath("$[0].batteryPercent").value(80))
+                .andExpect(jsonPath("$[0].lastReadingAt").value("2026-11-28T10:00:00Z"));
+    }
+
+    @Test
+    void vehicleByIdIsServedForTheLoggedInManager() throws Exception {
+        given(service.vehicle("carlos@a.com", "A-1")).willReturn(VEHICLE);
+
+        mvc.perform(get("/api/client/vehicles/A-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("A-1"));
+    }
+
+    @Test
+    void notFoundVehicleIsA404() throws Exception {
+        given(service.vehicle("carlos@a.com", "B-1")).willThrow(new ResourceNotFoundException());
+
+        mvc.perform(get("/api/client/vehicles/B-1")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void userListShowsNameEmailAndRoleWithoutSecrets() throws Exception {
+        given(service.users("carlos@a.com")).willReturn(List.of(USER));
+
+        mvc.perform(get("/api/client/users"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("u1"))
+                .andExpect(jsonPath("$[0].name").value("Emma"))
+                .andExpect(jsonPath("$[0].email").value("emma@a.com"))
+                .andExpect(jsonPath("$[0].role").value("USER"))
+                .andExpect(jsonPath("$[0].passwordHash").doesNotExist())
+                .andExpect(content().string(not(containsString("secret"))));
+    }
+
+    @Test
+    void userByIdAndNotFoundUser() throws Exception {
+        given(service.user("carlos@a.com", "u1")).willReturn(USER);
+        given(service.user("carlos@a.com", "u2")).willThrow(new ResourceNotFoundException());
+
+        mvc.perform(get("/api/client/users/u1")).andExpect(status().isOk()).andExpect(jsonPath("$.id").value("u1"));
+        mvc.perform(get("/api/client/users/u2")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void managerWithoutOrganisationGets403() throws Exception {
+        given(service.vehicles("carlos@a.com")).willThrow(new AccessDeniedException("no organisation"));
+
+        mvc.perform(get("/api/client/vehicles")).andExpect(status().isForbidden()).andExpect(content().string(""));
+    }
+}

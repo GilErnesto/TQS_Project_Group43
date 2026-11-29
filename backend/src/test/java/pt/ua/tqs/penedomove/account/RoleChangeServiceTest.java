@@ -29,7 +29,7 @@ class RoleChangeServiceTest {
         repository= new InMemoryAccountRepository();
         log= new RoleChangeLog();
         service= new RoleChangeService(repository, log, Clock.fixed(NOW, ZoneOffset.UTC));
-        repository.add(new Account("1", "Emma", "emma@example.com", "hash", Role.USER));
+        repository.add(new Account("1", "Emma", "emma@example.com", "hash", Role.USER, null));
         logger= (Logger) LoggerFactory.getLogger(RoleChangeService.class);
         logs= new ListAppender<>();
         logs.start();
@@ -45,8 +45,15 @@ class RoleChangeServiceTest {
     void changingRoleUpdatesTheAccountAndKeepsTheOtherFields() {
         var updated= service.changeRole("1", Role.TECHNICIAN, "admin");
 
-        assertThat(updated).isEqualTo(new Account("1", "Emma", "emma@example.com", "hash", Role.TECHNICIAN));
+        assertThat(updated).isEqualTo(new Account("1", "Emma", "emma@example.com", "hash", Role.TECHNICIAN, null));
         assertThat(repository.findById("1")).contains(updated);
+    }
+
+    @Test
+    void changingRoleKeepsTheOrganisation() {
+        repository.add(new Account("2", "Rui", "rui@example.com", "hash", Role.USER, "A"));
+
+        assertThat(service.changeRole("2", Role.CLIENT_MANAGER, "admin").clientId()).isEqualTo("A");
     }
 
     @Test

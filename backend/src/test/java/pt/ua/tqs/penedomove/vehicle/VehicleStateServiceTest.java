@@ -200,6 +200,15 @@ class VehicleStateServiceTest {
     }
 
     @Test
+    void stateChangesKeepTheVehiclesOrganisation() {
+        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, "A"));
+
+        service.handle(reading("EB-001", 10, null));
+
+        assertThat(repository.findById("EB-001").orElseThrow().clientId()).isEqualTo("A");
+    }
+
+    @Test
     void unknownVehicleIsRejectedAndLogged() {
         service.handle(reading("EB-999", 50, "MOTOR"));
 
@@ -213,7 +222,7 @@ class VehicleStateServiceTest {
     }
 
     private void known(String id, VehicleState state) {
-        repository.save(new Vehicle(id, state, 100, null));
+        repository.save(new Vehicle(id, state, 100, null, null));
     }
 
     private VehicleState stateOf(String id) {

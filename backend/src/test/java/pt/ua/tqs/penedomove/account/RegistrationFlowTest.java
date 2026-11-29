@@ -44,6 +44,19 @@ class RegistrationFlowTest {
     }
 
     @Test
+    void roleAndOrganisationInTheRequestAreIgnored() throws Exception {
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"name\":\"Eve\",\"email\":\"flow5@example.com\",\"password\":\"correct-horse\","
+                                + "\"acceptedTerms\":true,\"role\":\"CLIENT_MANAGER\",\"clientId\":\"A\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("USER"));
+
+        var stored= repository.findByEmail("flow5@example.com").orElseThrow();
+        assertThat(stored.role()).isEqualTo(Role.USER);
+        assertThat(stored.clientId()).isNull();
+    }
+
+    @Test
     void shortPasswordIsRefusedWithTheConfiguredMinimum() throws Exception {
         mvc.perform(register("flow3@example.com", "1234567", true))
                 .andExpect(status().isBadRequest())

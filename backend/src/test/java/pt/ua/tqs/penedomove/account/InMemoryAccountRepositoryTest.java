@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 class InMemoryAccountRepositoryTest {
 
     private static Account account(String id, String email) {
-        return new Account(id, "Emma", email, "hash", Role.USER);
+        return new Account(id, "Emma", email, "hash", Role.USER, null);
     }
 
     @Test
@@ -48,11 +48,25 @@ class InMemoryAccountRepositoryTest {
     void replaceSwapsTheAccountWithTheSameEmail() {
         var repository= new InMemoryAccountRepository();
         repository.add(account("1", "emma@example.com"));
-        var promoted= new Account("1", "Emma", "emma@example.com", "hash", Role.ADMIN);
+        var promoted= new Account("1", "Emma", "emma@example.com", "hash", Role.ADMIN, null);
 
         repository.replace(promoted);
 
         assertThat(repository.findByEmail("emma@example.com")).contains(promoted);
         assertThat(repository.findById("1")).contains(promoted);
+    }
+
+    @Test
+    void findByClientIdReturnsOnlyThatOrganisationsAccounts() {
+        var repository= new InMemoryAccountRepository();
+        var a1= new Account("1", "A1", "a1@example.com", "hash", Role.CLIENT_MANAGER, "A");
+        var a2= new Account("2", "A2", "a2@example.com", "hash", Role.USER, "A");
+        repository.add(a1);
+        repository.add(a2);
+        repository.add(new Account("3", "B1", "b1@example.com", "hash", Role.USER, "B"));
+        repository.add(new Account("4", "Free", "free@example.com", "hash", Role.USER, null));
+
+        assertThat(repository.findByClientId("A")).containsExactlyInAnyOrder(a1, a2);
+        assertThat(repository.findByClientId("C")).isEmpty();
     }
 }
