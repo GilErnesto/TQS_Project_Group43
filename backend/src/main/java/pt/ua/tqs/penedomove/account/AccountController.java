@@ -21,6 +21,6 @@ class AccountController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     AccountResponse register(@Valid @RequestBody RegistrationRequest request) {
-        return AccountResponse.of(service.register(request.name(), request.email(), request.password()));
+        return AccountResponse.of(service.register(request.name(), request.email(), request.password(), request.residentOfClientId()));
     }
 }

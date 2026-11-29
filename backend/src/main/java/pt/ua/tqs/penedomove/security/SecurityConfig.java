@@ -26,6 +26,7 @@ public class SecurityConfig {
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.POST, "/api/accounts", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/clients").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/api/user/**").hasRole("USER")
                         .requestMatchers("/api/client/**").hasRole("CLIENT_MANAGER")

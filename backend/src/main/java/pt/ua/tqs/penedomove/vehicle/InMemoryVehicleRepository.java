@@ -15,7 +15,7 @@ class InMemoryVehicleRepository implements VehicleRepository {
     InMemoryVehicleRepository(@Value("${penedomove.vehicles.seed-count:0}") int seedCount) {
         for (int index= 1; index <= seedCount; index++) {
             var id= "EB-%03d".formatted(index);
-            vehicles.put(id, new Vehicle(id, VehicleState.AVAILABLE, 100, null, null));
+            vehicles.put(id, new Vehicle(id, VehicleState.AVAILABLE, 100, null, null, false));
         }
     }
 
