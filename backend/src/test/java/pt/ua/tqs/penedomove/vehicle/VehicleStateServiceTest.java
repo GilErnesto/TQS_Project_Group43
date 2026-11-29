@@ -201,11 +201,20 @@ class VehicleStateServiceTest {
 
     @Test
     void stateChangesKeepTheVehiclesOrganisation() {
-        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, "A"));
+        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, "A", false));
 
         service.handle(reading("EB-001", 10, null));
 
         assertThat(repository.findById("EB-001").orElseThrow().clientId()).isEqualTo("A");
+    }
+
+    @Test
+    void stateChangesKeepTheResidentOnlyFlag() {
+        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, "A", true));
+
+        service.handle(reading("EB-001", 10, null));
+
+        assertThat(repository.findById("EB-001").orElseThrow().residentOnly()).isTrue();
     }
 
     @Test
@@ -222,7 +231,7 @@ class VehicleStateServiceTest {
     }
 
     private void known(String id, VehicleState state) {
-        repository.save(new Vehicle(id, state, 100, null, null));
+        repository.save(new Vehicle(id, state, 100, null, null, false));
     }
 
     private VehicleState stateOf(String id) {

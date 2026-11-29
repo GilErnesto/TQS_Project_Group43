@@ -24,8 +24,8 @@ class InMemoryVehicleRepositoryTest {
     void saveReplacesTheStoredVehicle() {
         var repository= new InMemoryVehicleRepository(0);
 
-        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, null));
-        repository.save(new Vehicle("EB-001", VehicleState.MAINTENANCE, 50, null, null));
+        repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, null, false));
+        repository.save(new Vehicle("EB-001", VehicleState.MAINTENANCE, 50, null, null, false));
 
         assertThat(repository.findById("EB-001").orElseThrow().state()).isEqualTo(VehicleState.MAINTENANCE);
     }
@@ -33,10 +33,10 @@ class InMemoryVehicleRepositoryTest {
     @Test
     void findByClientIdReturnsOnlyThatOrganisationsVehicles() {
         var repository= new InMemoryVehicleRepository(0);
-        var a= new Vehicle("A-1", VehicleState.AVAILABLE, 90, null, "A");
+        var a= new Vehicle("A-1", VehicleState.AVAILABLE, 90, null, "A", false);
         repository.save(a);
-        repository.save(new Vehicle("B-1", VehicleState.AVAILABLE, 90, null, "B"));
-        repository.save(new Vehicle("N-1", VehicleState.AVAILABLE, 90, null, null));
+        repository.save(new Vehicle("B-1", VehicleState.AVAILABLE, 90, null, "B", false));
+        repository.save(new Vehicle("N-1", VehicleState.AVAILABLE, 90, null, null, false));
 
         assertThat(repository.findByClientId("A")).containsExactly(a);
         assertThat(repository.findByClientId("C")).isEmpty();

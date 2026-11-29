@@ -3,7 +3,9 @@ package pt.ua.tqs.penedomove.client;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,17 +22,20 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.Role;
+import pt.ua.tqs.penedomove.resident.ResidentRequestAlreadyDecidedException;
+import pt.ua.tqs.penedomove.resident.ResidentRequestNotFoundException;
+import pt.ua.tqs.penedomove.resident.ResidentStatus;
 import pt.ua.tqs.penedomove.security.SecurityConfig;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
 
-@WebMvcTest({ClientVehicleController.class, ClientUserController.class})
+@WebMvcTest({ClientVehicleController.class, ClientUserController.class, ClientResidentController.class})
 @Import(SecurityConfig.class)
 @WithMockUser(username= "carlos@a.com", roles= "CLIENT_MANAGER")
 class ClientBackofficeControllerTest {
 
     private static final Vehicle VEHICLE= new Vehicle(
-            "A-1", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"), "A");
+            "A-1", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"), "A", false);
     private static final Account USER= new Account("u1", "Emma", "emma@a.com", "$2a$secret", Role.USER, "A");
 
     @Autowired
@@ -95,5 +100,44 @@ class ClientBackofficeControllerTest {
         given(service.vehicles("carlos@a.com")).willThrow(new AccessDeniedException("no organisation"));
 
         mvc.perform(get("/api/client/vehicles")).andExpect(status().isForbidden()).andExpect(content().string(""));
+    }
+
+    private static final Instant T= Instant.parse("2026-11-29T10:00:00Z");
+
+    @Test
+    void residentRequestsShowWhoAskedAndTheStatus() throws Exception {
+        given(service.residentRequests("carlos@a.com")).willReturn(List.of(
+                new ResidentRequestView("r1", "u1", "Emma", "emma@a.com", ResidentStatus.PENDING, T)));
+
+        mvc.perform(get("/api/client/resident-requests"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("r1"))
+                .andExpect(jsonPath("$[0].name").value("Emma"))
+                .andExpect(jsonPath("$[0].email").value("emma@a.com"))
+                .andExpect(jsonPath("$[0].status").value("PENDING"));
+    }
+
+    @Test
+    void approveAndRejectReturnTheDecidedRequest() throws Exception {
+        given(service.approveResident("carlos@a.com", "r1")).willReturn(
+                new ResidentRequestView("r1", "u1", "Emma", "emma@a.com", ResidentStatus.APPROVED, T));
+        given(service.rejectResident("carlos@a.com", "r2")).willReturn(
+                new ResidentRequestView("r2", "u2", "Rui", "rui@a.com", ResidentStatus.REJECTED, T));
+
+        mvc.perform(post("/api/client/resident-requests/r1/approve").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+        mvc.perform(post("/api/client/resident-requests/r2/reject").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+    }
+
+    @Test
+    void unknownOrOtherOrganisationsRequestIsA404AndDecidedOneIsA409() throws Exception {
+        given(service.approveResident("carlos@a.com", "zzz")).willThrow(new ResidentRequestNotFoundException());
+        given(service.rejectResident("carlos@a.com", "r9")).willThrow(new ResidentRequestAlreadyDecidedException());
+
+        mvc.perform(post("/api/client/resident-requests/zzz/approve").with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(post("/api/client/resident-requests/r9/reject").with(csrf())).andExpect(status().isConflict());
     }
 }

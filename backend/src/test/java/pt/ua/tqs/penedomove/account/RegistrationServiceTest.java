@@ -4,7 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.BeforeEach;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import pt.ua.tqs.penedomove.resident.ResidentService;
+import pt.ua.tqs.penedomove.resident.UnknownClientException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 class RegistrationServiceTest {
@@ -13,16 +22,18 @@ class RegistrationServiceTest {
 
     private InMemoryAccountRepository repository;
     private RegistrationService service;
+    private ResidentService residents;
 
     @BeforeEach
     void setUp() {
         repository= new InMemoryAccountRepository();
-        service= new RegistrationService(repository, encoder, 8);
+        residents= Mockito.mock(ResidentService.class);
+        service= new RegistrationService(repository, encoder, residents, 8);
     }
 
     @Test
     void registeredAccountHasUserRoleAndHashedPassword() {
-        var account= service.register("Emma Clarke", "emma@example.com", "correct-horse");
+        var account= service.register("Emma Clarke", "emma@example.com", "correct-horse", null);
 
         assertThat(account.id()).isNotBlank();
         assertThat(account.name()).isEqualTo("Emma Clarke");
@@ -35,24 +46,24 @@ class RegistrationServiceTest {
 
     @Test
     void selfRegisteredAccountBelongsToNoOrganisation() {
-        assertThat(service.register("Emma", "emma@example.com", "correct-horse").clientId()).isNull();
+        assertThat(service.register("Emma", "emma@example.com", "correct-horse", null).clientId()).isNull();
     }
 
     @Test
     void emailIsStoredTrimmedAndLowercase() {
-        var account= service.register("Emma", "  Emma@Example.COM ", "correct-horse");
+        var account= service.register("Emma", "  Emma@Example.COM ", "correct-horse", null);
 
         assertThat(account.email()).isEqualTo("emma@example.com");
     }
 
     @Test
     void passwordWithExactlyTheMinimumLengthIsAccepted() {
-        assertThat(service.register("Emma", "emma@example.com", "12345678")).isNotNull();
+        assertThat(service.register("Emma", "emma@example.com", "12345678", null)).isNotNull();
     }
 
     @Test
     void passwordShorterThanTheMinimumIsRefusedAndNothingIsSaved() {
-        assertThatThrownBy(() -> service.register("Emma", "emma@example.com", "1234567"))
+        assertThatThrownBy(() -> service.register("Emma", "emma@example.com", "1234567", null))
                 .isInstanceOf(WeakPasswordException.class)
                 .hasMessageContaining("8");
 
@@ -61,9 +72,9 @@ class RegistrationServiceTest {
 
     @Test
     void alreadyRegisteredEmailIsRefusedEvenWithDifferentCase() {
-        var first= service.register("Emma", "emma@example.com", "correct-horse");
+        var first= service.register("Emma", "emma@example.com", "correct-horse", null);
 
-        assertThatThrownBy(() -> service.register("Other", "EMMA@example.com", "another-password"))
+        assertThatThrownBy(() -> service.register("Other", "EMMA@example.com", "another-password", null))
                 .isInstanceOf(EmailAlreadyRegisteredException.class)
                 .hasMessageContaining("already registered");
 
@@ -72,9 +83,45 @@ class RegistrationServiceTest {
 
     @Test
     void eachAccountGetsItsOwnId() {
-        var first= service.register("Emma", "emma@example.com", "correct-horse");
-        var second= service.register("Rui", "rui@example.com", "correct-horse");
+        var first= service.register("Emma", "emma@example.com", "correct-horse", null);
+        var second= service.register("Rui", "rui@example.com", "correct-horse", null);
 
         assertThat(first.id()).isNotEqualTo(second.id());
+    }
+
+    @Test
+    void withoutAClientNoResidentRequestIsMade() {
+        service.register("Emma", "emma@example.com", "correct-horse", null);
+
+        verifyNoInteractions(residents);
+    }
+
+    @Test
+    void withAClientTheAccountIsCreatedAndAResidentRequestIsMade() {
+        var account= service.register("Emma", "emma@example.com", "correct-horse", "A");
+
+        verify(residents).requireClient("A");
+        verify(residents).request(account.id(), "A");
+    }
+
+    @Test
+    void unknownClientRefusesTheRegistrationAndCreatesNoAccount() {
+        willThrow(new UnknownClientException("zzz")).given(residents).requireClient("zzz");
+
+        assertThatThrownBy(() -> service.register("Emma", "emma@example.com", "correct-horse", "zzz"))
+                .isInstanceOf(UnknownClientException.class);
+
+        assertThat(repository.findByEmail("emma@example.com")).isEmpty();
+        verify(residents, never()).request(any(), any());
+    }
+
+    @Test
+    void duplicateEmailMakesNoResidentRequest() {
+        service.register("Emma", "emma@example.com", "correct-horse", null);
+
+        assertThatThrownBy(() -> service.register("Other", "emma@example.com", "correct-horse", "A"))
+                .isInstanceOf(EmailAlreadyRegisteredException.class);
+
+        verify(residents, never()).request(any(), any());
     }
 }
