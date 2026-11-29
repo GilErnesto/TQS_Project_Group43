@@ -31,8 +31,12 @@ services:
     build: ./backend
     environment:
       PENEDOMOVE_MQTT_BROKER_URL: tcp://mqtt:1883
-      PENEDOMOVE_VEHICLES_SEED_COUNT: 50
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
     depends_on:
+      db:
+        condition: service_healthy
       mqtt:
         condition: service_healthy
     ports:
