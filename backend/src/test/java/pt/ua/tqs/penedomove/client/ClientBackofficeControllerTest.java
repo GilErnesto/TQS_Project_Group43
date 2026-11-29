@@ -21,6 +21,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.penedomove.account.Account;
+import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.resident.ResidentRequestAlreadyDecidedException;
 import pt.ua.tqs.penedomove.resident.ResidentRequestNotFoundException;
@@ -36,7 +37,7 @@ class ClientBackofficeControllerTest {
 
     private static final Vehicle VEHICLE= new Vehicle(
             "A-1", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"), "A", false);
-    private static final Account USER= new Account("u1", "Emma", "emma@a.com", "$2a$secret", Role.USER, "A");
+    private static final Account USER= new Account("u1", "Emma", "emma@a.com", "$2a$secret", Role.USER, "A", AccountStatus.ACTIVE);
 
     @Autowired
     private MockMvc mvc;

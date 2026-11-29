@@ -46,7 +46,7 @@ class ProfileResidentControllerTest {
     @BeforeEach
     void setUp() {
         given(accounts.findByEmail("marta@example.com"))
-                .willReturn(Optional.of(new Account("u1", "Marta", "marta@example.com", "hash", Role.USER, null)));
+                .willReturn(Optional.of(new Account("u1", "Marta", "marta@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE)));
     }
 
     @Test

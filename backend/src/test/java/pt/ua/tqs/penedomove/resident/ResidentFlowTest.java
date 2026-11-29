@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.organisation.Client;
 import pt.ua.tqs.penedomove.organisation.ClientRepository;
@@ -48,7 +49,7 @@ class ResidentFlowTest {
     private PasswordEncoder encoder;
 
     private Account account(String email, Role role, String clientId) {
-        var account= new Account(UUID.randomUUID().toString(), email, email, encoder.encode("correct-horse"), role, clientId);
+        var account= new Account(UUID.randomUUID().toString(), email, email, encoder.encode("correct-horse"), role, clientId, AccountStatus.ACTIVE);
         accounts.add(account);
         return account;
     }

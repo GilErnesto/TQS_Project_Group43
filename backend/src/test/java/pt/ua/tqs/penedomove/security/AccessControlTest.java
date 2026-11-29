@@ -80,6 +80,13 @@ class AccessControlTest {
     }
 
     @Test
+    void passwordSetupIsOpenToAnonymousVisitors() throws Exception {
+        mvc.perform(get("/api/auth/password-setup/unknown-token")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/auth/password-setup").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void healthEndpointStaysPublic() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }

@@ -11,6 +11,7 @@ import org.mockito.Mockito;
 import org.springframework.security.access.AccessDeniedException;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 
@@ -32,7 +33,7 @@ class UserVehicleServiceTest {
         }
         var accounts= Mockito.mock(AccountRepository.class);
         given(accounts.findByEmail("emma@example.com"))
-                .willReturn(Optional.of(new Account("u1", "Emma", "emma@example.com", "hash", Role.USER, null)));
+                .willReturn(Optional.of(new Account("u1", "Emma", "emma@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE)));
         given(accounts.findByEmail("ghost@example.com")).willReturn(Optional.empty());
         residents= Mockito.mock(ResidentService.class);
         service= new UserVehicleService(repository, accounts, residents);
