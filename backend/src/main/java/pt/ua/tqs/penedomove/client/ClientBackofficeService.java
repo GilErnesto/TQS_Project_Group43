@@ -7,6 +7,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.kpi.ExportFormat;
+import pt.ua.tqs.penedomove.kpi.KpiExport;
+import pt.ua.tqs.penedomove.kpi.KpiExportService;
 import pt.ua.tqs.penedomove.kpi.KpiPeriod;
 import pt.ua.tqs.penedomove.kpi.SlaPeriod;
 import pt.ua.tqs.penedomove.kpi.SlaReport;
@@ -26,18 +29,21 @@ class ClientBackofficeService {
     private final ResidentService residents;
     private final UsageKpiService kpis;
     private final SlaService sla;
+    private final KpiExportService exports;
 
     ClientBackofficeService(
             AccountRepository accounts,
             VehicleRepository vehicles,
             ResidentService residents,
             UsageKpiService kpis,
-            SlaService sla) {
+            SlaService sla,
+            KpiExportService exports) {
         this.accounts= accounts;
         this.vehicles= vehicles;
         this.residents= residents;
         this.kpis= kpis;
         this.sla= sla;
+        this.exports= exports;
     }
 
     List<Vehicle> vehicles(String managerEmail) {
@@ -87,7 +93,11 @@ class ClientBackofficeService {
     }
 
     SlaReport sla(String managerEmail, SlaPeriod period, LocalDate date) {
-        return sla.report(organisationOf(managerEmail), period, date);
+        return sla.report(organisationOf(managerEmail), period.kpiPeriod(), date);
+    }
+
+    KpiExport export(String managerEmail, KpiPeriod period, LocalDate date, ExportFormat format) {
+        return exports.export(organisationOf(managerEmail), period, date, format);
     }
 
     private ResidentRequestView view(ResidentRequest request) {
