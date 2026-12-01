@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,10 @@ import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
+import pt.ua.tqs.penedomove.kpi.KpiPeriod;
+import pt.ua.tqs.penedomove.kpi.Usage;
+import pt.ua.tqs.penedomove.kpi.UsageKpiService;
+import pt.ua.tqs.penedomove.kpi.UsageKpis;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleRepository;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
@@ -40,6 +45,7 @@ class ClientBackofficeServiceTest {
     private AccountRepository accounts;
     private VehicleRepository vehicles;
     private ResidentService residents;
+    private UsageKpiService kpis;
     private ClientBackofficeService service;
 
     @BeforeEach
@@ -47,7 +53,8 @@ class ClientBackofficeServiceTest {
         accounts= Mockito.mock(AccountRepository.class);
         vehicles= Mockito.mock(VehicleRepository.class);
         residents= Mockito.mock(ResidentService.class);
-        service= new ClientBackofficeService(accounts, vehicles, residents);
+        kpis= Mockito.mock(UsageKpiService.class);
+        service= new ClientBackofficeService(accounts, vehicles, residents, kpis);
         given(accounts.findByEmail("carlos@a.com")).willReturn(Optional.of(MANAGER_A));
         given(accounts.findByEmail("nobody@x.com")).willReturn(Optional.of(MANAGER_NONE));
         given(accounts.findByEmail("ghost@x.com")).willReturn(Optional.empty());
@@ -150,5 +157,19 @@ class ClientBackofficeServiceTest {
         assertThatThrownBy(() -> service.residentRequests("nobody@x.com")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.approveResident("nobody@x.com", "r1")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.rejectResident("nobody@x.com", "r1")).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void kpisAreComputedForTheManagersOrganisation() {
+        var date= LocalDate.parse("2026-12-01");
+        var usage= new UsageKpis(KpiPeriod.DAY, date, date, new Usage(0, 0, 0.0), List.of(), List.of());
+        given(kpis.usage("A", KpiPeriod.DAY, date)).willReturn(usage);
+
+        assertThat(service.kpis("carlos@a.com", KpiPeriod.DAY, date)).isSameAs(usage);
+    }
+
+    @Test
+    void managerWithoutOrganisationGetsNoKpis() {
+        assertThatThrownBy(() -> service.kpis("nobody@x.com", KpiPeriod.DAY, null)).isInstanceOf(AccessDeniedException.class);
     }
 }
