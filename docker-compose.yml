@@ -31,6 +31,7 @@ services:
     build: ./backend
     environment:
       PENEDOMOVE_MQTT_BROKER_URL: tcp://mqtt:1883
+      PENEDOMOVE_VEHICLES_SEED_COUNT: 50
     depends_on:
       mqtt:
         condition: service_healthy
