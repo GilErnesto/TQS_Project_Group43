@@ -3,6 +3,7 @@ package pt.ua.tqs.penedomove.vehicle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,5 +80,12 @@ class JdbcVehicleRegistryIT {
     @Test
     void unknownHubHasNoSlot() {
         assertThat(registry.lockHub("NO-HUB")).isEmpty();
+    }
+
+    @Test
+    void removedHubHasNoSlot() {
+        fixtures.removeHub(hub, Instant.parse("2026-12-01T10:00:00Z"));
+
+        assertThat(registry.lockHub(hub)).isEmpty();
     }
 }

@@ -147,4 +147,15 @@ class JdbcSlaRepositoryIT {
     void clientWithoutAgreedTargetsHasNone() {
         assertThat(repository.targets(client)).isEqualTo(new SlaTargets(null, null));
     }
+
+    @Test
+    void hubRemovedBeforeThePeriodIsLeftOutButOneRemovedDuringItStays() {
+        var gone= fixtures.hub(client, 5);
+        var closing= fixtures.hub(client, 5);
+        fixtures.removeHub(gone, START);
+        fixtures.removeHub(closing, at("12:00"));
+
+        assertThat(repository.availability(client, START, END)).extracting(HubAvailability::hubCode)
+                .containsExactly(closing);
+    }
 }
