@@ -37,7 +37,7 @@ class VehicleStateService implements TelemetryHandler {
         var next= nextState(vehicle.state(), reading);
         repository.save(new Vehicle(vehicle.id(), next, reading.batteryPercent(), reading.timestamp()));
         if (next != vehicle.state()) {
-            raiseEvents(vehicle.state(), reading);
+            raiseEvents(vehicle.state(), next, reading);
         }
     }
 
@@ -56,8 +56,11 @@ class VehicleStateService implements TelemetryHandler {
         };
     }
 
-    private void raiseEvents(VehicleState previous, TelemetryReading reading) {
-        // US6.2: technician alert hooks in here
+    private void raiseEvents(VehicleState previous, VehicleState next, TelemetryReading reading) {
+        if (next == VehicleState.MAINTENANCE) {
+            events.publishEvent(new VehicleFaulted(
+                    reading.vehicleId(), reading.hubId(), reading.faultCode(), reading.timestamp()));
+        }
         if (previous == VehicleState.RESERVED) {
             // future US: reservation fallback
             events.publishEvent(new ReservationAtRisk(reading.vehicleId()));
