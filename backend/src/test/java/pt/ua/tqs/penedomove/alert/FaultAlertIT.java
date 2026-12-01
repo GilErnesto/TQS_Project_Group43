@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -23,13 +24,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.MountableFile;
 import pt.ua.tqs.penedomove.telemetry.MqttTelemetryAdapter;
+import pt.ua.tqs.penedomove.testdata.Fixtures;
 
-@SpringBootTest(properties= "penedomove.vehicles.seed-count=5")
+@SpringBootTest
 @Testcontainers
 class FaultAlertIT {
 
     private static final String PAYLOAD= """
-            {"vehicleId":"EB-001","timestamp":"2026-11-28T10:00:00Z","batteryPercent":90,\
+            {"vehicleId":"%s","timestamp":"2026-11-28T10:00:00Z","batteryPercent":90,\
             "position":{"lat":40.64,"lon":-8.65},"hubId":"HUB-01","locked":true,"fault":%s}""";
 
     @Container
@@ -47,6 +49,9 @@ class FaultAlertIT {
 
     @Autowired
     private FaultAlertService alerts;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @DynamicPropertySource
     static void brokerUrl(DynamicPropertyRegistry registry) {
@@ -75,27 +80,28 @@ class FaultAlertIT {
 
     @Test
     void faultReadingRaisesOneAlertWithAllDetailsAndRepeatsAddNone() throws Exception {
-        publish("{\"code\":\"BRAKE\"}");
-        publish("{\"code\":\"BRAKE\"}");
+        var vehicle= new Fixtures(jdbc).vehicle();
+        publish(vehicle, "{\"code\":\"BRAKE\"}");
+        publish(vehicle, "{\"code\":\"BRAKE\"}");
 
         var start= System.nanoTime();
-        while (alerts.openAlerts().isEmpty() && System.nanoTime() - start < Duration.ofSeconds(5).toNanos()) {
+        while (alerts.openAlerts().stream().filter(alert -> alert.vehicleId().equals(vehicle)).toList().isEmpty() && System.nanoTime() - start < Duration.ofSeconds(5).toNanos()) {
             Thread.sleep(50);
         }
         Thread.sleep(500);
 
-        assertThat(alerts.openAlerts()).singleElement().satisfies(alert -> {
-            assertThat(alert.vehicleId()).isEqualTo("EB-001");
+        assertThat(alerts.openAlerts().stream().filter(alert -> alert.vehicleId().equals(vehicle)).toList()).singleElement().satisfies(alert -> {
+            assertThat(alert.vehicleId()).isEqualTo(vehicle);
             assertThat(alert.hubId()).isEqualTo("HUB-01");
             assertThat(alert.faultCode()).isEqualTo("BRAKE");
             assertThat(alert.readingAt()).isEqualTo(Instant.parse("2026-11-28T10:00:00Z"));
         });
     }
 
-    private static void publish(String fault) throws Exception {
-        var message= new MqttMessage(PAYLOAD.formatted(fault).getBytes(StandardCharsets.UTF_8));
+    private static void publish(String vehicle, String fault) throws Exception {
+        var message= new MqttMessage(PAYLOAD.formatted(vehicle, fault).getBytes(StandardCharsets.UTF_8));
         message.setQos(1);
-        publisher.publish("penedomove/telemetry/EB-001", message);
+        publisher.publish("penedomove/telemetry/" + vehicle, message);
     }
 
     private static String brokerUrl() {

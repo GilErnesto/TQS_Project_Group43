@@ -26,11 +26,12 @@ class ClientControllerTest {
 
     @Test
     void anonymousVisitorsCanListTheClients() throws Exception {
-        given(repository.findAll()).willReturn(List.of(new Client("penedo", "Penedo Municipality")));
+        given(repository.findAll()).willReturn(List.of(new Client("penedo", "Penedo Municipality", ClientType.MUNICIPALITY)));
 
         mvc.perform(get("/api/clients"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("penedo"))
-                .andExpect(jsonPath("$[0].name").value("Penedo Municipality"));
+                .andExpect(jsonPath("$[0].name").value("Penedo Municipality"))
+                .andExpect(jsonPath("$[0].type").value("MUNICIPALITY"));
     }
 }

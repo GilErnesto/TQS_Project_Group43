@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.telemetry.TelemetryHandler;
 import pt.ua.tqs.penedomove.telemetry.TelemetryReading;
 
@@ -27,6 +28,7 @@ class VehicleStateService implements TelemetryHandler {
     }
 
     @Override
+    @Transactional
     public void handle(TelemetryReading reading) {
         var known= repository.findById(reading.vehicleId());
         if (known.isEmpty()) {
@@ -35,8 +37,10 @@ class VehicleStateService implements TelemetryHandler {
         }
         var vehicle= known.get();
         var next= nextState(vehicle.state(), reading);
-        repository.save(new Vehicle(vehicle.id(), next, reading.batteryPercent(), reading.timestamp(), vehicle.clientId(), vehicle.residentOnly()));
+        repository.save(new Vehicle(vehicle.id(), next, reading.batteryPercent(), reading.timestamp(), vehicle.clientId(), vehicle.type()));
+        repository.recordPosition(vehicle.id(), reading.lat(), reading.lon(), reading.hubId());
         if (next != vehicle.state()) {
+            repository.recordTelemetryStateChange(vehicle.id(), vehicle.state(), next, reading.hubId(), reading.timestamp());
             raiseEvents(vehicle.state(), next, reading);
         }
     }

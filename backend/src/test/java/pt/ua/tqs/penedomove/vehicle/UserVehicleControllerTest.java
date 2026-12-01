@@ -27,16 +27,16 @@ class UserVehicleControllerTest {
     private UserVehicleService service;
 
     @Test
-    void listShowsStateBatteryAndTheResidentOnlyFlag() throws Exception {
+    void listShowsTypeStateAndBattery() throws Exception {
         given(service.vehicles("emma@example.com", "A")).willReturn(List.of(
-                new Vehicle("A-2", VehicleState.AVAILABLE, 75, null, "A", true)));
+                new Vehicle("A-2", VehicleState.AVAILABLE, 75, null, "A", VehicleType.E_SCOOTER)));
 
         mvc.perform(get("/api/user/vehicles").param("clientId", "A"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("A-2"))
                 .andExpect(jsonPath("$[0].state").value("AVAILABLE"))
                 .andExpect(jsonPath("$[0].batteryPercent").value(75))
-                .andExpect(jsonPath("$[0].residentOnly").value(true))
+                .andExpect(jsonPath("$[0].type").value("E_SCOOTER"))
                 .andExpect(jsonPath("$[0].clientId").doesNotExist());
     }
 

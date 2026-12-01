@@ -22,14 +22,15 @@ import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleRepository;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
+import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
 class ClientBackofficeServiceTest {
 
     private static final Account MANAGER_A= new Account("m1", "Carlos", "carlos@a.com", "hash", Role.CLIENT_MANAGER, "A", AccountStatus.ACTIVE);
     private static final Account MANAGER_NONE= new Account("m2", "Nobody", "nobody@x.com", "hash", Role.CLIENT_MANAGER, null, AccountStatus.ACTIVE);
-    private static final Vehicle VEHICLE_A= new Vehicle("A-1", VehicleState.AVAILABLE, 80, null, "A", false);
-    private static final Vehicle VEHICLE_B= new Vehicle("B-1", VehicleState.AVAILABLE, 80, null, "B", false);
-    private static final Vehicle VEHICLE_FREE= new Vehicle("N-1", VehicleState.AVAILABLE, 80, null, null, false);
+    private static final Vehicle VEHICLE_A= new Vehicle("A-1", VehicleState.AVAILABLE, 80, null, "A", VehicleType.E_BIKE);
+    private static final Vehicle VEHICLE_B= new Vehicle("B-1", VehicleState.AVAILABLE, 80, null, "B", VehicleType.E_BIKE);
+    private static final Vehicle VEHICLE_FREE= new Vehicle("N-1", VehicleState.AVAILABLE, 80, null, null, VehicleType.E_BIKE);
     private static final Account USER_A= new Account("u1", "Emma", "emma@a.com", "hash", Role.USER, "A", AccountStatus.ACTIVE);
     private static final Account RESIDENT= new Account("u3", "Marta", "marta@x.com", "hash", Role.USER, null, AccountStatus.ACTIVE);
     private static final Instant T= Instant.parse("2026-11-29T10:00:00Z");

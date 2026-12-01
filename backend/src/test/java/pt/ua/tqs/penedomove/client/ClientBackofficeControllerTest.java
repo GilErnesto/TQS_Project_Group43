@@ -29,6 +29,7 @@ import pt.ua.tqs.penedomove.resident.ResidentStatus;
 import pt.ua.tqs.penedomove.security.SecurityConfig;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
+import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
 @WebMvcTest({ClientVehicleController.class, ClientUserController.class, ClientResidentController.class})
 @Import(SecurityConfig.class)
@@ -36,7 +37,7 @@ import pt.ua.tqs.penedomove.vehicle.VehicleState;
 class ClientBackofficeControllerTest {
 
     private static final Vehicle VEHICLE= new Vehicle(
-            "A-1", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"), "A", false);
+            "A-1", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"), "A", VehicleType.E_BIKE);
     private static final Account USER= new Account("u1", "Emma", "emma@a.com", "$2a$secret", Role.USER, "A", AccountStatus.ACTIVE);
 
     @Autowired

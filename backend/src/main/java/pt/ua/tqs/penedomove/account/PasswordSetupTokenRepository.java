@@ -6,5 +6,7 @@ interface PasswordSetupTokenRepository {
 
     Optional<PasswordSetupToken> findByTokenHash(String tokenHash);
 
-    void save(PasswordSetupToken token);
+    void add(PasswordSetupToken token);
+
+    void replace(PasswordSetupToken token);
 }
