@@ -7,6 +7,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import pt.ua.tqs.penedomove.organisation.Client;
+import pt.ua.tqs.penedomove.organisation.ClientRepository;
+import pt.ua.tqs.penedomove.resident.ResidentService;
+import pt.ua.tqs.penedomove.resident.ResidentStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -22,6 +26,12 @@ class RegistrationFlowTest {
 
     @Autowired
     private AccountRepository repository;
+
+    @Autowired
+    private ClientRepository clients;
+
+    @Autowired
+    private ResidentService residents;
 
     @Test
     void registrationCreatesAUserAccountAndTheSameEmailIsThenRefused() throws Exception {
@@ -54,6 +64,35 @@ class RegistrationFlowTest {
         var stored= repository.findByEmail("flow5@example.com").orElseThrow();
         assertThat(stored.role()).isEqualTo(Role.USER);
         assertThat(stored.clientId()).isNull();
+    }
+
+    @Test
+    void registeringAsResidentOfAKnownClientCreatesAPendingRequest() throws Exception {
+        clients.save(new Client("reg-client", "Registration Client"));
+
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"name\":\"Marta\",\"email\":\"flow6@example.com\",\"password\":\"correct-horse\","
+                                + "\"acceptedTerms\":true,\"residentOfClientId\":\"reg-client\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("USER"));
+
+        var id= repository.findByEmail("flow6@example.com").orElseThrow().id();
+        assertThat(residents.requestsOf(id)).singleElement().satisfies(request -> {
+            assertThat(request.clientId()).isEqualTo("reg-client");
+            assertThat(request.status()).isEqualTo(ResidentStatus.PENDING);
+        });
+        assertThat(residents.isApprovedResident(id, "reg-client")).isFalse();
+    }
+
+    @Test
+    void registeringAsResidentOfAnUnknownClientIsRefusedAndCreatesNoAccount() throws Exception {
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"name\":\"Marta\",\"email\":\"flow7@example.com\",\"password\":\"correct-horse\","
+                                + "\"acceptedTerms\":true,\"residentOfClientId\":\"no-such-client\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Unknown client: no-such-client"));
+
+        assertThat(repository.findByEmail("flow7@example.com")).isEmpty();
     }
 
     @Test

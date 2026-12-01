@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import pt.ua.tqs.penedomove.resident.UnknownClientException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -31,7 +32,7 @@ class AccountControllerTest {
 
     @Test
     void validRegistrationCreatesTheAccountWithoutExposingThePassword() throws Exception {
-        given(service.register("Emma Clarke", "emma@example.com", "correct-horse"))
+        given(service.register("Emma Clarke", "emma@example.com", "correct-horse", null))
                 .willReturn(new Account("a1", "Emma Clarke", "emma@example.com", "$2a$secret", Role.USER, null));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
@@ -75,7 +76,7 @@ class AccountControllerTest {
 
     @Test
     void alreadyRegisteredEmailIsConflictWithAClearMessage() throws Exception {
-        given(service.register(any(), any(), any())).willThrow(new EmailAlreadyRegisteredException("emma@example.com"));
+        given(service.register(any(), any(), any(), any())).willThrow(new EmailAlreadyRegisteredException("emma@example.com"));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
                         "Emma", "emma@example.com", "correct-horse", "true")))
@@ -85,7 +86,7 @@ class AccountControllerTest {
 
     @Test
     void weakPasswordIsRefusedWithTheMinimumLength() throws Exception {
-        given(service.register(any(), any(), any())).willThrow(new WeakPasswordException(8));
+        given(service.register(any(), any(), any(), any())).willThrow(new WeakPasswordException(8));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
                         "Emma", "emma@example.com", "short", "true")))
@@ -93,11 +94,34 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.message").value("The password must have at least 8 characters"));
     }
 
+    @Test
+    void residentOfClientIsPassedToTheService() throws Exception {
+        given(service.register("Marta", "marta@example.com", "correct-horse", "penedo"))
+                .willReturn(new Account("a2", "Marta", "marta@example.com", "hash", Role.USER, null));
+
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"name\":\"Marta\",\"email\":\"marta@example.com\",\"password\":\"correct-horse\","
+                                + "\"acceptedTerms\":true,\"residentOfClientId\":\"penedo\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value("a2"));
+    }
+
+    @Test
+    void unknownClientIsABadRequestWithAClearMessage() throws Exception {
+        given(service.register(any(), any(), any(), any())).willThrow(new UnknownClientException("zzz"));
+
+        mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"name\":\"Marta\",\"email\":\"marta@example.com\",\"password\":\"correct-horse\","
+                                + "\"acceptedTerms\":true,\"residentOfClientId\":\"zzz\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Unknown client: zzz"));
+    }
+
     private void refused(String json) throws Exception {
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").isNotEmpty());
-        verify(service, never()).register(any(), any(), any());
+        verify(service, never()).register(any(), any(), any(), any());
     }
 
     private static String body(String name, String email, String password, String acceptedTerms) {

@@ -9,5 +9,6 @@ record RegistrationRequest(
         @NotBlank(message= "A valid email is required") @Email(message= "A valid email is required") String email,
         @NotBlank(message= "The password is required") String password,
         @AssertTrue(message= "The terms of service and of use of the equipment must be accepted")
-                boolean acceptedTerms) {
+                boolean acceptedTerms,
+        String residentOfClientId) {
 }

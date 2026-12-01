@@ -3,13 +3,18 @@ package pt.ua.tqs.penedomove.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.security.access.AccessDeniedException;
+import pt.ua.tqs.penedomove.resident.ResidentRequest;
+import pt.ua.tqs.penedomove.resident.ResidentService;
+import pt.ua.tqs.penedomove.resident.ResidentStatus;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.account.Role;
@@ -21,21 +26,26 @@ class ClientBackofficeServiceTest {
 
     private static final Account MANAGER_A= new Account("m1", "Carlos", "carlos@a.com", "hash", Role.CLIENT_MANAGER, "A");
     private static final Account MANAGER_NONE= new Account("m2", "Nobody", "nobody@x.com", "hash", Role.CLIENT_MANAGER, null);
-    private static final Vehicle VEHICLE_A= new Vehicle("A-1", VehicleState.AVAILABLE, 80, null, "A");
-    private static final Vehicle VEHICLE_B= new Vehicle("B-1", VehicleState.AVAILABLE, 80, null, "B");
-    private static final Vehicle VEHICLE_FREE= new Vehicle("N-1", VehicleState.AVAILABLE, 80, null, null);
+    private static final Vehicle VEHICLE_A= new Vehicle("A-1", VehicleState.AVAILABLE, 80, null, "A", false);
+    private static final Vehicle VEHICLE_B= new Vehicle("B-1", VehicleState.AVAILABLE, 80, null, "B", false);
+    private static final Vehicle VEHICLE_FREE= new Vehicle("N-1", VehicleState.AVAILABLE, 80, null, null, false);
     private static final Account USER_A= new Account("u1", "Emma", "emma@a.com", "hash", Role.USER, "A");
+    private static final Account RESIDENT= new Account("u3", "Marta", "marta@x.com", "hash", Role.USER, null);
+    private static final Instant T= Instant.parse("2026-11-29T10:00:00Z");
+    private static final ResidentRequest REQUEST= new ResidentRequest("r1", "u1", "A", ResidentStatus.PENDING, T);
     private static final Account USER_B= new Account("u2", "Rui", "rui@b.com", "hash", Role.USER, "B");
 
     private AccountRepository accounts;
     private VehicleRepository vehicles;
+    private ResidentService residents;
     private ClientBackofficeService service;
 
     @BeforeEach
     void setUp() {
         accounts= Mockito.mock(AccountRepository.class);
         vehicles= Mockito.mock(VehicleRepository.class);
-        service= new ClientBackofficeService(accounts, vehicles);
+        residents= Mockito.mock(ResidentService.class);
+        service= new ClientBackofficeService(accounts, vehicles, residents);
         given(accounts.findByEmail("carlos@a.com")).willReturn(Optional.of(MANAGER_A));
         given(accounts.findByEmail("nobody@x.com")).willReturn(Optional.of(MANAGER_NONE));
         given(accounts.findByEmail("ghost@x.com")).willReturn(Optional.empty());
@@ -93,5 +103,50 @@ class ClientBackofficeServiceTest {
     @Test
     void unknownManagerAccountIsDenied() {
         assertThatThrownBy(() -> service.vehicles("ghost@x.com")).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void usersAlsoIncludeApprovedResidentsWithoutDuplicates() {
+        given(residents.approvedAccountIds("A")).willReturn(List.of("u3", "u1"));
+        given(accounts.findById("u3")).willReturn(Optional.of(RESIDENT));
+
+        assertThat(service.users("carlos@a.com")).containsExactly(MANAGER_A, USER_A, RESIDENT);
+    }
+
+    @Test
+    void approvedResidentCanBeReadByIdButOtherOrganisationsUserStillCannot() {
+        given(accounts.findById("u3")).willReturn(Optional.of(RESIDENT));
+        given(residents.isApprovedResident("u3", "A")).willReturn(true);
+
+        assertThat(service.user("carlos@a.com", "u3")).isEqualTo(RESIDENT);
+        assertThatThrownBy(() -> service.user("carlos@a.com", "u2")).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void residentRequestsOfTheOrganisationShowWhoAsked() {
+        given(residents.requestsFor("A")).willReturn(List.of(REQUEST));
+
+        assertThat(service.residentRequests("carlos@a.com")).containsExactly(
+                new ResidentRequestView("r1", "u1", "Emma", "emma@a.com", ResidentStatus.PENDING, T));
+    }
+
+    @Test
+    void approvingAndRejectingActOnTheManagersOrganisationOnly() {
+        given(residents.approve("A", "r1")).willReturn(
+                new ResidentRequest("r1", "u1", "A", ResidentStatus.APPROVED, T));
+        given(residents.reject("A", "r1")).willReturn(
+                new ResidentRequest("r1", "u1", "A", ResidentStatus.REJECTED, T));
+
+        assertThat(service.approveResident("carlos@a.com", "r1").status()).isEqualTo(ResidentStatus.APPROVED);
+        assertThat(service.rejectResident("carlos@a.com", "r1").status()).isEqualTo(ResidentStatus.REJECTED);
+        verify(residents).approve("A", "r1");
+        verify(residents).reject("A", "r1");
+    }
+
+    @Test
+    void managerWithoutOrganisationCannotHandleResidentRequests() {
+        assertThatThrownBy(() -> service.residentRequests("nobody@x.com")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.approveResident("nobody@x.com", "r1")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.rejectResident("nobody@x.com", "r1")).isInstanceOf(AccessDeniedException.class);
     }
 }

@@ -48,7 +48,7 @@ class ClientBackofficeFlowTest {
     }
 
     private void vehicle(String id, String clientId) {
-        vehicles.save(new Vehicle(id, VehicleState.AVAILABLE, 80, null, clientId));
+        vehicles.save(new Vehicle(id, VehicleState.AVAILABLE, 80, null, clientId, false));
     }
 
     private MockHttpSession login(String email) throws Exception {

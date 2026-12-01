@@ -8,14 +8,27 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import pt.ua.tqs.penedomove.resident.ResidentRequestExistsException;
+import pt.ua.tqs.penedomove.resident.UnknownClientException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
-@RestControllerAdvice(assignableTypes= {AccountController.class, AuthController.class, RoleChangeController.class})
+@RestControllerAdvice(assignableTypes= {
+    AccountController.class, AuthController.class, RoleChangeController.class, ProfileResidentController.class})
 class AccountExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Map<String, String>> badCredentials(AuthenticationException e) {
         return respond(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+    }
+
+    @ExceptionHandler(UnknownClientException.class)
+    ResponseEntity<Map<String, String>> unknownClient(UnknownClientException e) {
+        return respond(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(ResidentRequestExistsException.class)
+    ResponseEntity<Map<String, String>> residentRequestExists(ResidentRequestExistsException e) {
+        return respond(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler(AccountNotFoundException.class)

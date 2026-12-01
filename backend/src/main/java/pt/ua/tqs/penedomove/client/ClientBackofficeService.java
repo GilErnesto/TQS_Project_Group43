@@ -1,10 +1,13 @@
 package pt.ua.tqs.penedomove.client;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.resident.ResidentRequest;
+import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleRepository;
 
@@ -13,10 +16,12 @@ class ClientBackofficeService {
 
     private final AccountRepository accounts;
     private final VehicleRepository vehicles;
+    private final ResidentService residents;
 
-    ClientBackofficeService(AccountRepository accounts, VehicleRepository vehicles) {
+    ClientBackofficeService(AccountRepository accounts, VehicleRepository vehicles, ResidentService residents) {
         this.accounts= accounts;
         this.vehicles= vehicles;
+        this.residents= residents;
     }
 
     List<Vehicle> vehicles(String managerEmail) {
@@ -31,14 +36,45 @@ class ClientBackofficeService {
     }
 
     List<Account> users(String managerEmail) {
-        return accounts.findByClientId(organisationOf(managerEmail));
+        var clientId= organisationOf(managerEmail);
+        var users= new LinkedHashMap<String, Account>();
+        accounts.findByClientId(clientId).forEach(account -> users.put(account.id(), account));
+        for (var residentId : residents.approvedAccountIds(clientId)) {
+            if (!users.containsKey(residentId)) {
+                accounts.findById(residentId).ifPresent(account -> users.put(account.id(), account));
+            }
+        }
+        return List.copyOf(users.values());
     }
 
     Account user(String managerEmail, String accountId) {
         var clientId= organisationOf(managerEmail);
         return accounts.findById(accountId)
-                .filter(account -> clientId.equals(account.clientId()))
+                .filter(account -> clientId.equals(account.clientId()) || residents.isApprovedResident(account.id(), clientId))
                 .orElseThrow(ResourceNotFoundException::new);
+    }
+
+    List<ResidentRequestView> residentRequests(String managerEmail) {
+        return residents.requestsFor(organisationOf(managerEmail)).stream().map(this::view).toList();
+    }
+
+    ResidentRequestView approveResident(String managerEmail, String requestId) {
+        return view(residents.approve(organisationOf(managerEmail), requestId));
+    }
+
+    ResidentRequestView rejectResident(String managerEmail, String requestId) {
+        return view(residents.reject(organisationOf(managerEmail), requestId));
+    }
+
+    private ResidentRequestView view(ResidentRequest request) {
+        var requester= accounts.findById(request.accountId());
+        return new ResidentRequestView(
+                request.id(),
+                request.accountId(),
+                requester.map(Account::name).orElse(null),
+                requester.map(Account::email).orElse(null),
+                request.status(),
+                request.requestedAt());
     }
 
     private String organisationOf(String managerEmail) {

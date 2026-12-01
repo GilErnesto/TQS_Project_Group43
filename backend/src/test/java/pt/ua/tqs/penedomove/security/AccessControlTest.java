@@ -75,6 +75,11 @@ class AccessControlTest {
     }
 
     @Test
+    void clientListIsPublicSoVisitorsCanPickAClient() throws Exception {
+        mvc.perform(get("/api/clients")).andExpect(status().isOk());
+    }
+
+    @Test
     void healthEndpointStaysPublic() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
     }
