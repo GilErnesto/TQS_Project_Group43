@@ -20,6 +20,9 @@ import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
+import pt.ua.tqs.penedomove.kpi.ExportFormat;
+import pt.ua.tqs.penedomove.kpi.KpiExport;
+import pt.ua.tqs.penedomove.kpi.KpiExportService;
 import pt.ua.tqs.penedomove.kpi.KpiPeriod;
 import pt.ua.tqs.penedomove.kpi.SlaPeriod;
 import pt.ua.tqs.penedomove.kpi.SlaReport;
@@ -52,6 +55,7 @@ class ClientBackofficeServiceTest {
     private ResidentService residents;
     private UsageKpiService kpis;
     private SlaService sla;
+    private KpiExportService exports;
     private ClientBackofficeService service;
 
     @BeforeEach
@@ -61,7 +65,8 @@ class ClientBackofficeServiceTest {
         residents= Mockito.mock(ResidentService.class);
         kpis= Mockito.mock(UsageKpiService.class);
         sla= Mockito.mock(SlaService.class);
-        service= new ClientBackofficeService(accounts, vehicles, residents, kpis, sla);
+        exports= Mockito.mock(KpiExportService.class);
+        service= new ClientBackofficeService(accounts, vehicles, residents, kpis, sla, exports);
         given(accounts.findByEmail("carlos@a.com")).willReturn(Optional.of(MANAGER_A));
         given(accounts.findByEmail("nobody@x.com")).willReturn(Optional.of(MANAGER_NONE));
         given(accounts.findByEmail("ghost@x.com")).willReturn(Optional.empty());
@@ -184,8 +189,8 @@ class ClientBackofficeServiceTest {
     void slaIsReportedForTheManagersOrganisation() {
         var date= LocalDate.parse("2026-12-01");
         var report= new SlaReport(
-                SlaPeriod.DAY, date, date, new SlaTargets(null, null), List.of(), new TicketSla(0, 0, null, false));
-        given(sla.report("A", SlaPeriod.DAY, date)).willReturn(report);
+                KpiPeriod.DAY, date, date, new SlaTargets(null, null), List.of(), new TicketSla(0, 0, null, false));
+        given(sla.report("A", KpiPeriod.DAY, date)).willReturn(report);
 
         assertThat(service.sla("carlos@a.com", SlaPeriod.DAY, date)).isSameAs(report);
     }
@@ -193,5 +198,19 @@ class ClientBackofficeServiceTest {
     @Test
     void managerWithoutOrganisationGetsNoSla() {
         assertThatThrownBy(() -> service.sla("nobody@x.com", SlaPeriod.DAY, null)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void exportIsForTheManagersOrganisation() {
+        var file= new KpiExport("k.csv", "text/csv;charset=UTF-8", new byte[] {1});
+        given(exports.export("A", KpiPeriod.MONTH, null, ExportFormat.CSV)).willReturn(file);
+
+        assertThat(service.export("carlos@a.com", KpiPeriod.MONTH, null, ExportFormat.CSV)).isSameAs(file);
+    }
+
+    @Test
+    void managerWithoutOrganisationCannotExport() {
+        assertThatThrownBy(() -> service.export("nobody@x.com", KpiPeriod.DAY, null, ExportFormat.PDF))
+                .isInstanceOf(AccessDeniedException.class);
     }
 }

@@ -5,6 +5,8 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,7 +20,9 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.tqs.penedomove.kpi.ExportFormat;
 import pt.ua.tqs.penedomove.kpi.HubKpi;
+import pt.ua.tqs.penedomove.kpi.KpiExport;
 import pt.ua.tqs.penedomove.kpi.KpiPeriod;
 import pt.ua.tqs.penedomove.kpi.Usage;
 import pt.ua.tqs.penedomove.kpi.UsageKpis;
@@ -103,5 +107,44 @@ class ClientKpiControllerTest {
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
         mvc.perform(get("/api/client/kpis").param("period", "DAY")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void exportDownloadsTheFileAsAnAttachment() throws Exception {
+        var csv= "csv".getBytes();
+        given(service.export("carlos@a.com", KpiPeriod.WEEK, LocalDate.parse("2026-12-01"), ExportFormat.CSV))
+                .willReturn(new KpiExport("penedomove-kpis-2026-11-30-2026-12-06.csv", "text/csv;charset=UTF-8", csv));
+
+        mvc.perform(get("/api/client/kpis/export")
+                        .param("period", "WEEK").param("date", "2026-12-01").param("format", "CSV"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"penedomove-kpis-2026-11-30-2026-12-06.csv\""))
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andExpect(content().bytes(csv));
+    }
+
+    @Test
+    void exportAcceptsMonthAndAMissingDate() throws Exception {
+        given(service.export("carlos@a.com", KpiPeriod.MONTH, null, ExportFormat.PDF))
+                .willReturn(new KpiExport("penedomove-kpis.pdf", "application/pdf", new byte[] {1}));
+
+        mvc.perform(get("/api/client/kpis/export").param("period", "MONTH").param("format", "PDF"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"));
+    }
+
+    @Test
+    void exportNeedsAKnownFormat() throws Exception {
+        mvc.perform(get("/api/client/kpis/export").param("period", "DAY")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/client/kpis/export").param("period", "DAY").param("format", "XLSX"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles= "ADMIN")
+    void exportIsOnlyForClientManagers() throws Exception {
+        mvc.perform(get("/api/client/kpis/export").param("period", "DAY").param("format", "CSV"))
+                .andExpect(status().isForbidden());
     }
 }
