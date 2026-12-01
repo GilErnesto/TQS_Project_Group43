@@ -13,7 +13,7 @@ class AccountUserDetailsServiceTest {
 
     @Test
     void knownEmailLoadsHashAndRoleAuthority() {
-        repository.add(new Account("1", "Rui", "rui@example.com", "hash", Role.TECHNICIAN));
+        repository.add(new Account("1", "Rui", "rui@example.com", "hash", Role.TECHNICIAN, null));
 
         var details= service.loadUserByUsername("rui@example.com");
 
@@ -24,7 +24,7 @@ class AccountUserDetailsServiceTest {
 
     @Test
     void emailLookupIgnoresCaseAndSpaces() {
-        repository.add(new Account("1", "Rui", "rui@example.com", "hash", Role.USER));
+        repository.add(new Account("1", "Rui", "rui@example.com", "hash", Role.USER, null));
 
         assertThat(service.loadUserByUsername("  RUI@Example.com ").getUsername()).isEqualTo("rui@example.com");
     }

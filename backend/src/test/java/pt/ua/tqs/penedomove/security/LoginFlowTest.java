@@ -36,7 +36,7 @@ class LoginFlowTest {
     private PasswordEncoder encoder;
 
     private Account account(String email, String password, Role role) {
-        var account= new Account(UUID.randomUUID().toString(), "Someone", email, encoder.encode(password), role);
+        var account= new Account(UUID.randomUUID().toString(), "Someone", email, encoder.encode(password), role, null);
         accounts.add(account);
         return account;
     }

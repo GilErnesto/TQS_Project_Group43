@@ -34,7 +34,7 @@ class RoleChangeControllerTest {
     @Test
     void changeUsesTheLoggedInAdminAsAuthor() throws Exception {
         given(service.changeRole("a1", Role.TECHNICIAN, "boss@example.com"))
-                .willReturn(new Account("a1", "Rui", "rui@example.com", "hash", Role.TECHNICIAN));
+                .willReturn(new Account("a1", "Rui", "rui@example.com", "hash", Role.TECHNICIAN, null));
 
         mvc.perform(put("/api/admin/accounts/a1/role").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"TECHNICIAN\"}"))

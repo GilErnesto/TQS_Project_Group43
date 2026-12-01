@@ -32,7 +32,7 @@ class AccountControllerTest {
     @Test
     void validRegistrationCreatesTheAccountWithoutExposingThePassword() throws Exception {
         given(service.register("Emma Clarke", "emma@example.com", "correct-horse"))
-                .willReturn(new Account("a1", "Emma Clarke", "emma@example.com", "$2a$secret", Role.USER));
+                .willReturn(new Account("a1", "Emma Clarke", "emma@example.com", "$2a$secret", Role.USER, null));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
                         "Emma Clarke", "emma@example.com", "correct-horse", "true")))

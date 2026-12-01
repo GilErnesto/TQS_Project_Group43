@@ -37,6 +37,7 @@ class AdminSeeder implements ApplicationRunner {
                 "Administrator",
                 email.trim().toLowerCase(Locale.ROOT),
                 passwordEncoder.encode(password),
-                Role.ADMIN));
+                Role.ADMIN,
+                null));
     }
 }
