@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 
 @SpringBootTest
@@ -36,7 +37,7 @@ class LoginFlowTest {
     private PasswordEncoder encoder;
 
     private Account account(String email, String password, Role role) {
-        var account= new Account(UUID.randomUUID().toString(), "Someone", email, encoder.encode(password), role, null);
+        var account= new Account(UUID.randomUUID().toString(), "Someone", email, encoder.encode(password), role, null, AccountStatus.ACTIVE);
         accounts.add(account);
         return account;
     }

@@ -17,6 +17,7 @@ import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.resident.ResidentStatus;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleRepository;
@@ -24,16 +25,16 @@ import pt.ua.tqs.penedomove.vehicle.VehicleState;
 
 class ClientBackofficeServiceTest {
 
-    private static final Account MANAGER_A= new Account("m1", "Carlos", "carlos@a.com", "hash", Role.CLIENT_MANAGER, "A");
-    private static final Account MANAGER_NONE= new Account("m2", "Nobody", "nobody@x.com", "hash", Role.CLIENT_MANAGER, null);
+    private static final Account MANAGER_A= new Account("m1", "Carlos", "carlos@a.com", "hash", Role.CLIENT_MANAGER, "A", AccountStatus.ACTIVE);
+    private static final Account MANAGER_NONE= new Account("m2", "Nobody", "nobody@x.com", "hash", Role.CLIENT_MANAGER, null, AccountStatus.ACTIVE);
     private static final Vehicle VEHICLE_A= new Vehicle("A-1", VehicleState.AVAILABLE, 80, null, "A", false);
     private static final Vehicle VEHICLE_B= new Vehicle("B-1", VehicleState.AVAILABLE, 80, null, "B", false);
     private static final Vehicle VEHICLE_FREE= new Vehicle("N-1", VehicleState.AVAILABLE, 80, null, null, false);
-    private static final Account USER_A= new Account("u1", "Emma", "emma@a.com", "hash", Role.USER, "A");
-    private static final Account RESIDENT= new Account("u3", "Marta", "marta@x.com", "hash", Role.USER, null);
+    private static final Account USER_A= new Account("u1", "Emma", "emma@a.com", "hash", Role.USER, "A", AccountStatus.ACTIVE);
+    private static final Account RESIDENT= new Account("u3", "Marta", "marta@x.com", "hash", Role.USER, null, AccountStatus.ACTIVE);
     private static final Instant T= Instant.parse("2026-11-29T10:00:00Z");
     private static final ResidentRequest REQUEST= new ResidentRequest("r1", "u1", "A", ResidentStatus.PENDING, T);
-    private static final Account USER_B= new Account("u2", "Rui", "rui@b.com", "hash", Role.USER, "B");
+    private static final Account USER_B= new Account("u2", "Rui", "rui@b.com", "hash", Role.USER, "B", AccountStatus.ACTIVE);
 
     private AccountRepository accounts;
     private VehicleRepository vehicles;

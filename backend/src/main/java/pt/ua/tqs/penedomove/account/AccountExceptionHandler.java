@@ -13,12 +13,33 @@ import pt.ua.tqs.penedomove.resident.UnknownClientException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
 @RestControllerAdvice(assignableTypes= {
-    AccountController.class, AuthController.class, RoleChangeController.class, ProfileResidentController.class})
+    AccountController.class, AuthController.class, RoleChangeController.class, ProfileResidentController.class,
+    AccountAdminController.class, PasswordSetupController.class})
 class AccountExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<Map<String, String>> badCredentials(AuthenticationException e) {
         return respond(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+    }
+
+    @ExceptionHandler(InvalidStaffAccountException.class)
+    ResponseEntity<Map<String, String>> invalidStaffAccount(InvalidStaffAccountException e) {
+        return respond(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(SelfDeactivationException.class)
+    ResponseEntity<Map<String, String>> selfDeactivation(SelfDeactivationException e) {
+        return respond(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    @ExceptionHandler(PasswordSetupTokenNotFoundException.class)
+    ResponseEntity<Map<String, String>> unknownSetupLink(PasswordSetupTokenNotFoundException e) {
+        return respond(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(PasswordSetupTokenExpiredException.class)
+    ResponseEntity<Map<String, String>> expiredSetupLink(PasswordSetupTokenExpiredException e) {
+        return respond(HttpStatus.GONE, e.getMessage());
     }
 
     @ExceptionHandler(UnknownClientException.class)

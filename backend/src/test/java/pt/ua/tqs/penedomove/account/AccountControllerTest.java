@@ -33,7 +33,7 @@ class AccountControllerTest {
     @Test
     void validRegistrationCreatesTheAccountWithoutExposingThePassword() throws Exception {
         given(service.register("Emma Clarke", "emma@example.com", "correct-horse", null))
-                .willReturn(new Account("a1", "Emma Clarke", "emma@example.com", "$2a$secret", Role.USER, null));
+                .willReturn(new Account("a1", "Emma Clarke", "emma@example.com", "$2a$secret", Role.USER, null, AccountStatus.ACTIVE));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
                         "Emma Clarke", "emma@example.com", "correct-horse", "true")))
@@ -97,7 +97,7 @@ class AccountControllerTest {
     @Test
     void residentOfClientIsPassedToTheService() throws Exception {
         given(service.register("Marta", "marta@example.com", "correct-horse", "penedo"))
-                .willReturn(new Account("a2", "Marta", "marta@example.com", "hash", Role.USER, null));
+                .willReturn(new Account("a2", "Marta", "marta@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
                         "{\"name\":\"Marta\",\"email\":\"marta@example.com\",\"password\":\"correct-horse\","

@@ -26,7 +26,7 @@ class RoleChangeService {
         if (account.role() == newRole) {
             return account;
         }
-        var updated= new Account(account.id(), account.name(), account.email(), account.passwordHash(), newRole, account.clientId());
+        var updated= new Account(account.id(), account.name(), account.email(), account.passwordHash(), newRole, account.clientId(), account.status());
         repository.replace(updated);
         var change= new RoleChange(accountId, account.role(), newRole, author, clock.instant());
         log.record(change);

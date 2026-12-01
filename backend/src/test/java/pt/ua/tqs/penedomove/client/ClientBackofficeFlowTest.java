@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleRepository;
@@ -42,7 +43,7 @@ class ClientBackofficeFlowTest {
 
     private Account account(String email, Role role, String clientId) {
         var account= new Account(
-                UUID.randomUUID().toString(), email, email, encoder.encode("correct-horse"), role, clientId);
+                UUID.randomUUID().toString(), email, email, encoder.encode("correct-horse"), role, clientId, AccountStatus.ACTIVE);
         accounts.add(account);
         return account;
     }

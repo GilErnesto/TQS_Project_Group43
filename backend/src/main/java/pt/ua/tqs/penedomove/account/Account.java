@@ -1,4 +1,4 @@
 package pt.ua.tqs.penedomove.account;
 
-public record Account(String id, String name, String email, String passwordHash, Role role, String clientId) {
+public record Account(String id, String name, String email, String passwordHash, Role role, String clientId, AccountStatus status) {
 }
