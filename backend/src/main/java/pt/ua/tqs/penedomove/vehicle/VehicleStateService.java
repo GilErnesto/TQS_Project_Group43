@@ -39,6 +39,7 @@ class VehicleStateService implements TelemetryHandler {
         var next= nextState(vehicle.state(), reading);
         repository.save(new Vehicle(vehicle.id(), next, reading.batteryPercent(), reading.timestamp(), vehicle.clientId(), vehicle.type()));
         repository.recordPosition(vehicle.id(), reading.lat(), reading.lon(), reading.hubId());
+        events.publishEvent(new VehiclePositionReported(vehicle.id(), reading.lat(), reading.lon(), reading.timestamp()));
         if (next != vehicle.state()) {
             repository.recordTelemetryStateChange(vehicle.id(), vehicle.state(), next, reading.hubId(), reading.timestamp());
             raiseEvents(vehicle.state(), next, reading);
