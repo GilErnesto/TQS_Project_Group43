@@ -4,13 +4,24 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 
-@RestControllerAdvice(assignableTypes= AccountController.class)
+@RestControllerAdvice(assignableTypes= {AccountController.class, AuthController.class, RoleChangeController.class})
 class AccountExceptionHandler {
+
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Map<String, String>> badCredentials(AuthenticationException e) {
+        return respond(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+    }
+
+    @ExceptionHandler(AccountNotFoundException.class)
+    ResponseEntity<Map<String, String>> accountNotFound(AccountNotFoundException e) {
+        return respond(HttpStatus.NOT_FOUND, e.getMessage());
+    }
 
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
     ResponseEntity<Map<String, String>> emailAlreadyRegistered(EmailAlreadyRegisteredException e) {

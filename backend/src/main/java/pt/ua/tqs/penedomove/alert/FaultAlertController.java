@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/alerts")
+@RequestMapping("/api/technician/alerts")
 class FaultAlertController {
 
     private final FaultAlertService service;

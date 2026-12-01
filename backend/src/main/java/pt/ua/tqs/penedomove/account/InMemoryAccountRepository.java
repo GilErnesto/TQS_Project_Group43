@@ -16,7 +16,17 @@ class InMemoryAccountRepository implements AccountRepository {
     }
 
     @Override
+    public Optional<Account> findById(String id) {
+        return accountsByEmail.values().stream().filter(account -> account.id().equals(id)).findFirst();
+    }
+
+    @Override
     public boolean add(Account account) {
         return accountsByEmail.putIfAbsent(account.email(), account) == null;
+    }
+
+    @Override
+    public void replace(Account account) {
+        accountsByEmail.put(account.email(), account);
     }
 }
