@@ -85,7 +85,7 @@ class AccountAdministrationService {
         var bytes= new byte[32];
         RANDOM.nextBytes(bytes);
         var token= Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        tokens.save(new PasswordSetupToken(TokenHash.of(token), account.id(), clock.instant().plus(tokenTtl), false));
+        tokens.add(new PasswordSetupToken(TokenHash.of(token), account.id(), clock.instant().plus(tokenTtl), false));
         var body= "Hello %s,%nAn administrator created a PenedoMove account for you.%nSet your password: %s/set-password?token=%s%nThe link works once and expires in %d hours."
                 .formatted(account.name(), linkBaseUrl, token, tokenTtl.toHours());
         mailer.send(new Email(account.email(), "Set your PenedoMove password", body));

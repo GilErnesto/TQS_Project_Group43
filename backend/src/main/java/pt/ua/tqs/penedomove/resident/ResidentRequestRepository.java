@@ -11,5 +11,7 @@ interface ResidentRequestRepository {
 
     List<ResidentRequest> findByClientId(String clientId);
 
-    void save(ResidentRequest request);
+    void add(ResidentRequest request);
+
+    void replace(ResidentRequest request);
 }

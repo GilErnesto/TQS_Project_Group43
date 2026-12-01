@@ -7,6 +7,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import pt.ua.tqs.penedomove.persistence.Uuids;
 
 @Entity
 @Table(name= "fault_alert")
@@ -26,7 +27,7 @@ class FaultAlertEntity {
     @Enumerated(EnumType.STRING)
     private AlertStatus status;
 
-    private String ticketId;
+    private UUID ticketId;
 
     protected FaultAlertEntity() {
     }
@@ -38,7 +39,7 @@ class FaultAlertEntity {
         this.faultCode= alert.faultCode();
         this.readingAt= alert.readingAt();
         this.status= alert.status();
-        this.ticketId= alert.ticketId();
+        this.ticketId= alert.ticketId() == null ? null : UUID.fromString(alert.ticketId());
     }
 
     UUID vehicleId() {
@@ -50,6 +51,6 @@ class FaultAlertEntity {
     }
 
     FaultAlert toDomain(String vehicleCode, String hubCode) {
-        return new FaultAlert(id.toString(), vehicleCode, hubCode, faultCode, readingAt, status, ticketId);
+        return new FaultAlert(id.toString(), vehicleCode, hubCode, faultCode, readingAt, status, Uuids.text(ticketId));
     }
 }

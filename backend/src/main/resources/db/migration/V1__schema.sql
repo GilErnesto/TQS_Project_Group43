@@ -246,7 +246,7 @@ CREATE TABLE fault_alert (
     fault_code text NOT NULL,
     reading_at timestamptz NOT NULL,
     status text NOT NULL CHECK (status IN ('OPEN', 'TICKETED')),
-    ticket_id text,
+    ticket_id uuid REFERENCES maintenance_ticket (id),
     created_at timestamptz NOT NULL DEFAULT now(),
     CHECK (status <> 'TICKETED' OR ticket_id IS NOT NULL)
 );

@@ -37,7 +37,7 @@ public class ResidentService {
         }
         var request= new ResidentRequest(
                 UUID.randomUUID().toString(), accountId, clientId, ResidentStatus.PENDING, clock.instant());
-        repository.save(request);
+        repository.add(request);
         return request;
     }
 
@@ -88,7 +88,7 @@ public class ResidentService {
         }
         var decided= new ResidentRequest(
                 request.id(), request.accountId(), request.clientId(), outcome, request.requestedAt());
-        repository.save(decided);
+        repository.replace(decided);
         return decided;
     }
 }

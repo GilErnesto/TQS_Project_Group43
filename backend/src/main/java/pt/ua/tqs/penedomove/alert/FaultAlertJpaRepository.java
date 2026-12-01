@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.alert;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,12 +14,12 @@ interface FaultAlertJpaRepository extends JpaRepository<FaultAlertEntity, UUID> 
     @Query(nativeQuery= true, value= "SELECT id FROM vehicle WHERE code = :code")
     Optional<UUID> vehicleIdByCode(String code);
 
-    @Query(nativeQuery= true, value= "SELECT code FROM vehicle WHERE id = :id")
-    String vehicleCodeById(UUID id);
-
     @Query(nativeQuery= true, value= "SELECT id FROM hub WHERE code = :code")
     Optional<UUID> hubIdByCode(String code);
 
-    @Query(nativeQuery= true, value= "SELECT code FROM hub WHERE id = :id")
-    String hubCodeById(UUID id);
+    @Query(nativeQuery= true, value= "SELECT CAST(id AS text), code FROM vehicle WHERE id IN (:ids)")
+    List<Object[]> vehicleCodes(Collection<UUID> ids);
+
+    @Query(nativeQuery= true, value= "SELECT CAST(id AS text), code FROM hub WHERE id IN (:ids)")
+    List<Object[]> hubCodes(Collection<UUID> ids);
 }

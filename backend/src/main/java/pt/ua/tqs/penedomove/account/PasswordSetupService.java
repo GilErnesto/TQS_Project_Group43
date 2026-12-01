@@ -41,7 +41,7 @@ class PasswordSetupService {
         accounts.replace(new Account(
                 account.id(), account.name(), account.email(), passwordEncoder.encode(password), account.role(),
                 account.clientId(), AccountStatus.ACTIVE));
-        tokens.save(new PasswordSetupToken(stored.tokenHash(), stored.accountId(), stored.expiresAt(), true));
+        tokens.replace(new PasswordSetupToken(stored.tokenHash(), stored.accountId(), stored.expiresAt(), true));
     }
 
     private PasswordSetupToken storedToken(String token) {

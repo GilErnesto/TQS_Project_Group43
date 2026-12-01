@@ -1,18 +1,22 @@
 package pt.ua.tqs.penedomove.account;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.persistence.Uuids;
 
-@Component
+@Repository
 class JpaAccountRepository implements AccountRepository {
 
     private final AccountJpaRepository accounts;
+    private final EntityManager entityManager;
 
-    JpaAccountRepository(AccountJpaRepository accounts) {
+    JpaAccountRepository(AccountJpaRepository accounts, EntityManager entityManager) {
         this.accounts= accounts;
+        this.entityManager= entityManager;
     }
 
     @Override
@@ -33,14 +37,16 @@ class JpaAccountRepository implements AccountRepository {
     }
 
     @Override
+    @Transactional
     public boolean add(Account account) {
         if (accounts.existsByEmail(account.email())) {
             return false;
         }
         try {
-            accounts.saveAndFlush(AccountEntity.of(account));
+            entityManager.persist(AccountEntity.of(account));
+            entityManager.flush();
             return true;
-        } catch (DataIntegrityViolationException e) {
+        } catch (PersistenceException e) {
             return false;
         }
     }

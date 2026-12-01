@@ -21,7 +21,7 @@ class FaultAlertService {
 
     @EventListener
     void onVehicleFaulted(VehicleFaulted fault) {
-        repository.save(new FaultAlert(
+        repository.add(new FaultAlert(
                 UUID.randomUUID().toString(),
                 fault.vehicleId(),
                 fault.hubId(),
@@ -50,7 +50,7 @@ class FaultAlertService {
         var ticketed= new FaultAlert(
                 alert.id(), alert.vehicleId(), alert.hubId(), alert.faultCode(), alert.readingAt(),
                 AlertStatus.TICKETED, ticketId);
-        repository.save(ticketed);
+        repository.replace(ticketed);
         return ticketed;
     }
 }

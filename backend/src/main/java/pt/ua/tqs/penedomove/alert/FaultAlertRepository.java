@@ -9,5 +9,7 @@ interface FaultAlertRepository {
 
     List<FaultAlert> findByStatus(AlertStatus status);
 
-    void save(FaultAlert alert);
+    void add(FaultAlert alert);
+
+    void replace(FaultAlert alert);
 }

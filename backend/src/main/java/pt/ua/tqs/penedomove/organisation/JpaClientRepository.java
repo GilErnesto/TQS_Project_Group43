@@ -1,17 +1,21 @@
 package pt.ua.tqs.penedomove.organisation;
 
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.persistence.Uuids;
 
-@Component
+@Repository
 class JpaClientRepository implements ClientRepository {
 
     private final ClientJpaRepository clients;
+    private final EntityManager entityManager;
 
-    JpaClientRepository(ClientJpaRepository clients) {
+    JpaClientRepository(ClientJpaRepository clients, EntityManager entityManager) {
         this.clients= clients;
+        this.entityManager= entityManager;
     }
 
     @Override
@@ -25,7 +29,9 @@ class JpaClientRepository implements ClientRepository {
     }
 
     @Override
-    public void save(Client client) {
-        clients.saveAndFlush(ClientEntity.of(client));
+    @Transactional
+    public void add(Client client) {
+        entityManager.persist(ClientEntity.of(client));
+        entityManager.flush();
     }
 }

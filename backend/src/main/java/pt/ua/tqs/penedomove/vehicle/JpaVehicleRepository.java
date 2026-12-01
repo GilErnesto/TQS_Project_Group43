@@ -1,12 +1,13 @@
 package pt.ua.tqs.penedomove.vehicle;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.persistence.Uuids;
 
-@Component
+@Repository
 class JpaVehicleRepository implements VehicleRepository {
 
     private final VehicleJpaRepository vehicles;
@@ -37,5 +38,17 @@ class JpaVehicleRepository implements VehicleRepository {
             entity.update(vehicle);
             vehicles.saveAndFlush(entity);
         }
+    }
+
+    @Override
+    @Transactional
+    public void recordPosition(String vehicleId, double lat, double lon, String hubCode) {
+        vehicles.recordPosition(vehicleId, lat, lon, hubCode);
+    }
+
+    @Override
+    @Transactional
+    public void recordTelemetryStateChange(String vehicleId, VehicleState from, VehicleState to, String hubCode, Instant at) {
+        vehicles.recordTelemetryStateChange(vehicleId, from.name(), to.name(), hubCode, at);
     }
 }

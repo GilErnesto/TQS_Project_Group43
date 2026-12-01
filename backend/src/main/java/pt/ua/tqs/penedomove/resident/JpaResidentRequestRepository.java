@@ -1,17 +1,21 @@
 package pt.ua.tqs.penedomove.resident;
 
+import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.persistence.Uuids;
 
-@Component
+@Repository
 class JpaResidentRequestRepository implements ResidentRequestRepository {
 
     private final ResidentRequestJpaRepository requests;
+    private final EntityManager entityManager;
 
-    JpaResidentRequestRepository(ResidentRequestJpaRepository requests) {
+    JpaResidentRequestRepository(ResidentRequestJpaRepository requests, EntityManager entityManager) {
         this.requests= requests;
+        this.entityManager= entityManager;
     }
 
     @Override
@@ -34,7 +38,15 @@ class JpaResidentRequestRepository implements ResidentRequestRepository {
     }
 
     @Override
-    public void save(ResidentRequest request) {
+    @Transactional
+    public void add(ResidentRequest request) {
+        entityManager.persist(ResidentRequestEntity.of(request));
+        entityManager.flush();
+    }
+
+    @Override
+    @Transactional
+    public void replace(ResidentRequest request) {
         requests.saveAndFlush(ResidentRequestEntity.of(request));
     }
 }

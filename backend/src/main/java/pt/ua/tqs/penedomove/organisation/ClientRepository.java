@@ -9,5 +9,5 @@ public interface ClientRepository {
 
     List<Client> findAll();
 
-    void save(Client client);
+    void add(Client client);
 }
