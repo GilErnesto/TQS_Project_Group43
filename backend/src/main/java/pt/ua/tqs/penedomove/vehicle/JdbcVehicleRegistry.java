@@ -1,6 +1,10 @@
 package pt.ua.tqs.penedomove.vehicle;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -13,6 +17,13 @@ import pt.ua.tqs.penedomove.persistence.Uuids;
 
 @Repository
 class JdbcVehicleRegistry implements VehicleRegistry {
+
+    private static final String REGISTERED_VEHICLE= """
+            SELECT v.code, v.type, v.model, v.client_id, h.code AS hub_code, v.state, v.battery_percent,
+                   v.last_reading_at
+            FROM vehicle v
+            LEFT JOIN hub h ON h.id = v.hub_id
+            WHERE v.code = :code""";
 
     private final JdbcClient jdbc;
 
@@ -62,26 +73,7 @@ class JdbcVehicleRegistry implements VehicleRegistry {
 
     @Override
     public Optional<RegisteredVehicle> find(String code) {
-        return jdbc.sql("""
-                        SELECT v.code, v.type, v.model, v.client_id, h.code AS hub_code, v.state, v.battery_percent,
-                               v.last_reading_at
-                        FROM vehicle v
-                        LEFT JOIN hub h ON h.id = v.hub_id
-                        WHERE v.code = :code""")
-                .param("code", code)
-                .query((rs, row) -> {
-                    var lastReading= rs.getObject("last_reading_at", OffsetDateTime.class);
-                    return new RegisteredVehicle(
-                            rs.getString("code"),
-                            VehicleType.valueOf(rs.getString("type")),
-                            rs.getString("model"),
-                            rs.getString("client_id"),
-                            rs.getString("hub_code"),
-                            VehicleState.valueOf(rs.getString("state")),
-                            rs.getInt("battery_percent"),
-                            lastReading == null ? null : lastReading.toInstant());
-                })
-                .optional();
+        return jdbc.sql(REGISTERED_VEHICLE).param("code", code).query(this::registered).optional();
     }
 
     @Override
@@ -131,5 +123,89 @@ class JdbcVehicleRegistry implements VehicleRegistry {
                             lastReading == null ? null : lastReading.toInstant());
                 })
                 .list();
+    }
+
+    @Override
+    public Optional<RegisteredVehicle> lock(String code) {
+        return jdbc.sql(REGISTERED_VEHICLE + " FOR UPDATE OF v").param("code", code).query(this::registered).optional();
+    }
+
+    @Override
+    public void changeState(String code, VehicleState state, Instant at) {
+        jdbc.sql("""
+                        UPDATE vehicle
+                        SET state = :state,
+                            retired_at = CASE WHEN CAST(:state AS text) = 'RETIRED' THEN CAST(:at AS timestamptz)
+                                              ELSE retired_at END,
+                            version = version + 1
+                        WHERE code = :code""")
+                .param("state", state.name())
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .param("code", code)
+                .update();
+    }
+
+    @Override
+    public void moveTo(String code, String hubCode, String clientId) {
+        jdbc.sql("""
+                        UPDATE vehicle
+                        SET hub_id = (SELECT id FROM hub WHERE code = :hub), client_id = :client, version = version + 1
+                        WHERE code = :code""")
+                .param("hub", hubCode)
+                .param("client", UUID.fromString(clientId))
+                .param("code", code)
+                .update();
+    }
+
+    @Override
+    public void recordManualChange(
+            String code, VehicleState from, VehicleState to, String hubCode, String changedBy, Instant at) {
+        jdbc.sql("""
+                        INSERT INTO vehicle_state_change (vehicle_id, from_state, to_state, hub_id, cause, changed_by, changed_at)
+                        SELECT v.id, :from, :to, (SELECT id FROM hub WHERE code = :hub), 'MANUAL',
+                               (SELECT id FROM account WHERE email = :by), :at
+                        FROM vehicle v
+                        WHERE v.code = :code""")
+                .param("from", from.name())
+                .param("to", to.name())
+                .param("hub", hubCode)
+                .param("by", changedBy)
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .param("code", code)
+                .update();
+    }
+
+    @Override
+    public List<VehicleHistoryEntry> history(String code) {
+        return jdbc.sql("""
+                        SELECT c.from_state, c.to_state, h.code AS hub_code, c.cause, a.email, c.changed_at
+                        FROM vehicle_state_change c
+                        JOIN vehicle v ON v.id = c.vehicle_id
+                        LEFT JOIN hub h ON h.id = c.hub_id
+                        LEFT JOIN account a ON a.id = c.changed_by
+                        WHERE v.code = :code
+                        ORDER BY c.changed_at DESC, c.id DESC""")
+                .param("code", code)
+                .query((rs, row) -> new VehicleHistoryEntry(
+                        VehicleState.valueOf(rs.getString("from_state")),
+                        VehicleState.valueOf(rs.getString("to_state")),
+                        rs.getString("hub_code"),
+                        StateChangeCause.valueOf(rs.getString("cause")),
+                        rs.getString("email"),
+                        rs.getObject("changed_at", OffsetDateTime.class).toInstant()))
+                .list();
+    }
+
+    private RegisteredVehicle registered(ResultSet rs, int row) throws SQLException {
+        var lastReading= rs.getObject("last_reading_at", OffsetDateTime.class);
+        return new RegisteredVehicle(
+                rs.getString("code"),
+                VehicleType.valueOf(rs.getString("type")),
+                rs.getString("model"),
+                rs.getString("client_id"),
+                rs.getString("hub_code"),
+                VehicleState.valueOf(rs.getString("state")),
+                rs.getInt("battery_percent"),
+                lastReading == null ? null : lastReading.toInstant());
     }
 }

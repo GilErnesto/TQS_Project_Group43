@@ -6,7 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes= VehicleAdminController.class)
+@RestControllerAdvice(assignableTypes= {VehicleAdminController.class, VehicleOperationsController.class})
 class VehicleAdminExceptionHandler {
 
     @ExceptionHandler(InvalidVehicleException.class)
@@ -19,7 +19,9 @@ class VehicleAdminExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
-    @ExceptionHandler({VehicleCodeTakenException.class, HubFullException.class})
+    @ExceptionHandler({
+        VehicleCodeTakenException.class, HubFullException.class, TransitionNotAllowedException.class,
+        VehicleNotMovableException.class})
     ResponseEntity<Map<String, String>> conflict(RuntimeException e) {
         return respond(HttpStatus.CONFLICT, e.getMessage());
     }
