@@ -1,11 +1,15 @@
 package pt.ua.tqs.penedomove.client;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.kpi.KpiPeriod;
+import pt.ua.tqs.penedomove.kpi.UsageKpiService;
+import pt.ua.tqs.penedomove.kpi.UsageKpis;
 import pt.ua.tqs.penedomove.resident.ResidentRequest;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.vehicle.Vehicle;
@@ -17,11 +21,14 @@ class ClientBackofficeService {
     private final AccountRepository accounts;
     private final VehicleRepository vehicles;
     private final ResidentService residents;
+    private final UsageKpiService kpis;
 
-    ClientBackofficeService(AccountRepository accounts, VehicleRepository vehicles, ResidentService residents) {
+    ClientBackofficeService(
+            AccountRepository accounts, VehicleRepository vehicles, ResidentService residents, UsageKpiService kpis) {
         this.accounts= accounts;
         this.vehicles= vehicles;
         this.residents= residents;
+        this.kpis= kpis;
     }
 
     List<Vehicle> vehicles(String managerEmail) {
@@ -64,6 +71,10 @@ class ClientBackofficeService {
 
     ResidentRequestView rejectResident(String managerEmail, String requestId) {
         return view(residents.reject(organisationOf(managerEmail), requestId));
+    }
+
+    UsageKpis kpis(String managerEmail, KpiPeriod period, LocalDate date) {
+        return kpis.usage(organisationOf(managerEmail), period, date);
     }
 
     private ResidentRequestView view(ResidentRequest request) {
