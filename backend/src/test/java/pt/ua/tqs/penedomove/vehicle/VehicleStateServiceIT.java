@@ -69,7 +69,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 19, null));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.UNAVAILABLE);
-        assertThat(events).isEmpty();
+        assertThat(stateEvents()).isEmpty();
     }
 
     @Test
@@ -88,7 +88,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 5, null));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.UNAVAILABLE);
-        assertThat(events).isEmpty();
+        assertThat(stateEvents()).isEmpty();
     }
 
     @ParameterizedTest
@@ -99,7 +99,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 80, "MOTOR"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.MAINTENANCE);
-        assertThat(events).containsExactly(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", NOW));
+        assertThat(stateEvents()).containsExactly(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", NOW));
     }
 
     @Test
@@ -111,7 +111,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 50, "BRAKE"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.MAINTENANCE);
-        assertThat(events).isEmpty();
+        assertThat(stateEvents()).isEmpty();
     }
 
     @Test
@@ -122,7 +122,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 90, "GPS"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.RETIRED);
-        assertThat(events).isEmpty();
+        assertThat(stateEvents()).isEmpty();
     }
 
     @Test
@@ -133,7 +133,7 @@ class VehicleStateServiceIT {
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.IN_USE);
         assertThat(repository.findById("EB-001").orElseThrow().batteryPercent()).isEqualTo(10);
-        assertThat(events).isEmpty();
+        assertThat(stateEvents()).isEmpty();
     }
 
     @Test
@@ -143,7 +143,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 70, "BRAKE"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.MAINTENANCE);
-        assertThat(events).containsExactly(
+        assertThat(stateEvents()).containsExactly(
                 new VehicleFaulted("EB-001", "HUB-01", "BRAKE", NOW), new ActiveTripFaulted("EB-001", "BRAKE"));
     }
 
@@ -154,7 +154,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 70, "MOTOR"));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.MAINTENANCE);
-        assertThat(events).containsExactly(
+        assertThat(stateEvents()).containsExactly(
                 new VehicleFaulted("EB-001", "HUB-01", "MOTOR", NOW), new ReservationAtRisk("EB-001"));
     }
 
@@ -165,7 +165,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 19, null));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.UNAVAILABLE);
-        assertThat(events).containsExactly(new ReservationAtRisk("EB-001"));
+        assertThat(stateEvents()).containsExactly(new ReservationAtRisk("EB-001"));
     }
 
     @Test
@@ -175,7 +175,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 60, null));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.RESERVED);
-        assertThat(events).isEmpty();
+        assertThat(stateEvents()).isEmpty();
     }
 
     @Test
@@ -195,7 +195,7 @@ class VehicleStateServiceIT {
 
         service.handle(new TelemetryReading("EB-001", NOW, 80, 40.64, -8.65, null, false, "GPS"));
 
-        assertThat(events).containsExactly(new VehicleFaulted("EB-001", null, "GPS", NOW));
+        assertThat(stateEvents()).containsExactly(new VehicleFaulted("EB-001", null, "GPS", NOW));
     }
 
     @Test
@@ -206,7 +206,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 80, "MOTOR"));
         service.handle(reading("EB-001", 80, "BRAKE"));
 
-        assertThat(events).hasSize(1);
+        assertThat(stateEvents()).hasSize(1);
     }
 
     @Test
@@ -268,7 +268,7 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-999", 50, "MOTOR"));
 
         assertThat(repository.findById("EB-999")).isEmpty();
-        assertThat(events).isEmpty();
+        assertThat(stateEvents()).isEmpty();
         assertThat(logs.list)
                 .anySatisfy(event -> {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -282,6 +282,19 @@ class VehicleStateServiceIT {
 
     private VehicleState stateOf(String id) {
         return repository.findById(id).orElseThrow().state();
+    }
+
+    @Test
+    void everyReadingOfAKnownVehicleAnnouncesItsPosition() {
+        service.handle(reading("EB-001", 80, null));
+        service.handle(reading("NOPE-1", 80, null));
+
+        assertThat(events).filteredOn(VehiclePositionReported.class::isInstance)
+                .containsExactly(new VehiclePositionReported("EB-001", 40.64, -8.65, NOW));
+    }
+
+    private List<Object> stateEvents() {
+        return events.stream().filter(event -> !(event instanceof VehiclePositionReported)).toList();
     }
 
     private static TelemetryReading reading(String id, int battery, String fault) {
