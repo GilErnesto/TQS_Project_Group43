@@ -8,6 +8,9 @@ import org.springframework.stereotype.Service;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.kpi.KpiPeriod;
+import pt.ua.tqs.penedomove.kpi.SlaPeriod;
+import pt.ua.tqs.penedomove.kpi.SlaReport;
+import pt.ua.tqs.penedomove.kpi.SlaService;
 import pt.ua.tqs.penedomove.kpi.UsageKpiService;
 import pt.ua.tqs.penedomove.kpi.UsageKpis;
 import pt.ua.tqs.penedomove.resident.ResidentRequest;
@@ -22,13 +25,19 @@ class ClientBackofficeService {
     private final VehicleRepository vehicles;
     private final ResidentService residents;
     private final UsageKpiService kpis;
+    private final SlaService sla;
 
     ClientBackofficeService(
-            AccountRepository accounts, VehicleRepository vehicles, ResidentService residents, UsageKpiService kpis) {
+            AccountRepository accounts,
+            VehicleRepository vehicles,
+            ResidentService residents,
+            UsageKpiService kpis,
+            SlaService sla) {
         this.accounts= accounts;
         this.vehicles= vehicles;
         this.residents= residents;
         this.kpis= kpis;
+        this.sla= sla;
     }
 
     List<Vehicle> vehicles(String managerEmail) {
@@ -75,6 +84,10 @@ class ClientBackofficeService {
 
     UsageKpis kpis(String managerEmail, KpiPeriod period, LocalDate date) {
         return kpis.usage(organisationOf(managerEmail), period, date);
+    }
+
+    SlaReport sla(String managerEmail, SlaPeriod period, LocalDate date) {
+        return sla.report(organisationOf(managerEmail), period, date);
     }
 
     private ResidentRequestView view(ResidentRequest request) {
