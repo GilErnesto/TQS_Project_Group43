@@ -7,6 +7,24 @@ Artur Yavorskyy - 125275
 Enrique Ornelas - 124762
 João Pereira - 125683
 
+## Run locally
+
+Copy `.env.example` to `.env` and fill in `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PENEDOMOVE_ADMIN_EMAIL` and `PENEDOMOVE_ADMIN_PASSWORD`. Without the admin variables no admin account is created.
+
+```
+docker compose up -d --build
+```
+
+To run the backend outside Docker, start only the database (`docker compose up -d db`, published on port 5433) and pass the credentials as environment variables. `application.properties` only sets the URL `jdbc:postgresql://localhost:5433/penedomove`:
+
+```
+cd backend
+SPRING_DATASOURCE_USERNAME=<user> SPRING_DATASOURCE_PASSWORD=<password> \
+PENEDOMOVE_ADMIN_EMAIL=<email> PENEDOMOVE_ADMIN_PASSWORD=<password> mvn spring-boot:run
+```
+
+The database name in the URL must match `POSTGRES_DB`, otherwise also set `SPRING_DATASOURCE_URL`. Tests need Docker: `mvn verify` starts PostGIS and Mosquitto with Testcontainers.
+
 ## Infrastructure
 
 The team VM is `deti-tqs-20.ua.pt` (UA network or UA VPN, UA credentials). It runs SonarQube and the self-hosted GitHub runner. Setup, updates and the runner are described in [infra/sonarqube/README.md](infra/sonarqube/README.md).
@@ -32,9 +50,9 @@ From the UA network or the VPN:
 | Frontend | http://deti-tqs-20.ua.pt |
 | Backend health | http://deti-tqs-20.ua.pt:8080/actuator/health |
 
-The database and the broker are internal. The production stack uses about 200 MB of RAM and its logs are capped. There is no database schema yet, so the data is the simulator: it publishes telemetry for 50 vehicles.
+The database and the broker are internal. The production stack uses about 200 MB of RAM and its logs are capped. On start the backend applies the Flyway migrations in `backend/src/main/resources/db/migration`: the schema and demo data (two demo clients, hub `HUB-01` and the 50 vehicles the simulator reports for).
 
-**One-time VM setup**, after the runner is installed (see `infra/sonarqube/README.md`). It adds the runner user to the `docker` group, creates `/srv/penedomove` and a new `.env` with generated passwords (the development `.env` is not copied):
+**One-time VM setup**, after the runner is installed (see `infra/sonarqube/README.md`). It adds the runner user to the `docker` group, creates `/srv/penedomove` and a new `.env` with generated passwords, including the first admin account (`PENEDOMOVE_ADMIN_EMAIL`, `PENEDOMOVE_ADMIN_PASSWORD`). The development `.env` is not copied. Run it before the first deploy: the admin is only created when its email does not exist yet, and its password is never changed afterwards. The `deploy` job refuses to run while the admin password is missing:
 
 ```
 ssh <ua-user>@deti-tqs-20.ua.pt 'sudo bash -s' < infra/vm/deploy-setup.sh

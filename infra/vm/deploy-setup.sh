@@ -37,5 +37,16 @@ else
   echo "Kept existing $DEPLOY_DIR/.env"
 fi
 
+add_if_missing() {
+  if ! grep -q "^$1=" "$DEPLOY_DIR/.env"; then
+    echo "$1=$2" >> "$DEPLOY_DIR/.env"
+    echo "Added $1 to $DEPLOY_DIR/.env"
+  fi
+}
+
+add_if_missing PENEDOMOVE_ADMIN_EMAIL "admin@penedomove.local"
+add_if_missing PENEDOMOVE_ADMIN_PASSWORD "$(openssl rand -hex 16)"
+add_if_missing PENEDOMOVE_MAIL_LINK_BASE_URL "http://deti-tqs-20.ua.pt"
+
 systemctl restart 'actions.runner.*'
 echo "Runner restarted so it picks up the docker group"

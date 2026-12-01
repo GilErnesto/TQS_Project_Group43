@@ -201,6 +201,10 @@ jobs:
             echo "::error::Missing $COMPOSE_ENV_FILE. Run infra/vm/deploy-setup.sh on the VM"
             exit 1
           fi
+          if ! grep -q '^PENEDOMOVE_ADMIN_PASSWORD=.' "$COMPOSE_ENV_FILE"; then
+            echo "::error::PENEDOMOVE_ADMIN_PASSWORD is not set in $COMPOSE_ENV_FILE. Run infra/vm/deploy-setup.sh on the VM"
+            exit 1
+          fi
           if ! docker version >/dev/null 2>&1; then
             echo "::error::The runner user cannot use Docker. Run infra/vm/deploy-setup.sh on the VM"
             exit 1
