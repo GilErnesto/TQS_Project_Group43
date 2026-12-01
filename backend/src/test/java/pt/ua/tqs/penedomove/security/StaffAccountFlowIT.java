@@ -122,7 +122,7 @@ class StaffAccountFlowIT {
     @Test
     void clientManagerIsLinkedToOneClientAndSeesOnlyThatOrganisation() throws Exception {
         var staffOrg= UUID.randomUUID().toString();
-        clients.save(new Client(staffOrg, "Staff Org", ClientType.MUNICIPALITY));
+        clients.add(new Client(staffOrg, "Staff Org", ClientType.MUNICIPALITY));
         vehicles.save(new Vehicle("SO-1", VehicleState.AVAILABLE, 90, null, staffOrg, VehicleType.E_BIKE));
         vehicles.save(new Vehicle("OTHER-1", VehicleState.AVAILABLE, 90, null, Fixtures.OTHER_DEMO_CLIENT, VehicleType.E_BIKE));
         var admin= login("admin", "admin");

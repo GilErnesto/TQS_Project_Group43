@@ -42,11 +42,11 @@ class JpaResidentRequestRepositoryIT {
     }
 
     @Test
-    void savedRequestIsFoundByIdAndSaveReplacesIt() {
+    void addedRequestIsFoundByIdAndReplaceUpdatesIt() {
         var id= uuid();
 
-        repository.save(new ResidentRequest(id, u1, DEMO_CLIENT, ResidentStatus.PENDING, T));
-        repository.save(new ResidentRequest(id, u1, DEMO_CLIENT, ResidentStatus.APPROVED, T));
+        repository.add(new ResidentRequest(id, u1, DEMO_CLIENT, ResidentStatus.PENDING, T));
+        repository.replace(new ResidentRequest(id, u1, DEMO_CLIENT, ResidentStatus.APPROVED, T));
 
         assertThat(repository.findById(id)).contains(new ResidentRequest(id, u1, DEMO_CLIENT, ResidentStatus.APPROVED, T));
         assertThat(repository.findById("not-a-uuid")).isEmpty();
@@ -57,9 +57,9 @@ class JpaResidentRequestRepositoryIT {
         var r1= new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T);
         var r2= new ResidentRequest(uuid(), u1, OTHER_DEMO_CLIENT, ResidentStatus.PENDING, T);
         var r3= new ResidentRequest(uuid(), u2, DEMO_CLIENT, ResidentStatus.PENDING, T);
-        repository.save(r1);
-        repository.save(r2);
-        repository.save(r3);
+        repository.add(r1);
+        repository.add(r2);
+        repository.add(r3);
 
         assertThat(repository.findByAccountId(u1)).containsExactlyInAnyOrder(r1, r2);
         assertThat(repository.findByClientId(DEMO_CLIENT)).contains(r1, r3).doesNotContain(r2);
@@ -67,9 +67,9 @@ class JpaResidentRequestRepositoryIT {
 
     @Test
     void databaseRefusesASecondOpenRequestForTheSameClient() {
-        repository.save(new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T));
+        repository.add(new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T));
 
-        assertThatThrownBy(() -> repository.save(new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T)))
+        assertThatThrownBy(() -> repository.add(new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

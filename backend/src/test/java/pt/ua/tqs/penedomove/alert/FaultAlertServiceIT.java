@@ -11,6 +11,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import pt.ua.tqs.penedomove.testdata.Fixtures;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.vehicle.VehicleFaulted;
@@ -26,6 +28,11 @@ class FaultAlertServiceIT {
 
     @Autowired
     private FaultAlertRepository repository;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    private final List<String> openedTickets= new ArrayList<>();
     private List<String> ticketRequests;
     private TicketOpener opener;
     private FaultAlertService service;
@@ -35,7 +42,9 @@ class FaultAlertServiceIT {
         ticketRequests= new ArrayList<>();
         opener= alert -> {
             ticketRequests.add(alert.id());
-            return "T-" + alert.vehicleId();
+            var ticket= new Fixtures(jdbc).ticket(alert.vehicleId());
+            openedTickets.add(ticket);
+            return ticket;
         };
         service= new FaultAlertService(repository, provider(opener));
     }
@@ -78,7 +87,7 @@ class FaultAlertServiceIT {
         var updated= service.openTicket(id);
 
         assertThat(updated.status()).isEqualTo(AlertStatus.TICKETED);
-        assertThat(updated.ticketId()).isEqualTo("T-EB-001");
+        assertThat(updated.ticketId()).isEqualTo(openedTickets.get(0));
         assertThat(ticketRequests).containsExactly(id);
     }
 

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -23,6 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.MountableFile;
 import pt.ua.tqs.penedomove.telemetry.MqttTelemetryAdapter;
+import pt.ua.tqs.penedomove.testdata.Fixtures;
 
 @SpringBootTest
 @Testcontainers
@@ -47,6 +49,9 @@ class VehicleStateIT {
 
     @Autowired
     private VehicleRepository repository;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @DynamicPropertySource
     static void brokerUrl(DynamicPropertyRegistry registry) {
@@ -75,24 +80,27 @@ class VehicleStateIT {
 
     @Test
     void lowBatteryReadingMakesVehicleUnavailableWithinFiveSeconds() throws Exception {
-        publish("EB-041", 10, "null");
+        var vehicle= new Fixtures(jdbc).vehicle();
+        publish(vehicle, 10, "null");
 
-        assertThat(awaitVehicle("EB-041", v -> v.state() == VehicleState.UNAVAILABLE)).isLessThan(Duration.ofSeconds(5));
+        assertThat(awaitVehicle(vehicle, v -> v.state() == VehicleState.UNAVAILABLE)).isLessThan(Duration.ofSeconds(5));
     }
 
     @Test
     void faultReadingMovesVehicleToMaintenanceWithinFiveSeconds() throws Exception {
-        publish("EB-042", 90, "{\"code\":\"MOTOR\"}");
+        var vehicle= new Fixtures(jdbc).vehicle();
+        publish(vehicle, 90, "{\"code\":\"MOTOR\"}");
 
-        assertThat(awaitVehicle("EB-042", v -> v.state() == VehicleState.MAINTENANCE)).isLessThan(Duration.ofSeconds(5));
+        assertThat(awaitVehicle(vehicle, v -> v.state() == VehicleState.MAINTENANCE)).isLessThan(Duration.ofSeconds(5));
     }
 
     @Test
     void unknownVehicleIsRejectedAndLaterReadingsStillProcessed() throws Exception {
+        var vehicle= new Fixtures(jdbc).vehicle();
         publish("EB-900", 10, "{\"code\":\"GPS\"}");
-        publish("EB-043", 10, "null");
+        publish(vehicle, 10, "null");
 
-        awaitVehicle("EB-043", v -> v.state() == VehicleState.UNAVAILABLE);
+        awaitVehicle(vehicle, v -> v.state() == VehicleState.UNAVAILABLE);
         assertThat(repository.findById("EB-900")).isEmpty();
     }
 

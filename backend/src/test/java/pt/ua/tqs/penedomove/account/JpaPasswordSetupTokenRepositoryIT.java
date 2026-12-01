@@ -22,14 +22,14 @@ class JpaPasswordSetupTokenRepositoryIT {
     private AccountRepository accounts;
 
     @Test
-    void savedTokenIsFoundByItsHashAndSaveReplacesIt() {
+    void addedTokenIsFoundByItsHashAndReplaceUpdatesIt() {
         var accountId= uuid();
         accounts.add(new Account(accountId, "Sofia", "token-repo@example.com", null, Role.TECHNICIAN, null,
                 AccountStatus.PENDING_PASSWORD));
         var hash= TokenHash.of("raw-token");
 
-        tokens.save(new PasswordSetupToken(hash, accountId, T, false));
-        tokens.save(new PasswordSetupToken(hash, accountId, T, true));
+        tokens.add(new PasswordSetupToken(hash, accountId, T, false));
+        tokens.replace(new PasswordSetupToken(hash, accountId, T, true));
 
         assertThat(tokens.findByTokenHash(hash)).contains(new PasswordSetupToken(hash, accountId, T, true));
         assertThat(tokens.findByTokenHash(TokenHash.of("other"))).isEmpty();

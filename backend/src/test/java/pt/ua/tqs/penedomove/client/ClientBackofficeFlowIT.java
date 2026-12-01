@@ -50,7 +50,7 @@ class ClientBackofficeFlowIT {
 
     private String org(String name) {
         var id= UUID.randomUUID().toString();
-        clients.save(new Client(id, name, ClientType.MUNICIPALITY));
+        clients.add(new Client(id, name, ClientType.MUNICIPALITY));
         return id;
     }
 

@@ -25,11 +25,10 @@ class JpaClientRepositoryIT {
     }
 
     @Test
-    void savedClientIsFoundAndSaveReplacesIt() {
+    void addedClientIsFound() {
         var id= uuid();
 
-        repository.save(new Client(id, "Old Name", ClientType.PARISH_COUNCIL));
-        repository.save(new Client(id, "New Name", ClientType.PARISH_COUNCIL));
+        repository.add(new Client(id, "New Name", ClientType.PARISH_COUNCIL));
 
         assertThat(repository.findById(id)).contains(new Client(id, "New Name", ClientType.PARISH_COUNCIL));
     }

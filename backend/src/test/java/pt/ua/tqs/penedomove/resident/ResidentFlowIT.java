@@ -57,7 +57,7 @@ class ResidentFlowIT {
 
     private String org(String name) {
         var id= UUID.randomUUID().toString();
-        clients.save(new Client(id, name, ClientType.MUNICIPALITY));
+        clients.add(new Client(id, name, ClientType.MUNICIPALITY));
         new Fixtures(jdbc).permissions(id, "E_BIKE:TOURIST", "E_BIKE:RESIDENT", "E_SCOOTER:RESIDENT");
         return id;
     }

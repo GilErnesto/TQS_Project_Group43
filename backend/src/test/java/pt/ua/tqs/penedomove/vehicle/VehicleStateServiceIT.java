@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.telemetry.TelemetryReading;
 import pt.ua.tqs.penedomove.testdata.Fixtures;
@@ -29,6 +30,9 @@ class VehicleStateServiceIT {
 
     @Autowired
     private VehicleRepository repository;
+
+    @Autowired
+    private JdbcClient jdbc;
     private List<Object> events;
     private VehicleStateService service;
     private ListAppender<ILoggingEvent> logs;
@@ -221,6 +225,42 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 10, null));
 
         assertThat(repository.findById("EB-001").orElseThrow().type()).isEqualTo(VehicleType.E_SCOOTER);
+    }
+
+    @Test
+    void everyStateChangeIsRecordedWithTheHubAndCause() {
+        var code= new Fixtures(jdbc).vehicle();
+        known(code, VehicleState.AVAILABLE);
+
+        service.handle(reading(code, 10, null));
+        service.handle(reading(code, 5, null));
+        service.handle(reading(code, 90, null));
+
+        var changes= jdbc.sql("""
+                SELECT c.from_state || '>' || c.to_state || '@' || coalesce(h.code, '-') || '/' || c.cause
+                FROM vehicle_state_change c
+                JOIN vehicle v ON v.id = c.vehicle_id
+                LEFT JOIN hub h ON h.id = c.hub_id
+                WHERE v.code = ? ORDER BY c.id""").param(code).query(String.class).list();
+        assertThat(changes).containsExactly("AVAILABLE>UNAVAILABLE@HUB-01/TELEMETRY", "UNAVAILABLE>AVAILABLE@HUB-01/TELEMETRY");
+    }
+
+    @Test
+    void readingStoresTheLastPositionAndTheReportedHub() {
+        var code= new Fixtures(jdbc).vehicle();
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.65, -8.66, null, false, null));
+        assertThat(position(code)).isEqualTo("40.65 -8.66 -");
+
+        service.handle(reading(code, 80, null));
+        assertThat(position(code)).isEqualTo("40.64 -8.65 HUB-01");
+    }
+
+    private String position(String code) {
+        return jdbc.sql("""
+                SELECT ST_Y(v.last_position) || ' ' || ST_X(v.last_position) || ' ' || coalesce(h.code, '-')
+                FROM vehicle v LEFT JOIN hub h ON h.id = v.hub_id WHERE v.code = ?""")
+                .param(code).query(String.class).single();
     }
 
     @Test

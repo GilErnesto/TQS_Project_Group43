@@ -70,7 +70,7 @@ class RegistrationFlowIT {
     @Test
     void registeringAsResidentOfAKnownClientCreatesAPendingRequest() throws Exception {
         var regClient= java.util.UUID.randomUUID().toString();
-        clients.save(new Client(regClient, "Registration Client", ClientType.MUNICIPALITY));
+        clients.add(new Client(regClient, "Registration Client", ClientType.MUNICIPALITY));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
                         "{\"name\":\"Marta\",\"email\":\"flow6@example.com\",\"password\":\"correct-horse\","

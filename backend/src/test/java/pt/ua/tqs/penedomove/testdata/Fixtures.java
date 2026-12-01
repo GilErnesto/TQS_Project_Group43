@@ -39,4 +39,25 @@ public final class Fixtures {
                     .update();
         }
     }
+
+    public String vehicle() {
+        var code= "IT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        jdbc.sql("""
+                INSERT INTO vehicle (id, code, client_id, hub_id, type, state, battery_percent)
+                SELECT ?, ?, ?, h.id, 'E_BIKE', 'AVAILABLE', 100 FROM hub h WHERE h.code = 'HUB-01'""")
+                .params(UUID.randomUUID(), code, UUID.fromString(DEMO_CLIENT))
+                .update();
+        return code;
+    }
+
+    public String ticket(String vehicleCode) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO maintenance_ticket (id, vehicle_id, fault_code, severity, status, opened_at, sla_deadline)
+                SELECT ?, v.id, 'MOTOR', 'BLOCKING', 'OPEN', now(), now() + interval '24 hours'
+                FROM vehicle v WHERE v.code = ?""")
+                .params(id, vehicleCode)
+                .update();
+        return id.toString();
+    }
 }

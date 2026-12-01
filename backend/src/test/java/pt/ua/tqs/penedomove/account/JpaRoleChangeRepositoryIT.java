@@ -6,6 +6,7 @@ import static pt.ua.tqs.penedomove.testdata.Fixtures.uuid;
 
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,6 @@ class JpaRoleChangeRepositoryIT {
 
         assertThatThrownBy(() -> changes.record(
                 new RoleChange(target, Role.USER, Role.ADMIN, "ghost@example.com", Instant.now())))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidDataAccessApiUsageException.class);
     }
 }
