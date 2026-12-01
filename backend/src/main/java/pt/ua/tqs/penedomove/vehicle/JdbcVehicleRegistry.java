@@ -1,10 +1,15 @@
 package pt.ua.tqs.penedomove.vehicle;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pt.ua.tqs.penedomove.persistence.Uuids;
 
 @Repository
 class JdbcVehicleRegistry implements VehicleRegistry {
@@ -77,5 +82,54 @@ class JdbcVehicleRegistry implements VehicleRegistry {
                             lastReading == null ? null : lastReading.toInstant());
                 })
                 .optional();
+    }
+
+    @Override
+    public List<FleetRow> fleet(FleetFilter filter) {
+        var conditions= new ArrayList<String>();
+        var params= new HashMap<String, Object>();
+        if (!filter.states().isEmpty()) {
+            conditions.add("v.state IN (:states)");
+            params.put("states", filter.states().stream().map(Enum::name).toList());
+        }
+        if (!filter.types().isEmpty()) {
+            conditions.add("v.type IN (:types)");
+            params.put("types", filter.types().stream().map(Enum::name).toList());
+        }
+        if (!filter.hubCodes().isEmpty()) {
+            conditions.add("upper(h.code) IN (:hubs)");
+            params.put("hubs", filter.hubCodes().stream().map(code -> code.toUpperCase(Locale.ROOT)).toList());
+        }
+        if (!filter.clientIds().isEmpty()) {
+            var clients= filter.clientIds().stream().map(Uuids::parse).flatMap(Optional::stream).toList();
+            if (clients.isEmpty()) {
+                return List.of();
+            }
+            conditions.add("v.client_id IN (:clients)");
+            params.put("clients", clients);
+        }
+        var where= conditions.isEmpty() ? "" : "WHERE " + String.join(" AND ", conditions) + "\n";
+        return jdbc.sql("""
+                        SELECT v.code, v.type, v.model, v.state, v.battery_percent, h.code AS hub_code, v.client_id,
+                               c.name AS client_name, v.last_reading_at
+                        FROM vehicle v
+                        JOIN client c ON c.id = v.client_id
+                        LEFT JOIN hub h ON h.id = v.hub_id
+                        """ + where + "ORDER BY v.code COLLATE \"C\"")
+                .params(params)
+                .query((rs, row) -> {
+                    var lastReading= rs.getObject("last_reading_at", OffsetDateTime.class);
+                    return new FleetRow(
+                            rs.getString("code"),
+                            VehicleType.valueOf(rs.getString("type")),
+                            rs.getString("model"),
+                            VehicleState.valueOf(rs.getString("state")),
+                            rs.getInt("battery_percent"),
+                            rs.getString("hub_code"),
+                            rs.getString("client_id"),
+                            rs.getString("client_name"),
+                            lastReading == null ? null : lastReading.toInstant());
+                })
+                .list();
     }
 }
