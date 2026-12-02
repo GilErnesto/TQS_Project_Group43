@@ -91,6 +91,32 @@ public final class Fixtures {
         jdbc.sql("UPDATE hub SET removed_at = ? WHERE code = ?").params(Timestamp.from(at), hubCode).update();
     }
 
+    public String zone(String clientId, String name, double minLon, double minLat, double maxLon, double maxLat) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO restricted_zone (id, client_id, name, area)
+                VALUES (?, ?, ?, ST_Multi(ST_MakeEnvelope(?, ?, ?, ?, 4326)))""")
+                .params(id, UUID.fromString(clientId), name, minLon, minLat, maxLon, maxLat)
+                .update();
+        return id.toString();
+    }
+
+    public String user() {
+        return rider().toString();
+    }
+
+    public String startTrip(String vehicleCode, String hubCode, String accountId) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO trip (id, account_id, vehicle_id, rule_set_id, user_profile, start_hub_id, status, started_at)
+                SELECT ?, ?, v.id, ?, 'TOURIST', h.id, 'ACTIVE', now()
+                FROM vehicle v JOIN hub h ON h.code = ?
+                WHERE v.code = ?""")
+                .params(id, UUID.fromString(accountId), pastRuleSetOf(vehicleCode), hubCode, vehicleCode)
+                .update();
+        return id.toString();
+    }
+
     public void booking(String vehicleCode, String hubCode, String status) {
         jdbc.sql("""
                 INSERT INTO booking (id, account_id, vehicle_id, hub_id, rule_set_id, user_profile, status, start_at,
