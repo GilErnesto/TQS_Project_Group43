@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.vehicle;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface VehicleRegistry {
@@ -11,6 +12,8 @@ public interface VehicleRegistry {
     void register(RegisteredVehicle vehicle);
 
     Optional<RegisteredVehicle> find(String code);
+
+    List<FleetRow> fleet(FleetFilter filter);
 
     record HubSlot(String hubCode, String clientId, int capacity, long vehicles) {
     }

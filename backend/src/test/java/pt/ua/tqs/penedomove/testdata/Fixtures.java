@@ -83,6 +83,10 @@ public final class Fixtures {
                 .update();
     }
 
+    public void lastReading(String vehicleCode, Instant at) {
+        jdbc.sql("UPDATE vehicle SET last_reading_at = ? WHERE code = ?").params(Timestamp.from(at), vehicleCode).update();
+    }
+
     public void removeHub(String hubCode, Instant at) {
         jdbc.sql("UPDATE hub SET removed_at = ? WHERE code = ?").params(Timestamp.from(at), hubCode).update();
     }
