@@ -27,7 +27,8 @@ import pt.ua.tqs.penedomove.resident.ResidentRequestAlreadyDecidedException;
 import pt.ua.tqs.penedomove.resident.ResidentRequestNotFoundException;
 import pt.ua.tqs.penedomove.resident.ResidentStatus;
 import pt.ua.tqs.penedomove.security.SecurityConfig;
-import pt.ua.tqs.penedomove.vehicle.Vehicle;
+import pt.ua.tqs.penedomove.vehicle.FleetRow;
+import pt.ua.tqs.penedomove.vehicle.RegisteredVehicle;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
 import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
@@ -36,8 +37,10 @@ import pt.ua.tqs.penedomove.vehicle.VehicleType;
 @WithMockUser(username= "carlos@a.com", roles= "CLIENT_MANAGER")
 class ClientBackofficeControllerTest {
 
-    private static final Vehicle VEHICLE= new Vehicle(
-            "A-1", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"), "A", VehicleType.E_BIKE);
+    private static final FleetRow ROW= new FleetRow("A-1", VehicleType.E_BIKE, "Riese 3", VehicleState.AVAILABLE, 80,
+            "HUB-A", "A", "Org A", Instant.parse("2026-11-28T10:00:00Z"));
+    private static final RegisteredVehicle VEHICLE= new RegisteredVehicle("A-1", VehicleType.E_BIKE, "Riese 3", "A",
+            "HUB-A", VehicleState.AVAILABLE, 80, Instant.parse("2026-11-28T10:00:00Z"));
     private static final Account USER= new Account("u1", "Emma", "emma@a.com", "$2a$secret", Role.USER, "A", AccountStatus.ACTIVE);
 
     @Autowired
@@ -48,14 +51,16 @@ class ClientBackofficeControllerTest {
 
     @Test
     void vehicleListShowsStateBatteryAndLastReading() throws Exception {
-        given(service.vehicles("carlos@a.com")).willReturn(List.of(VEHICLE));
+        given(service.vehicles("carlos@a.com")).willReturn(List.of(ROW));
 
         mvc.perform(get("/api/client/vehicles"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value("A-1"))
                 .andExpect(jsonPath("$[0].state").value("AVAILABLE"))
                 .andExpect(jsonPath("$[0].batteryPercent").value(80))
-                .andExpect(jsonPath("$[0].lastReadingAt").value("2026-11-28T10:00:00Z"));
+                .andExpect(jsonPath("$[0].lastReadingAt").value("2026-11-28T10:00:00Z"))
+                .andExpect(jsonPath("$[0].hubCode").value("HUB-A"))
+                .andExpect(jsonPath("$[0].type").value("E_BIKE"));
     }
 
     @Test
@@ -64,7 +69,8 @@ class ClientBackofficeControllerTest {
 
         mvc.perform(get("/api/client/vehicles/A-1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value("A-1"));
+                .andExpect(jsonPath("$.id").value("A-1"))
+                .andExpect(jsonPath("$.hubCode").value("HUB-A"));
     }
 
     @Test
