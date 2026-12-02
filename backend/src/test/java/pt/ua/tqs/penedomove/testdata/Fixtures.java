@@ -83,6 +83,10 @@ public final class Fixtures {
                 .update();
     }
 
+    public void removeHub(String hubCode, Instant at) {
+        jdbc.sql("UPDATE hub SET removed_at = ? WHERE code = ?").params(Timestamp.from(at), hubCode).update();
+    }
+
     public void booking(String vehicleCode, String hubCode, String status) {
         jdbc.sql("""
                 INSERT INTO booking (id, account_id, vehicle_id, hub_id, rule_set_id, user_profile, status, start_at,

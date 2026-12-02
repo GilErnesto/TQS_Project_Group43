@@ -118,4 +118,14 @@ class JdbcUsageKpiRepositoryIT {
                 new VehicleTypeUsage(VehicleType.E_BIKE, 1, 0, 0),
                 new VehicleTypeUsage(VehicleType.E_SCOOTER, 0, 1, 600));
     }
+
+    @Test
+    void hubRemovedBeforeThePeriodIsLeftOutButOneRemovedDuringItStays() {
+        var gone= fixtures.hub(client, 5);
+        var closing= fixtures.hub(client, 5);
+        fixtures.removeHub(gone, START);
+        fixtures.removeHub(closing, at("12:00"));
+
+        assertThat(repository.byHub(client, START, END)).extracting(HubUsage::hubCode).containsExactly(closing);
+    }
 }

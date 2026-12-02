@@ -28,7 +28,7 @@ class JdbcUsageKpiRepository implements UsageKpiRepository {
                             AND t.status = 'ENDED'
                             AND t.started_at >= :start AND t.started_at < :end
                             AND t.vehicle_id IN (SELECT v.id FROM vehicle v WHERE v.client_id = :client)
-                        WHERE h.client_id = :client
+                        WHERE h.client_id = :client AND (h.removed_at IS NULL OR h.removed_at > :start)
                         GROUP BY h.id
                         ORDER BY h.code""")
                 .param("client", UUID.fromString(clientId))

@@ -64,7 +64,7 @@ class JdbcSlaRepository implements SlaRepository {
                         FROM hub h
                         LEFT JOIN available a ON a.hub_id = h.id
                         LEFT JOIN LATERAL unnest(a.ranges) AS r ON true
-                        WHERE h.client_id = :client
+                        WHERE h.client_id = :client AND (h.removed_at IS NULL OR h.removed_at > :start)
                         ORDER BY h.code, available_from""")
                 .param("client", UUID.fromString(clientId))
                 .param("start", start.atOffset(ZoneOffset.UTC))

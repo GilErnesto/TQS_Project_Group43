@@ -175,4 +175,13 @@ class JpaClientRepositoryIT {
 
         assertThat(repository.inUse(client)).isTrue();
     }
+
+    @Test
+    void removedHubDoesNotKeepTheClientInUse() {
+        var client= fixtures.client("Former Hub Org");
+        var hub= fixtures.hub(client, 5);
+        fixtures.removeHub(hub, Instant.parse("2026-12-01T10:00:00Z"));
+
+        assertThat(repository.inUse(client)).isFalse();
+    }
 }

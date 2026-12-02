@@ -20,7 +20,7 @@ interface ClientJpaRepository extends JpaRepository<ClientEntity, UUID> {
     boolean nameTaken(@Param("name") String name, @Param("exceptId") UUID exceptId);
 
     @Query(value= """
-            SELECT EXISTS (SELECT 1 FROM hub WHERE client_id = :id)
+            SELECT EXISTS (SELECT 1 FROM hub WHERE client_id = :id AND removed_at IS NULL)
                 OR EXISTS (SELECT 1 FROM vehicle WHERE client_id = :id AND state <> 'RETIRED')
                 OR EXISTS (
                     SELECT 1 FROM booking b

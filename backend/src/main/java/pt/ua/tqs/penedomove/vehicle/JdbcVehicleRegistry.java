@@ -29,7 +29,7 @@ class JdbcVehicleRegistry implements VehicleRegistry {
                         SELECT h.code, h.client_id, h.capacity,
                                (SELECT count(*) FROM vehicle v WHERE v.hub_id = h.id AND v.state <> 'RETIRED') AS vehicles
                         FROM hub h
-                        WHERE h.code = :code
+                        WHERE h.code = :code AND h.removed_at IS NULL
                         FOR UPDATE""")
                 .param("code", hubCode)
                 .query((rs, row) -> new HubSlot(
