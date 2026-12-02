@@ -1,5 +1,7 @@
 package pt.ua.tqs.penedomove.testdata;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -41,13 +43,55 @@ public final class Fixtures {
     }
 
     public String vehicle() {
+        return vehicle(DEMO_CLIENT, DEMO_HUB, "E_BIKE", "AVAILABLE");
+    }
+
+    public String vehicle(String clientId, String hubCode, String type, String state) {
         var code= "IT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         jdbc.sql("""
                 INSERT INTO vehicle (id, code, client_id, hub_id, type, state, battery_percent)
-                SELECT ?, ?, ?, h.id, 'E_BIKE', 'AVAILABLE', 100 FROM hub h WHERE h.code = 'HUB-01'""")
-                .params(UUID.randomUUID(), code, UUID.fromString(DEMO_CLIENT))
+                SELECT ?, ?, ?, h.id, ?, ?, 100 FROM hub h WHERE h.code = ?""")
+                .params(UUID.randomUUID(), code, UUID.fromString(clientId), type, state, hubCode)
                 .update();
         return code;
+    }
+
+    public String hub(String clientId, int capacity) {
+        var code= "IT-HUB-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        jdbc.sql("""
+                INSERT INTO hub (id, code, client_id, name, location, capacity)
+                VALUES (?, ?, ?, ?, ST_SetSRID(ST_MakePoint(-8.6538, 40.6405), 4326), ?)""")
+                .params(UUID.randomUUID(), code, UUID.fromString(clientId), "Hub " + code, capacity)
+                .update();
+        return code;
+    }
+
+    public void trip(String vehicleCode, String startHubCode, String endHubCode, Instant startedAt, Instant endedAt) {
+        var account= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO account (id, name, email, password_hash, role, status)
+                VALUES (?, 'Trip rider', ?, 'hash', 'USER', 'ACTIVE')""")
+                .params(account, account + "@trip.test")
+                .update();
+        var ruleSet= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO rule_set (id, client_id, overtime_rate_per_min, valid_from, valid_to)
+                SELECT ?, v.client_id, 0.40, '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z'
+                FROM vehicle v WHERE v.code = ?""")
+                .params(ruleSet, vehicleCode)
+                .update();
+        jdbc.sql("""
+                INSERT INTO trip (id, account_id, vehicle_id, rule_set_id, user_profile, start_hub_id, end_hub_id,
+                                  status, started_at, ended_at)
+                SELECT ?, ?, v.id, ?, 'TOURIST', s.id, e.id, ?, CAST(? AS timestamptz), CAST(? AS timestamptz)
+                FROM vehicle v
+                JOIN hub s ON s.code = ?
+                LEFT JOIN hub e ON e.code = ?
+                WHERE v.code = ?""")
+                .params(UUID.randomUUID(), account, ruleSet, endedAt == null ? "ACTIVE" : "ENDED",
+                        Timestamp.from(startedAt), endedAt == null ? null : Timestamp.from(endedAt),
+                        startHubCode, endHubCode, vehicleCode)
+                .update();
     }
 
     public String ticket(String vehicleCode) {
