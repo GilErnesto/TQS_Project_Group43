@@ -67,19 +67,8 @@ public final class Fixtures {
     }
 
     public void trip(String vehicleCode, String startHubCode, String endHubCode, Instant startedAt, Instant endedAt) {
-        var account= UUID.randomUUID();
-        jdbc.sql("""
-                INSERT INTO account (id, name, email, password_hash, role, status)
-                VALUES (?, 'Trip rider', ?, 'hash', 'USER', 'ACTIVE')""")
-                .params(account, account + "@trip.test")
-                .update();
-        var ruleSet= UUID.randomUUID();
-        jdbc.sql("""
-                INSERT INTO rule_set (id, client_id, overtime_rate_per_min, valid_from, valid_to)
-                SELECT ?, v.client_id, 0.40, '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z'
-                FROM vehicle v WHERE v.code = ?""")
-                .params(ruleSet, vehicleCode)
-                .update();
+        var account= rider();
+        var ruleSet= pastRuleSetOf(vehicleCode);
         jdbc.sql("""
                 INSERT INTO trip (id, account_id, vehicle_id, rule_set_id, user_profile, start_hub_id, end_hub_id,
                                   status, started_at, ended_at)
@@ -92,6 +81,38 @@ public final class Fixtures {
                         Timestamp.from(startedAt), endedAt == null ? null : Timestamp.from(endedAt),
                         startHubCode, endHubCode, vehicleCode)
                 .update();
+    }
+
+    public void booking(String vehicleCode, String hubCode, String status) {
+        jdbc.sql("""
+                INSERT INTO booking (id, account_id, vehicle_id, hub_id, rule_set_id, user_profile, status, start_at,
+                                     hold_until)
+                SELECT ?, ?, v.id, h.id, ?, 'TOURIST', ?, now(), now() + interval '20 minutes'
+                FROM vehicle v JOIN hub h ON h.code = ?
+                WHERE v.code = ?""")
+                .params(UUID.randomUUID(), rider(), pastRuleSetOf(vehicleCode), status, hubCode, vehicleCode)
+                .update();
+    }
+
+    private UUID rider() {
+        var account= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO account (id, name, email, password_hash, role, status)
+                VALUES (?, 'Rider', ?, 'hash', 'USER', 'ACTIVE')""")
+                .params(account, account + "@rider.test")
+                .update();
+        return account;
+    }
+
+    private UUID pastRuleSetOf(String vehicleCode) {
+        var ruleSet= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO rule_set (id, client_id, overtime_rate_per_min, valid_from, valid_to)
+                SELECT ?, v.client_id, 0.40, '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z'
+                FROM vehicle v WHERE v.code = ?""")
+                .params(ruleSet, vehicleCode)
+                .update();
+        return ruleSet;
     }
 
     public String ticket(String vehicleCode) {

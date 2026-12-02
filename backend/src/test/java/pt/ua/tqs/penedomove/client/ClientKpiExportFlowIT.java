@@ -49,11 +49,13 @@ class ClientKpiExportFlowIT {
     private Fixtures fixtures;
     private MockHttpSession session;
     private String hub;
+    private String orgName;
 
     @BeforeEach
     void setUp() throws Exception {
         fixtures= new Fixtures(jdbc);
-        var org= fixtures.client("Export Flow Org");
+        orgName= "Export Flow Org " + UUID.randomUUID();
+        var org= fixtures.client(orgName);
         fixtures.slaTargets(org, 95, 90);
         hub= fixtures.hub(org, 2);
         var bike= fixtures.vehicle(org, hub, "E_BIKE", "AVAILABLE");
@@ -99,7 +101,7 @@ class ClientKpiExportFlowIT {
                 .andReturn().getResponse().getContentAsByteArray();
         var text= new String(csv, StandardCharsets.UTF_8);
 
-        assertThat(text).contains("Organização;Export Flow Org")
+        assertThat(text).contains("Organização;" + orgName)
                 .contains("\r\n%s;%s;%s\r\n".formatted(
                         JsonPath.read(usage, "$.total.trips"),
                         JsonPath.read(usage, "$.total.minutesInUse"),
