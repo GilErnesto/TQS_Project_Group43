@@ -21,6 +21,11 @@ import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.kpi.KpiPeriod;
+import pt.ua.tqs.penedomove.kpi.SlaPeriod;
+import pt.ua.tqs.penedomove.kpi.SlaReport;
+import pt.ua.tqs.penedomove.kpi.SlaService;
+import pt.ua.tqs.penedomove.kpi.SlaTargets;
+import pt.ua.tqs.penedomove.kpi.TicketSla;
 import pt.ua.tqs.penedomove.kpi.Usage;
 import pt.ua.tqs.penedomove.kpi.UsageKpiService;
 import pt.ua.tqs.penedomove.kpi.UsageKpis;
@@ -46,6 +51,7 @@ class ClientBackofficeServiceTest {
     private VehicleRepository vehicles;
     private ResidentService residents;
     private UsageKpiService kpis;
+    private SlaService sla;
     private ClientBackofficeService service;
 
     @BeforeEach
@@ -54,7 +60,8 @@ class ClientBackofficeServiceTest {
         vehicles= Mockito.mock(VehicleRepository.class);
         residents= Mockito.mock(ResidentService.class);
         kpis= Mockito.mock(UsageKpiService.class);
-        service= new ClientBackofficeService(accounts, vehicles, residents, kpis);
+        sla= Mockito.mock(SlaService.class);
+        service= new ClientBackofficeService(accounts, vehicles, residents, kpis, sla);
         given(accounts.findByEmail("carlos@a.com")).willReturn(Optional.of(MANAGER_A));
         given(accounts.findByEmail("nobody@x.com")).willReturn(Optional.of(MANAGER_NONE));
         given(accounts.findByEmail("ghost@x.com")).willReturn(Optional.empty());
@@ -171,5 +178,20 @@ class ClientBackofficeServiceTest {
     @Test
     void managerWithoutOrganisationGetsNoKpis() {
         assertThatThrownBy(() -> service.kpis("nobody@x.com", KpiPeriod.DAY, null)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void slaIsReportedForTheManagersOrganisation() {
+        var date= LocalDate.parse("2026-12-01");
+        var report= new SlaReport(
+                SlaPeriod.DAY, date, date, new SlaTargets(null, null), List.of(), new TicketSla(0, 0, null, false));
+        given(sla.report("A", SlaPeriod.DAY, date)).willReturn(report);
+
+        assertThat(service.sla("carlos@a.com", SlaPeriod.DAY, date)).isSameAs(report);
+    }
+
+    @Test
+    void managerWithoutOrganisationGetsNoSla() {
+        assertThatThrownBy(() -> service.sla("nobody@x.com", SlaPeriod.DAY, null)).isInstanceOf(AccessDeniedException.class);
     }
 }

@@ -104,4 +104,36 @@ public final class Fixtures {
                 .update();
         return id.toString();
     }
+
+    public void ticket(String vehicleCode, Instant slaDeadline, Instant closedAt) {
+        jdbc.sql("""
+                INSERT INTO maintenance_ticket (id, vehicle_id, fault_code, severity, status, billing, opened_at,
+                                                sla_deadline, closed_at)
+                SELECT ?, v.id, 'MOTOR', 'BLOCKING', ?, ?, CAST(? AS timestamptz) - interval '24 hours',
+                       CAST(? AS timestamptz), CAST(? AS timestamptz)
+                FROM vehicle v WHERE v.code = ?""")
+                .params(UUID.randomUUID(), closedAt == null ? "OPEN" : "CLOSED", closedAt == null ? null : "FREE",
+                        Timestamp.from(slaDeadline),
+                        Timestamp.from(slaDeadline), closedAt == null ? null : Timestamp.from(closedAt), vehicleCode)
+                .update();
+    }
+
+    public void slaTargets(String clientId, double availabilityPct, double ticketsWithinSlaPct) {
+        jdbc.sql("UPDATE client SET sla_availability_target_pct = ?, sla_ticket_target_pct = ? WHERE id = ?")
+                .params(availabilityPct, ticketsWithinSlaPct, UUID.fromString(clientId))
+                .update();
+    }
+
+    public void createdAt(String vehicleCode, Instant at) {
+        jdbc.sql("UPDATE vehicle SET created_at = ? WHERE code = ?").params(Timestamp.from(at), vehicleCode).update();
+    }
+
+    public void stateChange(String vehicleCode, String from, String to, String hubCode, Instant at) {
+        jdbc.sql("""
+                INSERT INTO vehicle_state_change (vehicle_id, from_state, to_state, hub_id, cause, changed_at)
+                SELECT v.id, ?, ?, (SELECT h.id FROM hub h WHERE h.code = ?), 'TELEMETRY', ?
+                FROM vehicle v WHERE v.code = ?""")
+                .params(from, to, hubCode, Timestamp.from(at), vehicleCode)
+                .update();
+    }
 }
