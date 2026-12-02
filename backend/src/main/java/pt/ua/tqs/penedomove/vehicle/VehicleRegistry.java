@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.vehicle;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,16 @@ public interface VehicleRegistry {
     Optional<RegisteredVehicle> find(String code);
 
     List<FleetRow> fleet(FleetFilter filter);
+
+    Optional<RegisteredVehicle> lock(String code);
+
+    void changeState(String code, VehicleState state, Instant at);
+
+    void moveTo(String code, String hubCode, String clientId);
+
+    void recordManualChange(String code, VehicleState from, VehicleState to, String hubCode, String changedBy, Instant at);
+
+    List<VehicleHistoryEntry> history(String code);
 
     record HubSlot(String hubCode, String clientId, int capacity, long vehicles) {
     }
