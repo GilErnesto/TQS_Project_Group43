@@ -20,7 +20,7 @@ public class SlaService {
         this.clock= clock;
     }
 
-    public SlaReport report(String clientId, SlaPeriod period, LocalDate date) {
+    public SlaReport report(String clientId, KpiPeriod period, LocalDate date) {
         var now= clock.instant();
         var range= period.range(date != null ? date : LocalDate.ofInstant(now, KpiPeriod.ZONE));
         var countedUntil= countedUntil(range.start(), range.end(), now);

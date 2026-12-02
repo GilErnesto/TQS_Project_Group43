@@ -17,6 +17,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.penedomove.kpi.DayAvailability;
 import pt.ua.tqs.penedomove.kpi.HubSla;
+import pt.ua.tqs.penedomove.kpi.KpiPeriod;
 import pt.ua.tqs.penedomove.kpi.SlaPeriod;
 import pt.ua.tqs.penedomove.kpi.SlaReport;
 import pt.ua.tqs.penedomove.kpi.SlaTargets;
@@ -30,7 +31,7 @@ class ClientSlaControllerTest {
 
     private static final LocalDate DAY= LocalDate.parse("2026-11-30");
     private static final SlaReport REPORT= new SlaReport(
-            SlaPeriod.DAY,
+            KpiPeriod.DAY,
             DAY,
             DAY,
             new SlaTargets(95.0, 90.0),

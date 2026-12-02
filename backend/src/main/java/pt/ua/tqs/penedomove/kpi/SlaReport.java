@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 public record SlaReport(
-        SlaPeriod period,
+        KpiPeriod period,
         LocalDate from,
         LocalDate to,
         SlaTargets targets,
