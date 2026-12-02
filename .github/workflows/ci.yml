@@ -47,7 +47,7 @@ jobs:
           cache: maven
 
       - name: Build, test and coverage
-        run: mvn -B verify
+        run: ./mvnw -B verify
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -103,7 +103,7 @@ jobs:
 
       - name: SonarQube analysis and quality gate
         run: >
-          mvn -B
+          ./mvnw -B
           org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar
           -Dsonar.projectKey=tqs-group43
           -Dsonar.projectName=PenedoMove
