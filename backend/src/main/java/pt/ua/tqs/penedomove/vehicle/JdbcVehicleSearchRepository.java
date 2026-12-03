@@ -41,7 +41,7 @@ class JdbcVehicleSearchRepository implements VehicleSearchRepository {
         }
         return jdbc.sql("""
                         SELECT h.code AS hub_code, h.name AS hub_name, %s AS distance_m,
-                               v.code, v.type, v.battery_percent
+                               v.code, v.type, v.battery_percent, v.client_id
                         FROM vehicle v
                         JOIN hub h ON h.id = v.hub_id
                         JOIN client c ON c.id = v.client_id
@@ -61,7 +61,8 @@ class JdbcVehicleSearchRepository implements VehicleSearchRepository {
                             metres == null ? null : Math.round(metres),
                             rs.getString("code"),
                             VehicleType.valueOf(rs.getString("type")),
-                            rs.getInt("battery_percent"));
+                            rs.getInt("battery_percent"),
+                            rs.getString("client_id"));
                 })
                 .list();
     }

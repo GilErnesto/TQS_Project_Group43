@@ -1,6 +1,7 @@
 package pt.ua.tqs.penedomove.vehicle;
 
 import java.util.List;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,7 +20,8 @@ class VehicleSearchController {
             @RequestParam(required= false) String hubCode,
             @RequestParam(required= false) VehicleType type,
             @RequestParam(required= false) Double lat,
-            @RequestParam(required= false) Double lon) {
-        return service.search(VehicleSearch.of(hubCode, type, lat, lon));
+            @RequestParam(required= false) Double lon,
+            Authentication user) {
+        return service.search(user.getName(), VehicleSearch.of(hubCode, type, lat, lon));
     }
 }

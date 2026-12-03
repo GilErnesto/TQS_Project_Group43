@@ -17,11 +17,13 @@ import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.telemetry.TelemetryHandler;
 import pt.ua.tqs.penedomove.telemetry.TelemetryReading;
+import pt.ua.tqs.penedomove.vehicle.UserProfile;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
 import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
 /**
- * Steps shared by many features: the logged in user, hubs, vehicles and telemetry.
+ * Steps shared by many features: the logged in user, hubs and their clients' permissions, vehicles and telemetry.
+ * Every hub belongs to a client that lets tourists and residents use every vehicle type, until a step restricts it.
  */
 public class CommonSteps {
 
@@ -46,8 +48,10 @@ public class CommonSteps {
     @Given("I am logged in as a user")
     public void iAmLoggedInAsAUser() throws Exception {
         var email= "user-" + UUID.randomUUID() + "@acceptance.test";
-        accounts.add(new Account(UUID.randomUUID().toString(), "Acceptance User", email, encoder.encode(PASSWORD),
+        var accountId= UUID.randomUUID().toString();
+        accounts.add(new Account(accountId, "Acceptance User", email, encoder.encode(PASSWORD),
                 Role.USER, null, AccountStatus.ACTIVE));
+        scenario.accountId(accountId);
         var result= mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)))
                 .andExpect(status().isOk())
@@ -57,14 +61,23 @@ public class CommonSteps {
 
     @Given("a hub {string} at {double}, {double}")
     public void aHubAt(String alias, double lat, double lon) {
-        var code= scenario.fixtures().hub(scenario.client(), HUB_CAPACITY, lat, lon);
-        scenario.addHub(new ScenarioContext.Hub(alias, code, lat, lon));
+        addHub(alias, scenario.client(), lat, lon);
+    }
+
+    @Given("a hub {string} of another client at {double}, {double}")
+    public void aHubOfAnotherClientAt(String alias, double lat, double lon) {
+        addHub(alias, scenario.newClient(), lat, lon);
+    }
+
+    @Given("the client of {string} lets {userProfile}s use only {vehicleType}s")
+    public void theClientOfLetsAProfileUseOnly(String hubAlias, UserProfile profile, VehicleType type) {
+        scenario.fixtures().onlyPermit(scenario.hub(hubAlias).clientId(), profile.name(), type.name());
     }
 
     @Given("a(n) {vehicleState} {vehicleType} with {int}% battery at {string}")
     public void aVehicleWithBatteryAt(VehicleState state, VehicleType type, int battery, String hubAlias) {
         var hub= scenario.hub(hubAlias);
-        var code= scenario.fixtures().vehicle(scenario.client(), hub.code(), type.name(), state.name());
+        var code= scenario.fixtures().vehicle(hub.clientId(), hub.code(), type.name(), state.name());
         scenario.fixtures().battery(code, battery);
         scenario.addVehicle(new ScenarioContext.CreatedVehicle(code, type, hub));
     }
@@ -75,5 +88,10 @@ public class CommonSteps {
         var hub= vehicle.hub();
         telemetry.handle(new TelemetryReading(
                 vehicle.code(), Instant.now(), battery, hub.lat(), hub.lon(), hub.code(), true, null));
+    }
+
+    private void addHub(String alias, String clientId, double lat, double lon) {
+        var code= scenario.fixtures().hub(clientId, HUB_CAPACITY, lat, lon);
+        scenario.addHub(new ScenarioContext.Hub(alias, code, clientId, lat, lon));
     }
 }

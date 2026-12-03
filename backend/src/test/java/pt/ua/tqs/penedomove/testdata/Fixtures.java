@@ -42,6 +42,24 @@ public final class Fixtures {
         }
     }
 
+    /**
+     * Replaces what a profile may use in the client's current rule set; the client must already have one.
+     */
+    public void onlyPermit(String clientId, String userProfile, String... vehicleTypes) {
+        var currentRuleSet= jdbc.sql("SELECT id FROM rule_set WHERE client_id = ? AND valid_to IS NULL")
+                .params(UUID.fromString(clientId))
+                .query(UUID.class)
+                .single();
+        jdbc.sql("DELETE FROM vehicle_permission WHERE rule_set_id = ? AND user_profile = ?")
+                .params(currentRuleSet, userProfile)
+                .update();
+        for (var type : vehicleTypes) {
+            jdbc.sql("INSERT INTO vehicle_permission (rule_set_id, vehicle_type, user_profile) VALUES (?, ?, ?)")
+                    .params(currentRuleSet, type, userProfile)
+                    .update();
+        }
+    }
+
     public String vehicle() {
         return vehicle(DEMO_CLIENT, DEMO_HUB, "E_BIKE", "AVAILABLE");
     }

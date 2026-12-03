@@ -2,11 +2,12 @@ package pt.ua.tqs.penedomove.acceptance;
 
 import io.cucumber.java.ParameterType;
 import java.util.Locale;
+import pt.ua.tqs.penedomove.vehicle.UserProfile;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
 import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
 /**
- * Readable names for domain values in feature files: "e-bike" for E_BIKE, "in-use" for IN_USE. A typo in a feature
+ * Readable names for domain values in feature files: "e-bike" for E_BIKE, "in-use" for IN_USE, "tourist" for TOURIST. A typo in a feature
  * file then fails as an undefined step instead of reaching the database.
  */
 public class ParameterTypes {
@@ -19,6 +20,11 @@ public class ParameterTypes {
     @ParameterType("available|reserved|in-use|unavailable|maintenance|retired")
     public VehicleState vehicleState(String name) {
         return VehicleState.valueOf(constantName(name));
+    }
+
+    @ParameterType("tourist|resident")
+    public UserProfile userProfile(String name) {
+        return UserProfile.valueOf(constantName(name));
     }
 
     static String readable(VehicleType type) {

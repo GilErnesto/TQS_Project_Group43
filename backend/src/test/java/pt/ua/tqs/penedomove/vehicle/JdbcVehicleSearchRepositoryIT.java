@@ -1,6 +1,7 @@
 package pt.ua.tqs.penedomove.vehicle;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,7 +68,18 @@ class JdbcVehicleSearchRepositoryIT {
     @Test
     void eachRowShowsTheHubTheTypeAndTheBattery() {
         assertThat(repository.available(at(near), MINIMUM_BATTERY)).contains(
-                new AvailableVehicleRow(near, "Hub " + near, null, scooterNear, VehicleType.E_SCOOTER, 60));
+                new AvailableVehicleRow(near, "Hub " + near, null, scooterNear, VehicleType.E_SCOOTER, 60, client));
+    }
+
+    @Test
+    void eachRowCarriesTheClientThatOwnsTheVehicle() {
+        var otherClient= fixtures.client("Other Search Org");
+        var otherBike= fixtures.vehicle(otherClient, near, "E_BIKE", "AVAILABLE");
+
+        assertThat(repository.available(at(near), MINIMUM_BATTERY))
+                .extracting(AvailableVehicleRow::vehicleCode, AvailableVehicleRow::clientId)
+                .containsExactlyInAnyOrder(
+                        tuple(bikeNear, client), tuple(scooterNear, client), tuple(otherBike, otherClient));
     }
 
     @Test
