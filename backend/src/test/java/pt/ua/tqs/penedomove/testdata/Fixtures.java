@@ -57,13 +57,7 @@ public final class Fixtures {
     }
 
     public String hub(String clientId, int capacity) {
-        var code= "IT-HUB-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        jdbc.sql("""
-                INSERT INTO hub (id, code, client_id, name, location, capacity)
-                VALUES (?, ?, ?, ?, ST_SetSRID(ST_MakePoint(-8.6538, 40.6405), 4326), ?)""")
-                .params(UUID.randomUUID(), code, UUID.fromString(clientId), "Hub " + code, capacity)
-                .update();
-        return code;
+        return hub(clientId, capacity, 40.6405, -8.6538);
     }
 
     public void trip(String vehicleCode, String startHubCode, String endHubCode, Instant startedAt, Instant endedAt) {
@@ -190,5 +184,19 @@ public final class Fixtures {
                 FROM vehicle v WHERE v.code = ?""")
                 .params(from, to, hubCode, Timestamp.from(at), vehicleCode)
                 .update();
+    }
+
+    public String hub(String clientId, int capacity, double lat, double lon) {
+        var code= "IT-HUB-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        jdbc.sql("""
+                INSERT INTO hub (id, code, client_id, name, location, capacity)
+                VALUES (?, ?, ?, ?, ST_SetSRID(ST_MakePoint(?, ?), 4326), ?)""")
+                .params(UUID.randomUUID(), code, UUID.fromString(clientId), "Hub " + code, lon, lat, capacity)
+                .update();
+        return code;
+    }
+
+    public void battery(String vehicleCode, int percent) {
+        jdbc.sql("UPDATE vehicle SET battery_percent = ? WHERE code = ?").params(percent, vehicleCode).update();
     }
 }
