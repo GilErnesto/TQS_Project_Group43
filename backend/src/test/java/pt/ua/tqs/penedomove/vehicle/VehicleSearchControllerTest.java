@@ -21,8 +21,10 @@ import pt.ua.tqs.penedomove.security.SecurityConfig;
 
 @WebMvcTest(VehicleSearchController.class)
 @Import(SecurityConfig.class)
-@WithMockUser(username= "emma@example.com", roles= "USER")
+@WithMockUser(username= VehicleSearchControllerTest.EMAIL, roles= "USER")
 class VehicleSearchControllerTest {
+
+    static final String EMAIL= "emma@example.com";
 
     private static final HubAvailability CENTRO= new HubAvailability("HUB-01", "Centro", 1130L, List.of(
             new AvailableVehicle("EB-007", VehicleType.E_BIKE, 87)));
@@ -35,7 +37,7 @@ class VehicleSearchControllerTest {
 
     @Test
     void eachHubShowsItsDistanceAndItsVehiclesWithTypeAndBattery() throws Exception {
-        given(service.search(VehicleSearch.of(null, null, 40.64, -8.65))).willReturn(List.of(CENTRO));
+        given(service.search(EMAIL, VehicleSearch.of(null, null, 40.64, -8.65))).willReturn(List.of(CENTRO));
 
         mvc.perform(get("/api/user/vehicles/search").param("lat", "40.64").param("lon", "-8.65"))
                 .andExpect(status().isOk())
@@ -49,7 +51,8 @@ class VehicleSearchControllerTest {
 
     @Test
     void filtersByHubAndType() throws Exception {
-        given(service.search(VehicleSearch.of("HUB-01", VehicleType.E_SCOOTER, null, null))).willReturn(List.of(CENTRO));
+        given(service.search(EMAIL, VehicleSearch.of("HUB-01", VehicleType.E_SCOOTER, null, null)))
+                .willReturn(List.of(CENTRO));
 
         mvc.perform(get("/api/user/vehicles/search").param("hubCode", "HUB-01").param("type", "E_SCOOTER"))
                 .andExpect(status().isOk())
@@ -63,7 +66,14 @@ class VehicleSearchControllerTest {
         mvc.perform(get("/api/user/vehicles/search").param("lat", "40.64"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").exists());
-        verify(service, never()).search(any());
+        verify(service, never()).search(any(), any());
+    }
+
+    @Test
+    void searchesOnBehalfOfTheLoggedInUser() throws Exception {
+        mvc.perform(get("/api/user/vehicles/search")).andExpect(status().isOk());
+
+        verify(service).search(EMAIL, VehicleSearch.of(null, null, null, null));
     }
 
     @Test
