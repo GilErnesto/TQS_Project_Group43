@@ -22,6 +22,9 @@ class JdbcNotificationRepositoryIT {
 
     @Test
     void userSeesOnlyTheirNotificationsNewestFirst() {
+        // Testa: que cada utilizador vê só as suas notificações, as mais recentes primeiro.
+        // Como: guarda duas notificações do utilizador (10:00 e 11:00) e uma de outro, e consulta por email.
+        // Espera: lista com "second" e depois "first", tipo ZONE_EXIT, hora 11:00 e readAt nulo.
         var fixtures= new Fixtures(jdbc);
         var user= fixtures.user();
         var other= fixtures.user();

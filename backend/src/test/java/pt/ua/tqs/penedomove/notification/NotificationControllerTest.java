@@ -30,6 +30,9 @@ class NotificationControllerTest {
 
     @Test
     void userSeesTheirOwnNotifications() throws Exception {
+        // Testa: que GET /api/user/notifications devolve só as notificações do utilizador autenticado.
+        // Como: mock de forUser("emma@a.com") com uma notificação ZONE_EXIT por ler; pedido GET como USER.
+        // Espera: 200 e JSON com id, type, message e createdAt da notificação.
         given(notifications.forUser("emma@a.com")).willReturn(List.of(new Notification(
                 "n1", "ZONE_EXIT", "O veículo EB-001 saiu da zona permitida. Volte à zona.",
                 Instant.parse("2026-12-01T10:00:00Z"), null)));
@@ -45,12 +48,18 @@ class NotificationControllerTest {
     @Test
     @WithMockUser(roles= "ADMIN")
     void onlyUsersHaveNotifications() throws Exception {
+        // Testa: que um administrador não acede às notificações de utilizador.
+        // Como: pedido GET /api/user/notifications com a role ADMIN.
+        // Espera: 403 Forbidden.
         mvc.perform(get("/api/user/notifications")).andExpect(status().isForbidden());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
+        // Testa: que um visitante sem sessão não acede às notificações.
+        // Como: pedido GET /api/user/notifications com utilizador anónimo (@WithAnonymousUser).
+        // Espera: 401 Unauthorized.
         mvc.perform(get("/api/user/notifications")).andExpect(status().isUnauthorized());
     }
 }

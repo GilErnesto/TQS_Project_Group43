@@ -52,12 +52,18 @@ class FleetQueryIT {
 
     @Test
     void eachRowShowsStateBatteryHubClientAndLastReading() {
+        // Testa: que cada linha da consulta traz estado, bateria, hub, cliente e última leitura corretos.
+        // Como: base real com um cliente, dois hubs e três veículos, uma leitura na bicicleta e filtro só por esse cliente.
+        // Espera: a linha da bicicleta com AVAILABLE, bateria 100, hub centro, nome do cliente e a data READ_AT.
         assertThat(registry.fleet(clients(client))).contains(new FleetRow(
                 bike, VehicleType.E_BIKE, null, VehicleState.AVAILABLE, 100, centre, client, "Fleet Query Org", READ_AT));
     }
 
     @Test
     void withoutFiltersEveryVehicleIsListedByCode() {
+        // Testa: que sem filtros a consulta lista todos os veículos da base, ordenados pelo código.
+        // Como: base real com veículos do cliente, de outro cliente e o EB-001 semeado, chamada a fleet sem filtros.
+        // Espera: os códigos criados e EB-001 estão presentes e a lista vem ordenada.
         var codes= registry.fleet(FleetFilter.none()).stream().map(FleetRow::code).toList();
 
         assertThat(codes).contains(bike, scooter, otherBike, "EB-001").isSorted();
@@ -65,6 +71,9 @@ class FleetQueryIT {
 
     @Test
     void filtersByOneOrMoreClients() {
+        // Testa: que o filtro de clientes aceita um ou mais identificadores e isola os veículos de cada um.
+        // Como: consulta só com o cliente principal e depois com o principal mais o outro cliente.
+        // Espera: o primeiro devolve bicicleta e trotinete do cliente, o segundo acrescenta a bicicleta do outro.
         assertThat(registry.fleet(clients(client))).extracting(FleetRow::code).containsExactlyInAnyOrder(bike, scooter);
         assertThat(registry.fleet(clients(client, other))).extracting(FleetRow::code)
                 .containsExactlyInAnyOrder(bike, scooter, otherBike);
@@ -72,6 +81,9 @@ class FleetQueryIT {
 
     @Test
     void filtersByStateHubAndTypeTogether() {
+        // Testa: que os filtros de estado, hub e tipo se aplicam em conjunto, com AND entre filtros.
+        // Como: filtro com estados MAINTENANCE ou UNAVAILABLE, hub da praia e tipo E_SCOOTER na base real.
+        // Espera: só a trotinete em manutenção na praia é devolvida.
         var maintenanceScootersAtTheBeach= new FleetFilter(
                 Set.of(VehicleState.MAINTENANCE, VehicleState.UNAVAILABLE), Set.of(beach), Set.of(), Set.of(VehicleType.E_SCOOTER));
 
@@ -80,6 +92,9 @@ class FleetQueryIT {
 
     @Test
     void hubCodeFilterIgnoresCase() {
+        // Testa: que o filtro de código de hub ignora maiúsculas e minúsculas.
+        // Como: filtro com o código do hub centro em minúsculas, sem outros filtros.
+        // Espera: só a bicicleta desse hub é devolvida.
         var filter= new FleetFilter(Set.of(), Set.of(centre.toLowerCase()), Set.of(), Set.of());
 
         assertThat(registry.fleet(filter)).extracting(FleetRow::code).containsExactly(bike);
@@ -87,6 +102,9 @@ class FleetQueryIT {
 
     @Test
     void malformedClientIdMatchesNothing() {
+        // Testa: que um identificador de cliente mal formado não gera erro e não casa com nenhum veículo.
+        // Como: filtro de clientes com o texto not-a-uuid na base real.
+        // Espera: lista vazia.
         assertThat(registry.fleet(clients("not-a-uuid"))).isEmpty();
     }
 }

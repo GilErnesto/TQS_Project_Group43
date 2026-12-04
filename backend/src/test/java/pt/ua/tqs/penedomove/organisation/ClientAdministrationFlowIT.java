@@ -83,6 +83,9 @@ class ClientAdministrationFlowIT {
 
     @Test
     void adminRegistersRenegotiatesAndRemovesAClientKeepingItsHistory() throws Exception {
+        // Testa: o ciclo completo de um cliente pela API, criar, renegociar, remover e manter histórico.
+        // Como: login do admin, cria cliente e gestor, altera a comissão para 12.5, remove e lê o histórico.
+        // Espera: gestor perde acesso (401), cliente sai das listas e o histórico tem REMOVED, UPDATED e CREATED.
         var name= "Junta " + UUID.randomUUID();
         var id= register(name);
         var managerSession= login(manager(id), "correct-horse");
@@ -109,6 +112,9 @@ class ClientAdministrationFlowIT {
 
     @Test
     void removedClientCannotGetNewClientManagers() throws Exception {
+        // Testa: que não se cria um gestor de cliente para um cliente já removido.
+        // Como: cria e remove um cliente, depois pede POST /api/admin/accounts com role CLIENT_MANAGER para ele.
+        // Espera: 400 Bad Request.
         var id= register("Junta " + UUID.randomUUID());
         mvc.perform(delete("/api/admin/clients/" + id).with(csrf()).session(admin)).andExpect(status().isNoContent());
 
@@ -120,6 +126,9 @@ class ClientAdministrationFlowIT {
 
     @Test
     void clientWithAHubCannotBeRemoved() throws Exception {
+        // Testa: que um cliente com hub não pode ser removido e continua visível.
+        // Como: cria cliente, adiciona hub de capacidade 5 com Fixtures, tenta DELETE e depois faz GET.
+        // Espera: 409 Conflict no DELETE e 200 OK no GET.
         var id= register("Junta " + UUID.randomUUID());
         new Fixtures(jdbc).hub(id, 5);
 
@@ -129,6 +138,9 @@ class ClientAdministrationFlowIT {
 
     @Test
     void secondClientWithTheSameNameIsAConflict() throws Exception {
+        // Testa: que dois clientes com o mesmo nome, sem distinguir maiúsculas, dão conflito.
+        // Como: regista um cliente e depois outro com o mesmo nome em maiúsculas.
+        // Espera: 409 Conflict no segundo registo.
         var name= "Junta " + UUID.randomUUID();
         register(name);
 

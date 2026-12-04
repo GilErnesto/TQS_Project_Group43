@@ -42,6 +42,9 @@ class JdbcUsageKpiRepositoryIT {
 
     @Test
     void countsEndedTripsStartedInThePeriodAtTheirStartHub() {
+        // Testa: que contam as viagens terminadas que começaram no período, no hub de partida.
+        // Como: base de dados real; duas viagens de uma bicicleta (Centro para praia às 08:00 e praia para Centro às 10:00).
+        // Espera: Centro com capacidade 5, 1 viagem e 1800 s; praia com capacidade 3, 1 viagem e 600 s.
         var centre= fixtures.hub(client, 5);
         var beach= fixtures.hub(client, 3);
         var bike= fixtures.vehicle(client, centre, "E_BIKE", "AVAILABLE");
@@ -57,6 +60,9 @@ class JdbcUsageKpiRepositoryIT {
 
     @Test
     void leavesOutActiveTripsAndTripsStartedOutsideThePeriod() {
+        // Testa: que ficam de fora as viagens ativas e as que começaram fora do período.
+        // Como: base de dados real; viagens que terminam antes, começam no fim ou ficam ativas, e uma de 60 s no início do período.
+        // Espera: só a viagem de 60 s conta, com 1 viagem e 60 segundos no hub.
         var centre= fixtures.hub(client, 5);
         var bike= fixtures.vehicle(client, centre, "E_BIKE", "AVAILABLE");
         var scooter= fixtures.vehicle(client, centre, "E_SCOOTER", "IN_USE");
@@ -72,6 +78,9 @@ class JdbcUsageKpiRepositoryIT {
 
     @Test
     void listsEveryHubOfTheClientEvenWithoutTrips() {
+        // Testa: que aparecem todos os hubs do cliente, mesmo os que não tiveram viagens.
+        // Como: base de dados real; cria um hub de capacidade 4 sem viagens e consulta o uso por hub do período.
+        // Espera: uma linha com capacidade 4, zero viagens e zero segundos.
         var quiet= fixtures.hub(client, 4);
 
         var hubs= repository.byHub(client, START, END);
@@ -81,6 +90,9 @@ class JdbcUsageKpiRepositoryIT {
 
     @Test
     void ignoresOtherClientsHubsAndTrips() {
+        // Testa: que o uso por hub e por tipo ignora os hubs e as viagens de outros clientes.
+        // Como: base de dados real; hub do cliente sem viagens e hub de outro cliente com uma viagem; consulta uso por hub e por tipo.
+        // Espera: só o hub do cliente aparece, com zeros, e a lista por tipo está vazia.
         var mine= fixtures.hub(client, 5);
         var other= fixtures.client("Other KPI Org");
         var theirs= fixtures.hub(other, 5);
@@ -93,6 +105,9 @@ class JdbcUsageKpiRepositoryIT {
 
     @Test
     void groupsByTypeCountingOnlyVehiclesThatAreNotRetired() {
+        // Testa: que o uso por tipo conta só os veículos não retirados e agrupa as viagens por tipo.
+        // Como: base de dados real; três bicicletas (AVAILABLE, MAINTENANCE e RETIRED) e duas viagens de 15 e 5 minutos da AVAILABLE.
+        // Espera: E_BIKE com 2 veículos, 2 viagens e 1200 segundos.
         var centre= fixtures.hub(client, 10);
         var bike= fixtures.vehicle(client, centre, "E_BIKE", "AVAILABLE");
         fixtures.vehicle(client, centre, "E_BIKE", "MAINTENANCE");
@@ -107,6 +122,9 @@ class JdbcUsageKpiRepositoryIT {
 
     @Test
     void listsTypesWithVehiclesButNoTripsAndTypesWithTripsButOnlyRetiredVehicles() {
+        // Testa: que aparecem tipos com veículos sem viagens e tipos com viagens mas só com veículos retirados.
+        // Como: base de dados real; uma bicicleta disponível sem viagens e uma trotinete retirada com uma viagem de 10 minutos.
+        // Espera: E_BIKE com 1 veículo, 0 viagens e 0 segundos; E_SCOOTER com 0 veículos, 1 viagem e 600 segundos.
         var centre= fixtures.hub(client, 10);
         fixtures.vehicle(client, centre, "E_BIKE", "AVAILABLE");
         var oldScooter= fixtures.vehicle(client, centre, "E_SCOOTER", "RETIRED");
@@ -121,6 +139,9 @@ class JdbcUsageKpiRepositoryIT {
 
     @Test
     void hubRemovedBeforeThePeriodIsLeftOutButOneRemovedDuringItStays() {
+        // Testa: que um hub removido antes do período fica de fora, mas o removido durante o período continua.
+        // Como: base de dados real; dois hubs, um removido a 2 de novembro à meia-noite e outro às 12:00; consulta o uso por hub.
+        // Espera: só o hub removido às 12:00 aparece na lista de códigos.
         var gone= fixtures.hub(client, 5);
         var closing= fixtures.hub(client, 5);
         fixtures.removeHub(gone, START);

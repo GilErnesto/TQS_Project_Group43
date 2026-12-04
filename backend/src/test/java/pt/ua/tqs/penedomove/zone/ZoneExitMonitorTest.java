@@ -48,6 +48,9 @@ class ZoneExitMonitorTest {
 
     @Test
     void vehicleWithoutAnActiveTripIsNotChecked() {
+        // Testa: que uma leitura de um veículo sem viagem ativa não é verificada contra as zonas.
+        // Como: activeTrip devolve vazio para EB-001; chama on com a leitura de posição.
+        // Espera: os repositórios de zonas e de notificações não são usados.
         given(alerts.activeTrip("EB-001")).willReturn(Optional.empty());
 
         monitor.on(READING);
@@ -57,6 +60,9 @@ class ZoneExitMonitorTest {
 
     @Test
     void clientWithoutZonesRaisesNothing() {
+        // Testa: que um cliente sem zonas ativas não gera alertas nem notificações.
+        // Como: zones.check devolve ZoneCheck(false, false, null) para o cliente c1; chama on com a leitura.
+        // Espera: open de alertas nunca é chamado e não há notificações.
         given(zones.check("c1", 40.0, -8.0)).willReturn(new ZoneCheck(false, false, null));
 
         monitor.on(READING);
@@ -67,6 +73,9 @@ class ZoneExitMonitorTest {
 
     @Test
     void firstReadingOutsideRaisesAnAlertAndWarnsTheUser() {
+        // Testa: que a primeira leitura fora da zona abre um alerta e notifica o utilizador da viagem.
+        // Como: zona simulada que indica fora da zona com z1 como a mais próxima; chama on com a leitura.
+        // Espera: open recebe o NewZoneAlert da viagem t1 com u1, z1 e a posição, e a notificação ZONE_EXIT é criada.
         outside();
 
         monitor.on(READING);
@@ -77,6 +86,9 @@ class ZoneExitMonitorTest {
 
     @Test
     void laterReadingsOutsideOnlyMoveTheOpenAlert() {
+        // Testa: que leituras seguintes fora da zona só movem a posição de um alerta já aberto.
+        // Como: zona fora e episódio OPEN a1 simulados; chama on com a leitura.
+        // Espera: updatePosition recebe a1, a posição e a hora da leitura; open e notificações não são chamados.
         outside();
         given(alerts.currentEpisode("t1")).willReturn(Optional.of(new Episode("a1", ZoneAlertStatus.OPEN)));
 
@@ -89,6 +101,9 @@ class ZoneExitMonitorTest {
 
     @Test
     void alertClosedByAnAdminStaysClosedWhileTheVehicleIsStillOutside() {
+        // Testa: que um alerta fechado pelo administrador não reabre nem se move enquanto o veículo está fora.
+        // Como: zona fora e episódio CLOSED a1 simulados; chama on com a leitura.
+        // Espera: open e updatePosition nunca são chamados.
         outside();
         given(alerts.currentEpisode("t1")).willReturn(Optional.of(new Episode("a1", ZoneAlertStatus.CLOSED)));
 
@@ -100,6 +115,9 @@ class ZoneExitMonitorTest {
 
     @Test
     void returningToTheZoneEndsTheEpisode() {
+        // Testa: que voltar à zona termina o episódio do alerta aberto.
+        // Como: zona dentro e episódio OPEN a1 simulados; chama on com a leitura.
+        // Espera: endEpisode recebe a1 e a hora da leitura.
         inside();
         given(alerts.currentEpisode("t1")).willReturn(Optional.of(new Episode("a1", ZoneAlertStatus.OPEN)));
 
@@ -110,6 +128,9 @@ class ZoneExitMonitorTest {
 
     @Test
     void readingInsideWithoutAnEpisodeDoesNothing() {
+        // Testa: que uma leitura dentro da zona sem episódio aberto não faz nada.
+        // Como: zona dentro e sem episódio simulados; chama on com a leitura.
+        // Espera: endEpisode e open nunca são chamados.
         inside();
 
         monitor.on(READING);

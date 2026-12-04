@@ -96,16 +96,25 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerSeesOnlyTheVehiclesOfTheirOrganisation() {
+        // Testa: o serviço devolve só os veículos da organização do gestor.
+        // Como: o mock do VehicleRegistry responde só ao filtro da organização A com a linha ROW_A.
+        // Espera: a lista de veículos contém exatamente ROW_A.
         assertThat(service.vehicles("carlos@a.com")).containsExactly(ROW_A);
     }
 
     @Test
     void managerSeesTheirOrganisationsVehicleById() {
+        // Testa: o gestor obtém um veículo da sua organização pelo id, mesmo em minúsculas.
+        // Como: chama service.vehicle com carlos@a.com e o id a-1, que o registo resolve como A-1.
+        // Espera: devolve VEHICLE_A.
         assertThat(service.vehicle("carlos@a.com", "a-1")).isEqualTo(VEHICLE_A);
     }
 
     @Test
     void anotherOrganisationsUnownedOrUnknownVehicleIsNotFound() {
+        // Testa: um veículo de outra organização ou inexistente é tratado como não encontrado.
+        // Como: percorre os ids B-1 (de outra organização) e zzz (desconhecido) e chama service.vehicle para cada um.
+        // Espera: ResourceNotFoundException nos dois casos.
         for (var id : new String[] {"B-1", "zzz"}) {
             assertThatThrownBy(() -> service.vehicle("carlos@a.com", id)).isInstanceOf(ResourceNotFoundException.class);
         }
@@ -113,12 +122,18 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerSeesOnlyTheHubsOfTheirOrganisation() {
+        // Testa: o gestor vê só os hubs da sua organização e encontra o hub pelo código em minúsculas.
+        // Como: chama service.hubs e depois service.hub com hub-a, usando os mocks de HubRepository.
+        // Espera: a lista contém exatamente HUB_A e o hub pedido é HUB_A.
         assertThat(service.hubs("carlos@a.com")).containsExactly(HUB_A);
         assertThat(service.hub("carlos@a.com", "hub-a")).isEqualTo(HUB_A);
     }
 
     @Test
     void anotherOrganisationsOrUnknownHubIsNotFound() {
+        // Testa: um hub de outra organização ou inexistente dá ResourceNotFoundException.
+        // Como: percorre os códigos HUB-B (de outra organização) e HUB-404 e chama service.hub para cada um.
+        // Espera: ResourceNotFoundException nos dois casos.
         for (var code : new String[] {"HUB-B", "HUB-404"}) {
             assertThatThrownBy(() -> service.hub("carlos@a.com", code)).isInstanceOf(ResourceNotFoundException.class);
         }
@@ -126,16 +141,25 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerSeesOnlyTheUsersOfTheirOrganisation() {
+        // Testa: a lista de utilizadores contém só as contas da organização do gestor.
+        // Como: o mock accounts.findByClientId("A") devolve o gestor e a Emma, e chama service.users.
+        // Espera: a lista contém exatamente MANAGER_A e USER_A, por esta ordem.
         assertThat(service.users("carlos@a.com")).containsExactly(MANAGER_A, USER_A);
     }
 
     @Test
     void managerSeesTheirOrganisationsUserById() {
+        // Testa: o gestor vê um utilizador da sua organização pelo id.
+        // Como: chama service.user com carlos@a.com e o id u1, a Emma da organização A.
+        // Espera: devolve USER_A.
         assertThat(service.user("carlos@a.com", "u1")).isEqualTo(USER_A);
     }
 
     @Test
     void anotherOrganisationsOrUnknownUserIsNotFound() {
+        // Testa: um utilizador de outra organização ou desconhecido dá ResourceNotFoundException.
+        // Como: percorre os ids u2 (organização B) e zzz e chama service.user para cada um.
+        // Espera: ResourceNotFoundException nos dois casos.
         for (var id : new String[] {"u2", "zzz"}) {
             assertThatThrownBy(() -> service.user("carlos@a.com", id)).isInstanceOf(ResourceNotFoundException.class);
         }
@@ -143,6 +167,9 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerWithoutOrganisationIsDeniedEverything() {
+        // Testa: um gestor sem organização é recusado em todas as operações de leitura.
+        // Como: com o gestor nobody@x.com, sem cliente, chama vehicles, vehicle, hubs, users e user, uma a uma.
+        // Espera: AccessDeniedException em todas as chamadas.
         assertThatThrownBy(() -> service.vehicles("nobody@x.com")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.vehicle("nobody@x.com", "A-1")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.hubs("nobody@x.com")).isInstanceOf(AccessDeniedException.class);
@@ -152,11 +179,17 @@ class ClientBackofficeServiceTest {
 
     @Test
     void unknownManagerAccountIsDenied() {
+        // Testa: um email sem conta de gestor é recusado.
+        // Como: o mock de accounts.findByEmail devolve vazio para ghost@x.com e chama service.vehicles.
+        // Espera: AccessDeniedException.
         assertThatThrownBy(() -> service.vehicles("ghost@x.com")).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
     void usersAlsoIncludeApprovedResidentsWithoutDuplicates() {
+        // Testa: a lista de utilizadores inclui os residentes aprovados sem duplicar contas já listadas.
+        // Como: residents.approvedAccountIds devolve u3 e u1 (já da organização); chama service.users.
+        // Espera: a lista contém MANAGER_A, USER_A e RESIDENT, sem repetições.
         given(residents.approvedAccountIds("A")).willReturn(List.of("u3", "u1"));
         given(accounts.findById("u3")).willReturn(Optional.of(RESIDENT));
 
@@ -165,6 +198,9 @@ class ClientBackofficeServiceTest {
 
     @Test
     void approvedResidentCanBeReadByIdButOtherOrganisationsUserStillCannot() {
+        // Testa: um residente aprovado pode ser lido pelo id, mas um utilizador de outra organização não.
+        // Como: o mock isApprovedResident devolve true para u3 na organização A; chama service.user com u3 e u2.
+        // Espera: devolve RESIDENT para u3 e ResourceNotFoundException para u2.
         given(accounts.findById("u3")).willReturn(Optional.of(RESIDENT));
         given(residents.isApprovedResident("u3", "A")).willReturn(true);
 
@@ -174,6 +210,9 @@ class ClientBackofficeServiceTest {
 
     @Test
     void residentRequestsOfTheOrganisationShowWhoAsked() {
+        // Testa: os pedidos de residente da organização mostram quem pediu.
+        // Como: o mock residents.requestsFor("A") devolve REQUEST (Emma, PENDING) e chama service.residentRequests.
+        // Espera: a lista contém uma ResidentRequestView com id r1, nome Emma, email e estado PENDING.
         given(residents.requestsFor("A")).willReturn(List.of(REQUEST));
 
         assertThat(service.residentRequests("carlos@a.com")).containsExactly(
@@ -182,6 +221,9 @@ class ClientBackofficeServiceTest {
 
     @Test
     void approvingAndRejectingActOnTheManagersOrganisationOnly() {
+        // Testa: aprovar e rejeitar atuam só na organização do gestor e devolvem o estado certo.
+        // Como: os mocks de residents devolvem os pedidos APPROVED e REJECTED para A e r1; chama approve e reject.
+        // Espera: os estados são APPROVED e REJECTED, e approve("A", "r1") e reject("A", "r1") foram chamados.
         given(residents.approve("A", "r1")).willReturn(
                 new ResidentRequest("r1", "u1", "A", ResidentStatus.APPROVED, T));
         given(residents.reject("A", "r1")).willReturn(
@@ -195,6 +237,9 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerWithoutOrganisationCannotHandleResidentRequests() {
+        // Testa: um gestor sem organização não consegue listar nem decidir pedidos de residente.
+        // Como: com nobody@x.com chama residentRequests, approveResident e rejectResident.
+        // Espera: AccessDeniedException nas três chamadas.
         assertThatThrownBy(() -> service.residentRequests("nobody@x.com")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.approveResident("nobody@x.com", "r1")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.rejectResident("nobody@x.com", "r1")).isInstanceOf(AccessDeniedException.class);
@@ -202,6 +247,9 @@ class ClientBackofficeServiceTest {
 
     @Test
     void kpisAreComputedForTheManagersOrganisation() {
+        // Testa: os KPI são calculados para a organização do gestor e devolvidos tal como vêm do serviço.
+        // Como: o mock kpis.usage("A", DAY, 2026-12-01) devolve um UsageKpis vazio; chama service.kpis.
+        // Espera: o resultado é a mesma instância devolvida pelo mock (isSameAs).
         var date= LocalDate.parse("2026-12-01");
         var usage= new UsageKpis(KpiPeriod.DAY, date, date, new Usage(0, 0, 0.0), List.of(), List.of());
         given(kpis.usage("A", KpiPeriod.DAY, date)).willReturn(usage);
@@ -211,11 +259,17 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerWithoutOrganisationGetsNoKpis() {
+        // Testa: um gestor sem organização não recebe KPI.
+        // Como: com nobody@x.com chama service.kpis para DAY sem data.
+        // Espera: AccessDeniedException.
         assertThatThrownBy(() -> service.kpis("nobody@x.com", KpiPeriod.DAY, null)).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
     void slaIsReportedForTheManagersOrganisation() {
+        // Testa: o SLA é pedido para a organização do gestor e devolvido tal como vem do serviço.
+        // Como: o mock sla.report("A", DAY, 2026-12-01) devolve um SlaReport vazio; chama service.sla com DAY.
+        // Espera: o resultado é a mesma instância devolvida pelo mock (isSameAs).
         var date= LocalDate.parse("2026-12-01");
         var report= new SlaReport(
                 KpiPeriod.DAY, date, date, new SlaTargets(null, null), List.of(), new TicketSla(0, 0, null, false));
@@ -226,11 +280,17 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerWithoutOrganisationGetsNoSla() {
+        // Testa: um gestor sem organização não recebe o SLA.
+        // Como: com nobody@x.com chama service.sla para DAY sem data.
+        // Espera: AccessDeniedException.
         assertThatThrownBy(() -> service.sla("nobody@x.com", SlaPeriod.DAY, null)).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
     void exportIsForTheManagersOrganisation() {
+        // Testa: a exportação é pedida para a organização do gestor e devolve o ficheiro do serviço.
+        // Como: o mock exports.export("A", MONTH, null, CSV) devolve o ficheiro k.csv; chama service.export.
+        // Espera: o resultado é a mesma instância do ficheiro (isSameAs).
         var file= new KpiExport("k.csv", "text/csv;charset=UTF-8", new byte[] {1});
         given(exports.export("A", KpiPeriod.MONTH, null, ExportFormat.CSV)).willReturn(file);
 
@@ -239,6 +299,9 @@ class ClientBackofficeServiceTest {
 
     @Test
     void managerWithoutOrganisationCannotExport() {
+        // Testa: um gestor sem organização não pode exportar KPI.
+        // Como: com nobody@x.com chama service.export para DAY em PDF.
+        // Espera: AccessDeniedException.
         assertThatThrownBy(() -> service.export("nobody@x.com", KpiPeriod.DAY, null, ExportFormat.PDF))
                 .isInstanceOf(AccessDeniedException.class);
     }

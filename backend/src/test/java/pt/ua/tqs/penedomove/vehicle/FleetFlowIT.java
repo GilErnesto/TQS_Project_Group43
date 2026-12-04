@@ -44,6 +44,9 @@ class FleetFlowIT {
 
     @Test
     void adminSeesTheFleetOfAClientWithSilentVehiclesHighlighted() throws Exception {
+        // Testa: que o admin vê a frota de um cliente com o veículo sem telemetria assinalado como atrasado.
+        // Como: cria cliente, hub e dois veículos por SQL, envia uma leitura e pede GET com clientId como admin.
+        // Espera: o reportado fica AVAILABLE e sem atraso, o silencioso atrasado, e o filtro de tipo deixa só este.
         var fixtures= new Fixtures(jdbc);
         var client= fixtures.client("Fleet Flow Org " + UUID.randomUUID());
         var hub= fixtures.hub(client, 5);

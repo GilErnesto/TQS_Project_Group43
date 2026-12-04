@@ -35,6 +35,9 @@ class VehicleOptimisticLockIT {
 
     @Test
     void aChangeCommittedBetweenReadAndSaveFailsTheSave() {
+        // Testa: escrita concorrente feita entre a leitura e a gravação faz falhar a gravação (bloqueio otimista).
+        // Como: lê o veículo numa transação; outra (REQUIRES_NEW) põe bateria 1; depois grava o veículo antigo.
+        // Espera: ObjectOptimisticLockingFailureException e, na base, a bateria continua 1 da escrita concorrente.
         var code= new Fixtures(jdbc).vehicle();
 
         assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {

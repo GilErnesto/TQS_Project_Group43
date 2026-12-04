@@ -24,6 +24,9 @@ class PdfKpiWriterTest {
 
     @Test
     void isAPdfDocument() {
+        // Testa: que o ficheiro gerado começa pela assinatura de um documento PDF.
+        // Como: gera o PDF a partir do relatório de exemplo e lê os primeiros cinco bytes em US-ASCII.
+        // Espera: os bytes lidos são exatamente "%PDF-".
         var pdf= PdfKpiWriter.write(CsvKpiWriterTest.report());
 
         assertThat(new String(Arrays.copyOf(pdf, 5), StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
@@ -31,6 +34,9 @@ class PdfKpiWriterTest {
 
     @Test
     void showsTheOrganisationPeriodAndEverySection() throws IOException {
+        // Testa: que o PDF mostra o título, a organização, o período e os títulos de todas as secções.
+        // Como: gera o PDF do relatório de exemplo e extrai o texto de todas as páginas com PdfTextExtractor.
+        // Espera: o texto contém o título, "Demo Municipality", "Semana de 2026-11-30 a 2026-12-06" e as cinco secções.
         var text= text(PdfKpiWriter.write(CsvKpiWriterTest.report()));
 
         assertThat(text)
@@ -46,6 +52,9 @@ class PdfKpiWriterTest {
 
     @Test
     void showsTheSameValuesAsTheDashboard() throws IOException {
+        // Testa: que o PDF mostra os mesmos valores do painel, como taxas, nomes de hubs e tipos de veículo.
+        // Como: gera o PDF do relatório de exemplo e extrai o texto de todas as páginas.
+        // Espera: o texto contém 0,08, "Centro; Norte", "Bicicleta elétrica", 92,9, 91,0, 95,0, 80,0 e 90,0.
         var text= text(PdfKpiWriter.write(CsvKpiWriterTest.report()));
 
         assertThat(text)
@@ -61,6 +70,9 @@ class PdfKpiWriterTest {
 
     @Test
     void marksValuesBelowTheTargetInWords() throws IOException {
+        // Testa: que os valores abaixo da meta são assinalados por extenso, com "sim" ou "não".
+        // Como: gera o PDF do relatório de exemplo, que tem linhas acima e abaixo da meta, e extrai o texto.
+        // Espera: o texto contém "Abaixo da meta", "sim" e "não".
         var text= text(PdfKpiWriter.write(CsvKpiWriterTest.report()));
 
         assertThat(text).contains("Abaixo da meta").contains("sim").contains("não");

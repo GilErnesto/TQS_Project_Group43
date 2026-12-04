@@ -138,6 +138,9 @@ class ZoneExitIT {
 
     @Test
     void leavingTheZoneRaisesAnAlertWithinTenSecondsAndReturningClosesIt() throws Exception {
+        // Testa: que sair da zona gera alerta em menos de dez segundos, notifica o utilizador e fecha ao regressar.
+        // Como: MQTT real com Mosquitto; cria cliente, veículo IN_USE, utilizador, viagem e zona; publica 40.80 e 40.65.
+        // Espera: alerta em menos de 10 s com email, posição 40.8 e zona Centro; notificação ZONE_EXIT; fecha como RETURNED.
         var fixtures= new Fixtures(jdbc);
         var client= fixtures.client("Zone Exit Org " + UUID.randomUUID());
         var hub= fixtures.hub(client, 5);

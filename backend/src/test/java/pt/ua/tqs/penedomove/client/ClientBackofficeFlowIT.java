@@ -75,6 +75,9 @@ class ClientBackofficeFlowIT {
 
     @Test
     void managerSeesOnlyTheirOrganisationsVehiclesAndUsers() throws Exception {
+        // Testa: com login real, o gestor vê só os veículos e utilizadores da sua organização.
+        // Como: cria duas organizações com gestor e utilizador, veículos FA-1, FA-2 e FB-1; faz login e pede as listas.
+        // Espera: 200, com os veículos exatamente FA-1 e FA-2 e os emails do gestor e do utilizador de A.
         var orgA= org("Org A");
         var orgB= org("Org B");
         account("carlos@org-a.test", Role.CLIENT_MANAGER, orgA);
@@ -95,6 +98,9 @@ class ClientBackofficeFlowIT {
 
     @Test
     void anotherOrganisationsVehicleAndUserAreNotFoundByIdAndOwnOnesAre() throws Exception {
+        // Testa: por id, veículos e utilizadores de outra organização dão 404, e os da própria dão 200.
+        // Como: cria as organizações C e D com veículos FC-1 e FD-1; faz login de C e pede recursos de C e D.
+        // Espera: 200 para FC-1 e 404 para FD-1, para nope e para o utilizador de D.
         var orgC= org("Org C");
         var orgD= org("Org D");
         account("carlos@org-c.test", Role.CLIENT_MANAGER, orgC);
@@ -112,6 +118,9 @@ class ClientBackofficeFlowIT {
 
     @Test
     void otherRolesAndAnonymousCannotUseTheBackoffice() throws Exception {
+        // Testa: um utilizador com papel USER e um pedido anónimo não acedem ao backoffice.
+        // Como: cria um USER na organização E, faz login e pede vehicles com sessão e users sem sessão.
+        // Espera: 403 para o USER em vehicles e 401 para o pedido anónimo em users.
         account("plain@example.test", Role.USER, org("Org E"));
         var session= login("plain@example.test");
 

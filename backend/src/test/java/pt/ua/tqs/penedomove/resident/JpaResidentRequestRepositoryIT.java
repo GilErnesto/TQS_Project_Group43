@@ -43,6 +43,9 @@ class JpaResidentRequestRepositoryIT {
 
     @Test
     void addedRequestIsFoundByIdAndReplaceUpdatesIt() {
+        // Testa: que um pedido de residente guardado é encontrado pelo id e que o replace o atualiza.
+        // Como: insere um pedido PENDING do u1 em DEMO_CLIENT, substitui-o por APPROVED no mesmo id e consulta na base de dados.
+        // Espera: findById devolve o pedido APPROVED para o id e vazio para o id "not-a-uuid".
         var id= uuid();
 
         repository.add(new ResidentRequest(id, u1, DEMO_CLIENT, ResidentStatus.PENDING, T));
@@ -54,6 +57,9 @@ class JpaResidentRequestRepositoryIT {
 
     @Test
     void requestsAreFoundByAccountAndByClient() {
+        // Testa: que os pedidos de residente podem ser pesquisados por conta e por cliente.
+        // Como: insere três pedidos, dois do u1 (DEMO_CLIENT e OTHER_DEMO_CLIENT) e um do u2 em DEMO_CLIENT, na base de dados.
+        // Espera: findByAccountId(u1) devolve r1 e r2; findByClientId(DEMO_CLIENT) contém r1 e r3 e não contém r2.
         var r1= new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T);
         var r2= new ResidentRequest(uuid(), u1, OTHER_DEMO_CLIENT, ResidentStatus.PENDING, T);
         var r3= new ResidentRequest(uuid(), u2, DEMO_CLIENT, ResidentStatus.PENDING, T);
@@ -67,6 +73,9 @@ class JpaResidentRequestRepositoryIT {
 
     @Test
     void databaseRefusesASecondOpenRequestForTheSameClient() {
+        // Testa: que a base de dados recusa um segundo pedido em aberto do mesmo utilizador para o mesmo cliente.
+        // Como: insere um pedido PENDING do u1 em DEMO_CLIENT e tenta inserir outro igual, deixando atuar o índice único parcial.
+        // Espera: a segunda inserção lança DataIntegrityViolationException.
         repository.add(new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T));
 
         assertThatThrownBy(() -> repository.add(new ResidentRequest(uuid(), u1, DEMO_CLIENT, ResidentStatus.PENDING, T)))

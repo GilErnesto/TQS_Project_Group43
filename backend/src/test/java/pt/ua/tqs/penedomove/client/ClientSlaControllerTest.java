@@ -46,6 +46,9 @@ class ClientSlaControllerTest {
 
     @Test
     void showsAvailabilityPerHubAndDayTicketsAndTargets() throws Exception {
+        // Testa: o SLA devolve período, objetivos, disponibilidade por hub e dia, e os totais de tickets.
+        // Como: mocka service.sla para DAY em 2026-11-30 com REPORT (HUB-01 a 91%) e faz GET com period e date.
+        // Espera: 200 e os campos targets, hubs[0], hubs[0].days[0] e tickets com os valores do relatório.
         given(service.sla("carlos@a.com", SlaPeriod.DAY, DAY)).willReturn(REPORT);
 
         mvc.perform(get("/api/client/sla").param("period", "DAY").param("date", "2026-11-30"))
@@ -70,6 +73,9 @@ class ClientSlaControllerTest {
 
     @Test
     void dateIsOptional() throws Exception {
+        // Testa: o parâmetro date do SLA é opcional.
+        // Como: mocka service.sla para WEEK com data null e faz GET só com period=WEEK.
+        // Espera: 200.
         given(service.sla("carlos@a.com", SlaPeriod.WEEK, null)).willReturn(REPORT);
 
         mvc.perform(get("/api/client/sla").param("period", "WEEK")).andExpect(status().isOk());
@@ -77,23 +83,35 @@ class ClientSlaControllerTest {
 
     @Test
     void periodIsRequired() throws Exception {
+        // Testa: o SLA exige o parâmetro period.
+        // Como: faz GET a /api/client/sla sem nenhum parâmetro.
+        // Espera: 400.
         mvc.perform(get("/api/client/sla")).andExpect(status().isBadRequest());
     }
 
     @Test
     void monthIsNotAnSlaPeriod() throws Exception {
+        // Testa: MONTH não é um período válido para o SLA.
+        // Como: faz GET a /api/client/sla com period=MONTH.
+        // Espera: 400.
         mvc.perform(get("/api/client/sla").param("period", "MONTH")).andExpect(status().isBadRequest());
     }
 
     @Test
     @WithMockUser(roles= "TECHNICIAN")
     void otherRolesAreForbidden() throws Exception {
+        // Testa: papéis diferentes de CLIENT_MANAGER não acedem ao SLA.
+        // Como: a anotação @WithMockUser define o papel TECHNICIAN e faz GET com period=DAY.
+        // Espera: 403.
         mvc.perform(get("/api/client/sla").param("period", "DAY")).andExpect(status().isForbidden());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
+        // Testa: um pedido anónimo ao SLA é recusado.
+        // Como: a anotação @WithAnonymousUser simula um utilizador anónimo e faz GET com period=DAY.
+        // Espera: 401.
         mvc.perform(get("/api/client/sla").param("period", "DAY")).andExpect(status().isUnauthorized());
     }
 }

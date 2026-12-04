@@ -26,6 +26,9 @@ class ClientControllerTest {
 
     @Test
     void anonymousVisitorsCanListTheClients() throws Exception {
+        // Testa: que GET /api/clients é público e lista os clientes sem autenticação.
+        // Como: mock de findAll() com o cliente penedo (MUNICIPALITY); pedido GET sem sessão.
+        // Espera: 200 e JSON com id, name e type do cliente.
         given(repository.findAll()).willReturn(List.of(new Client("penedo", "Penedo Municipality", ClientType.MUNICIPALITY)));
 
         mvc.perform(get("/api/clients"))

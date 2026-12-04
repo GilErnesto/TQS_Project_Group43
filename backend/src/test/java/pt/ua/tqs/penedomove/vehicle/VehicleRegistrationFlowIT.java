@@ -67,6 +67,9 @@ class VehicleRegistrationFlowIT {
 
     @Test
     void registeredVehicleBecomesAvailableWithItsFirstValidTelemetry() throws Exception {
+        // Testa: um veículo registado fica UNAVAILABLE e passa a AVAILABLE com a primeira leitura válida.
+        // Como: via HTTP cria um E_BIKE no hub da fixture e lê-o; depois envia uma leitura com bateria 80.
+        // Espera: POST 201 com UNAVAILABLE, GET 200 com código em maiúsculas e hubCode, e AVAILABLE a 80% na base.
         var code= code();
 
         register(code).andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("UNAVAILABLE"));
@@ -85,6 +88,9 @@ class VehicleRegistrationFlowIT {
 
     @Test
     void duplicateIdentifierIsRefusedInAnyCase() throws Exception {
+        // Testa: registar um código já existente com outra capitalização devolve 409 com mensagem própria.
+        // Como: via HTTP regista um veículo e repete o POST com o mesmo código em minúsculas.
+        // Espera: 201 no primeiro pedido e 409 com "A vehicle with this identifier already exists" no segundo.
         var code= code();
         register(code).andExpect(status().isCreated());
 
@@ -95,6 +101,9 @@ class VehicleRegistrationFlowIT {
 
     @Test
     void fullHubRefusesAnotherVehicle() throws Exception {
+        // Testa: um hub de capacidade 1 fica cheio com o primeiro veículo e recusa o segundo com 409.
+        // Como: via HTTP com sessão de admin regista dois veículos com códigos novos no hub da fixture.
+        // Espera: 201 no primeiro pedido e 409 com "The hub has no free space" no segundo.
         register(code()).andExpect(status().isCreated());
 
         register(code())

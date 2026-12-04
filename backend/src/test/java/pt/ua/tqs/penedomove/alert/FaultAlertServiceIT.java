@@ -51,6 +51,9 @@ class FaultAlertServiceIT {
 
     @Test
     void faultEventCreatesOpenAlertWithVehicleHubFaultAndReadingTime() {
+        // Testa: que o evento VehicleFaulted cria um alerta OPEN com veículo, hub, falha e hora.
+        // Como: chama onVehicleFaulted com EB-001, HUB-01, MOTOR e T1 na BD real, em transação revertida.
+        // Espera: um alerta com id, os valores do evento, estado OPEN e sem ticketId.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
 
         assertThat(service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).singleElement().satisfies(alert -> {
@@ -66,6 +69,9 @@ class FaultAlertServiceIT {
 
     @Test
     void alertWithoutHubIsStillCreated() {
+        // Testa: que um evento de falha sem hub cria o alerta com hubId nulo.
+        // Como: chama onVehicleFaulted com EB-001, hub null e falha GPS, e filtra os alertas de teste.
+        // Espera: um único alerta de EB-001 cujo hubId é nulo.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", null, "GPS", T1));
 
         assertThat(service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).singleElement().satisfies(alert -> assertThat(alert.hubId()).isNull());
@@ -73,6 +79,9 @@ class FaultAlertServiceIT {
 
     @Test
     void openAlertsAreListedNewestReadingFirst() {
+        // Testa: que openAlerts lista primeiro o alerta com a leitura mais recente.
+        // Como: regista falha de EB-001 às 10:00 e de EB-002 às 10:05, e lê a lista filtrada.
+        // Espera: a ordem EB-002 e depois EB-001.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         service.onVehicleFaulted(new VehicleFaulted("EB-002", "HUB-01", "BRAKE", T2));
 
@@ -81,6 +90,9 @@ class FaultAlertServiceIT {
 
     @Test
     void openingTicketMarksAlertTicketedAndStoresTicketId() {
+        // Testa: que abrir ticket marca o alerta como TICKETED e guarda o id do ticket criado.
+        // Como: regista falha de EB-001 e abre o ticket com um TicketOpener de teste que grava um ticket na BD.
+        // Espera: estado TICKETED, ticketId igual ao criado e o opener chamado uma vez com o id do alerta.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         var id= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
 
@@ -93,6 +105,9 @@ class FaultAlertServiceIT {
 
     @Test
     void ticketedAlertLeavesTheOpenList() {
+        // Testa: que um alerta com ticket deixa de aparecer na lista de alertas abertos.
+        // Como: regista falhas de EB-001 e EB-002, abre o ticket de EB-001 (o mais antigo) e relê a lista.
+        // Espera: a lista de abertos contém apenas o alerta de EB-002.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         service.onVehicleFaulted(new VehicleFaulted("EB-002", "HUB-01", "BRAKE", T2));
         var first= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(1).id();
@@ -104,12 +119,18 @@ class FaultAlertServiceIT {
 
     @Test
     void openingTicketForUnknownAlertFails() {
+        // Testa: que abrir ticket para um id desconhecido falha sem chamar o TicketOpener.
+        // Como: chama openTicket("nope") sem alertas criados e confere a lista de pedidos do opener.
+        // Espera: AlertNotFoundException e nenhum pedido de ticket registado.
         assertThatThrownBy(() -> service.openTicket("nope")).isInstanceOf(AlertNotFoundException.class);
         assertThat(ticketRequests).isEmpty();
     }
 
     @Test
     void openingTicketTwiceFailsAndOpensOnlyOne() {
+        // Testa: que abrir ticket duas vezes para o mesmo alerta falha na segunda e cria um só ticket.
+        // Como: regista falha de EB-001, abre o ticket e volta a chamar openTicket com o mesmo id.
+        // Espera: AlertAlreadyTicketedException na segunda chamada e o opener chamado uma só vez.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         var id= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
         service.openTicket(id);
@@ -120,6 +141,9 @@ class FaultAlertServiceIT {
 
     @Test
     void openingTicketWithoutAnOpenerFailsAndKeepsAlertOpen() {
+        // Testa: que sem TicketOpener configurado abrir ticket falha e o alerta fica aberto.
+        // Como: cria o serviço com provider sem opener (null), regista falha de EB-001 e tenta abrir ticket.
+        // Espera: TicketingUnavailableException e o alerta continua na lista de abertos.
         var withoutOpener= new FaultAlertService(repository, provider(null));
         withoutOpener.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         var id= withoutOpener.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
@@ -130,6 +154,9 @@ class FaultAlertServiceIT {
 
     @Test
     void failingOpenerLeavesAlertOpen() {
+        // Testa: que uma falha do sistema de tickets deixa o alerta aberto e propaga o erro.
+        // Como: TicketOpener de teste lança IllegalStateException ao abrir ticket de uma falha de EB-001.
+        // Espera: IllegalStateException e o alerta continua na lista de abertos.
         var failing= new FaultAlertService(repository, provider(alert -> {
             throw new IllegalStateException("ticket system down");
         }));

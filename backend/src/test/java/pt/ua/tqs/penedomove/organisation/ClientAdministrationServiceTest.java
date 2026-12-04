@@ -48,6 +48,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void registeringStoresTheClientAndRecordsItsCreation() {
+        // Testa: que registar um cliente grava-o e regista a criação no histórico.
+        // Como: serviço com repositórios mock e relógio fixo em 10:00 UTC; regista TERMS com o admin.
+        // Espera: register recebe o cliente com id gerado e CREATED é gravado com autor e hora.
         var created= service.register(ADMIN, TERMS);
 
         assertThat(created.terms()).isEqualTo(TERMS);
@@ -58,6 +61,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void registeringATakenNameIsRefused() {
+        // Testa: que um nome já usado impede o registo e qualquer escrita.
+        // Como: nameTaken devolve true para "Junta de Cacia" e depois chama register.
+        // Espera: ClientNameTakenException, sem escrita em clientes nem no histórico.
         given(clients.nameTaken("Junta de Cacia", null)).willReturn(true);
 
         assertThatThrownBy(() -> service.register(ADMIN, TERMS)).isInstanceOf(ClientNameTakenException.class);
@@ -67,6 +73,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void nameTakenByAConcurrentRegistrationIsAlsoRefused() {
+        // Testa: que uma colisão de nome na BD durante o registo é tratada como nome já usado.
+        // Como: register lança DataIntegrityViolationException com o índice client_name_active_idx.
+        // Espera: ClientNameTakenException.
         willThrow(new DataIntegrityViolationException("client_name_active_idx")).given(clients).register(any());
 
         assertThatThrownBy(() -> service.register(ADMIN, TERMS)).isInstanceOf(ClientNameTakenException.class);
@@ -74,6 +83,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void listsAndShowsActiveClients() {
+        // Testa: que o serviço lista os clientes ativos e mostra um por id, falhando se não existir.
+        // Como: mock de findAllDetails com o cliente c1; depois consulta c1 e ghost.
+        // Espera: lista com EXISTING, detalhe de c1 e ClientNotFoundException para ghost.
         given(clients.findAllDetails()).willReturn(List.of(EXISTING));
 
         assertThat(service.clients()).containsExactly(EXISTING);
@@ -83,6 +95,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void updatingReplacesTheTermsAndRecordsBeforeAndAfter() {
+        // Testa: que atualizar um cliente substitui os termos e regista os termos antes e depois.
+        // Como: atualiza c1 com NEW_TERMS (comissão 12) e verifica o replace e o histórico UPDATED.
+        // Espera: detalhe igual a ClientDetails com os novos termos, e UPDATED com antes e depois.
         var updated= service.update(ADMIN, "c1", NEW_TERMS);
 
         assertThat(updated).isEqualTo(ClientDetails.of("c1", NEW_TERMS));
@@ -92,6 +107,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void updatingMayKeepTheSameNameButNotTakeAnotherClients() {
+        // Testa: que atualizar não aceita um nome que outro cliente já usa.
+        // Como: nameTaken devolve true para "Junta de Eixo" excluindo c1, e chama update com esse nome.
+        // Espera: ClientNameTakenException e nenhum replace.
         given(clients.nameTaken("Junta de Eixo", "c1")).willReturn(true);
         var renamed= new ClientTerms("Junta de Eixo", ClientType.PARISH_COUNCIL, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE);
 
@@ -101,11 +119,17 @@ class ClientAdministrationServiceTest {
 
     @Test
     void updatingAnUnknownOrRemovedClientIsNotFound() {
+        // Testa: que atualizar um cliente inexistente ou removido falha.
+        // Como: chama update com o id "ghost", que findDetails devolve vazio, com os termos NEW_TERMS.
+        // Espera: ClientNotFoundException.
         assertThatThrownBy(() -> service.update(ADMIN, "ghost", NEW_TERMS)).isInstanceOf(ClientNotFoundException.class);
     }
 
     @Test
     void removingMarksTheClientRecordsItAndAnnouncesIt() {
+        // Testa: que remover marca o cliente como removido, regista o histórico e publica ClientRemoved.
+        // Como: remove c1 com o admin, usando repositórios e publicador de eventos mock e relógio em 10:00 UTC.
+        // Espera: markRemoved com c1 e a hora 10:00, REMOVED com os termos antigos e o evento ClientRemoved.
         service.remove(ADMIN, "c1");
 
         verify(clients).markRemoved("c1", NOW);
@@ -115,6 +139,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void clientInUseCannotBeRemoved() {
+        // Testa: que um cliente com hubs, veículos ou reservas não pode ser removido.
+        // Como: mock de inUse a devolver true para c1; chama remove com o admin.
+        // Espera: ClientInUseException, sem markRemoved nem evento publicado.
         given(clients.inUse("c1")).willReturn(true);
 
         assertThatThrownBy(() -> service.remove(ADMIN, "c1")).isInstanceOf(ClientInUseException.class);
@@ -124,11 +151,17 @@ class ClientAdministrationServiceTest {
 
     @Test
     void removingAnUnknownOrRemovedClientIsNotFound() {
+        // Testa: que remover um cliente inexistente ou já removido falha.
+        // Como: chama remove com o id "ghost", que findDetails devolve vazio.
+        // Espera: ClientNotFoundException.
         assertThatThrownBy(() -> service.remove(ADMIN, "ghost")).isInstanceOf(ClientNotFoundException.class);
     }
 
     @Test
     void historyCanBeFilteredByClient() {
+        // Testa: que o histórico pode ser filtrado por cliente.
+        // Como: mock de list("c1") com uma alteração CREATED; chama changes("c1").
+        // Espera: lista com só essa alteração.
         var change= new ClientChange("c1", ClientChangeAction.CREATED, null, TERMS, ADMIN, NOW);
         given(changes.list("c1")).willReturn(List.of(change));
 
@@ -137,6 +170,9 @@ class ClientAdministrationServiceTest {
 
     @Test
     void percentagesAreKeptWithTwoDecimals() {
+        // Testa: que a comissão guardada tem sempre duas casas decimais.
+        // Como: regista com comissão 10 (sem casas) e captura o ClientDetails enviado a register.
+        // Espera: comissão igual a 10 em valor e 10.00 como texto.
         var captor= ArgumentCaptor.forClass(ClientDetails.class);
 
         service.register(ADMIN, TERMS);

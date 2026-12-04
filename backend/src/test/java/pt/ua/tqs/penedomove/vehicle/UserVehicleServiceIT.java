@@ -66,6 +66,9 @@ class UserVehicleServiceIT {
 
     @Test
     void touristSeesOnlyTheTypesTheClientAllowsTourists() {
+        // Testa: que um turista só vê os tipos de veículo que o cliente permite a turistas.
+        // Como: o utilizador de teste não é residente aprovado do cliente A; consulta os veículos desse cliente na base real.
+        // Espera: só a bicicleta UV-A1 do cliente A.
         given(residents.isApprovedResident("u1", clientA)).willReturn(false);
 
         assertThat(service.vehicles("emma@example.com", clientA)).containsExactly(bikeA);
@@ -73,6 +76,9 @@ class UserVehicleServiceIT {
 
     @Test
     void approvedResidentOfThatClientAlsoSeesTheResidentOnlyTypes() {
+        // Testa: que um residente aprovado do cliente também vê os tipos reservados a residentes.
+        // Como: ResidentService mock devolve aprovado para o cliente A; consulta os veículos desse cliente.
+        // Espera: bicicleta e trotinete do cliente A, UV-A1 e UV-A2.
         given(residents.isApprovedResident("u1", clientA)).willReturn(true);
 
         assertThat(service.vehicles("emma@example.com", clientA)).containsExactlyInAnyOrder(bikeA, scooterA);
@@ -80,6 +86,9 @@ class UserVehicleServiceIT {
 
     @Test
     void beingResidentOfAnotherClientDoesNotUnlockThisOne() {
+        // Testa: que ser residente de outro cliente não dá acesso aos veículos deste cliente.
+        // Como: ResidentService aprovado só para o cliente B; consulta os veículos do cliente A e depois do cliente B.
+        // Espera: o cliente A devolve só UV-A1 e o cliente B devolve UV-B1 e UV-B2.
         given(residents.isApprovedResident("u1", clientA)).willReturn(false);
         given(residents.isApprovedResident("u1", clientB)).willReturn(true);
 
@@ -89,11 +98,17 @@ class UserVehicleServiceIT {
 
     @Test
     void unknownClientHasNoVehicles() {
+        // Testa: que um cliente inexistente não tem veículos disponíveis para o utilizador.
+        // Como: consulta com o identificador zzz para uma conta válida.
+        // Espera: lista vazia.
         assertThat(service.vehicles("emma@example.com", "zzz")).isEmpty();
     }
 
     @Test
     void unknownAccountIsDenied() {
+        // Testa: que uma conta sem registo na base é recusada com acesso negado.
+        // Como: consulta com ghost@example.com, que o repositório de contas mock não encontra.
+        // Espera: AccessDeniedException.
         assertThatThrownBy(() -> service.vehicles("ghost@example.com", clientA)).isInstanceOf(AccessDeniedException.class);
     }
 }

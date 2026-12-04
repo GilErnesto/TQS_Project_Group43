@@ -23,6 +23,9 @@ class ClientRemovedListenerTest {
 
     @Test
     void managersOfTheRemovedClientAreDeactivated() {
+        // Testa: que o listener desativa os gestores ativos e pendentes do cliente removido.
+        // Como: mocka o AccountRepository com dois gestores, um utilizador e um gestor já desativado, e dispara ClientRemoved("c1").
+        // Espera: replace é chamado para m1 e m2 com estado DEACTIVATED, e as restantes contas não são tocadas.
         var accounts= mock(AccountRepository.class);
         given(accounts.findByClientId("c1")).willReturn(List.of(MANAGER, PENDING_MANAGER, USER, FORMER_MANAGER));
 
@@ -36,6 +39,9 @@ class ClientRemovedListenerTest {
 
     @Test
     void otherAccountsAreLeftAlone() {
+        // Testa: que o listener não altera contas que não são gestores ativos ou pendentes do cliente removido.
+        // Como: mocka o repositório com um utilizador USER e um gestor já DEACTIVATED, e dispara ClientRemoved("c1").
+        // Espera: replace nunca é chamado no AccountRepository.
         var accounts= mock(AccountRepository.class);
         given(accounts.findByClientId("c1")).willReturn(List.of(USER, FORMER_MANAGER));
 

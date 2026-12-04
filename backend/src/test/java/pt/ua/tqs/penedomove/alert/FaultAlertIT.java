@@ -80,6 +80,9 @@ class FaultAlertIT {
 
     @Test
     void faultReadingRaisesOneAlertWithAllDetailsAndRepeatsAddNone() throws Exception {
+        // Testa: que duas leituras iguais com falha via MQTT criam apenas um alerta aberto.
+        // Como: publica duas vezes uma leitura com fault BRAKE de um veículo novo no Mosquitto e espera o alerta.
+        // Espera: um único alerta desse veículo, em HUB-01, com falha BRAKE e hora 2026-11-28T10:00:00Z.
         var vehicle= new Fixtures(jdbc).vehicle();
         publish(vehicle, "{\"code\":\"BRAKE\"}");
         publish(vehicle, "{\"code\":\"BRAKE\"}");

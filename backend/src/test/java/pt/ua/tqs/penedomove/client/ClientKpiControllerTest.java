@@ -51,6 +51,9 @@ class ClientKpiControllerTest {
 
     @Test
     void showsTripsTimeAndUtilizationInTotalPerHubAndPerType() throws Exception {
+        // Testa: o endpoint de KPI devolve viagens, minutos e taxa de utilização no total, por hub e por tipo.
+        // Como: mocka service.kpis para WEEK e data 2026-12-01 com KPIS e faz GET com period e date.
+        // Espera: 200 com from, to, total, byHub[0] e byVehicleType[0] com os valores mockados.
         given(service.kpis("carlos@a.com", KpiPeriod.WEEK, LocalDate.parse("2026-12-01"))).willReturn(KPIS);
 
         mvc.perform(get("/api/client/kpis").param("period", "WEEK").param("date", "2026-12-01"))
@@ -74,6 +77,9 @@ class ClientKpiControllerTest {
 
     @Test
     void dateIsOptional() throws Exception {
+        // Testa: o parâmetro date dos KPI é opcional.
+        // Como: mocka service.kpis para DAY com data null e faz GET só com period=DAY.
+        // Espera: 200.
         given(service.kpis("carlos@a.com", KpiPeriod.DAY, null)).willReturn(KPIS);
 
         mvc.perform(get("/api/client/kpis").param("period", "DAY")).andExpect(status().isOk());
@@ -81,6 +87,9 @@ class ClientKpiControllerTest {
 
     @Test
     void periodIsRequired() throws Exception {
+        // Testa: os KPI exigem o parâmetro period e não chegam ao serviço sem ele.
+        // Como: faz GET sem parâmetros e depois verifica com Mockito que service.kpis nunca foi chamado.
+        // Espera: 400 e nenhuma chamada a service.kpis.
         mvc.perform(get("/api/client/kpis")).andExpect(status().isBadRequest());
 
         verify(service, never()).kpis(any(), any(), any());
@@ -88,11 +97,17 @@ class ClientKpiControllerTest {
 
     @Test
     void unknownPeriodIsRejected() throws Exception {
+        // Testa: um período desconhecido é rejeitado.
+        // Como: faz GET a /api/client/kpis com period=YEAR.
+        // Espera: 400.
         mvc.perform(get("/api/client/kpis").param("period", "YEAR")).andExpect(status().isBadRequest());
     }
 
     @Test
     void malformedDateIsRejected() throws Exception {
+        // Testa: uma data mal formatada é rejeitada.
+        // Como: faz GET com period=DAY e date=01-12-2026, em vez do formato ISO aaaa-mm-dd.
+        // Espera: 400.
         mvc.perform(get("/api/client/kpis").param("period", "DAY").param("date", "01-12-2026"))
                 .andExpect(status().isBadRequest());
     }
@@ -100,17 +115,26 @@ class ClientKpiControllerTest {
     @Test
     @WithMockUser(roles= "USER")
     void otherRolesAreForbidden() throws Exception {
+        // Testa: um utilizador com papel USER não acede aos KPI.
+        // Como: a anotação @WithMockUser define o papel USER e faz GET com period=DAY.
+        // Espera: 403.
         mvc.perform(get("/api/client/kpis").param("period", "DAY")).andExpect(status().isForbidden());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
+        // Testa: um pedido anónimo aos KPI é recusado.
+        // Como: a anotação @WithAnonymousUser simula um utilizador anónimo e faz GET com period=DAY.
+        // Espera: 401.
         mvc.perform(get("/api/client/kpis").param("period", "DAY")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void exportDownloadsTheFileAsAnAttachment() throws Exception {
+        // Testa: a exportação devolve o ficheiro como anexo, com o nome, o tipo e os bytes certos.
+        // Como: mocka service.export para WEEK, 2026-12-01 e CSV com bytes "csv" e faz GET a /api/client/kpis/export.
+        // Espera: 200, Content-Disposition attachment com o nome do ficheiro, tipo text/csv e os bytes iguais.
         var csv= "csv".getBytes();
         given(service.export("carlos@a.com", KpiPeriod.WEEK, LocalDate.parse("2026-12-01"), ExportFormat.CSV))
                 .willReturn(new KpiExport("penedomove-kpis-2026-11-30-2026-12-06.csv", "text/csv;charset=UTF-8", csv));
@@ -126,6 +150,9 @@ class ClientKpiControllerTest {
 
     @Test
     void exportAcceptsMonthAndAMissingDate() throws Exception {
+        // Testa: a exportação aceita o período MONTH e dispensa a data.
+        // Como: mocka service.export para MONTH sem data e PDF com um byte e faz GET com period=MONTH e format=PDF.
+        // Espera: 200 com tipo application/pdf.
         given(service.export("carlos@a.com", KpiPeriod.MONTH, null, ExportFormat.PDF))
                 .willReturn(new KpiExport("penedomove-kpis.pdf", "application/pdf", new byte[] {1}));
 
@@ -136,6 +163,9 @@ class ClientKpiControllerTest {
 
     @Test
     void exportNeedsAKnownFormat() throws Exception {
+        // Testa: a exportação exige um formato conhecido.
+        // Como: faz GET à exportação sem format e depois com format=XLSX.
+        // Espera: 400 nos dois pedidos.
         mvc.perform(get("/api/client/kpis/export").param("period", "DAY")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/client/kpis/export").param("period", "DAY").param("format", "XLSX"))
                 .andExpect(status().isBadRequest());
@@ -144,6 +174,9 @@ class ClientKpiControllerTest {
     @Test
     @WithMockUser(roles= "ADMIN")
     void exportIsOnlyForClientManagers() throws Exception {
+        // Testa: só o CLIENT_MANAGER pode exportar os KPI.
+        // Como: a anotação @WithMockUser define o papel ADMIN e faz GET à exportação em CSV.
+        // Espera: 403.
         mvc.perform(get("/api/client/kpis/export").param("period", "DAY").param("format", "CSV"))
                 .andExpect(status().isForbidden());
     }

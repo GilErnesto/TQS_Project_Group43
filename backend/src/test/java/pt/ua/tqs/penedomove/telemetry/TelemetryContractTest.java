@@ -31,6 +31,9 @@ class TelemetryContractTest {
     @ParameterizedTest
     @MethodSource("validPayloads")
     void schemaAndParserBothAcceptValidPayloads(String json) {
+        // Testa: que o JSON Schema e o TelemetryParser aceitam os mesmos payloads válidos.
+        // Como: repete para cada payload de TelemetrySamples.valid(), validando com o schema e fazendo parse.
+        // Espera: o schema aceita o payload e o parser não lança nenhuma exceção.
         assertThat(schemaAccepts(json)).isTrue();
         assertThatCode(() -> parser.parse(json)).doesNotThrowAnyException();
     }
@@ -38,6 +41,9 @@ class TelemetryContractTest {
     @ParameterizedTest
     @MethodSource("invalidPayloads")
     void schemaAndParserBothRejectInvalidPayloads(String json) {
+        // Testa: que o JSON Schema e o TelemetryParser recusam os mesmos payloads inválidos.
+        // Como: repete para cada payload de TelemetrySamples.invalid(), validando com o schema e fazendo parse.
+        // Espera: o schema não aceita o payload e o parser lança InvalidTelemetryException.
         assertThat(schemaAccepts(json)).isFalse();
         assertThatThrownBy(() -> parser.parse(json)).isInstanceOf(InvalidTelemetryException.class);
     }

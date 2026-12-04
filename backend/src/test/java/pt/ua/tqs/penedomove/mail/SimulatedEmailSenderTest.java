@@ -31,6 +31,9 @@ class SimulatedEmailSenderTest {
 
     @Test
     void sentEmailsAreKeptInOrderAndFilteredByRecipient() {
+        // Testa: que os emails enviados ficam guardados por ordem e se filtram pelo destinatário.
+        // Como: envia dois emails para destinatários diferentes e consulta sent(), sentTo() e um destinatário sem envios.
+        // Espera: sent() devolve os dois por ordem, sentTo("b@example.com") só o segundo e o destinatário vazio nada.
         var first= new Email("a@example.com", "Hello", "Body A");
         var second= new Email("b@example.com", "Hi", "Body B");
 
@@ -44,6 +47,9 @@ class SimulatedEmailSenderTest {
 
     @Test
     void sendingWritesTheRecipientSubjectAndBodyToTheLog() {
+        // Testa: que o envio escreve no log o destinatário, o assunto e o link existente no corpo do email.
+        // Como: envia um email com assunto "Set your password" e link com token=abc; capta os eventos com ListAppender.
+        // Espera: existe exatamente um evento e a mensagem formatada contém o email, o assunto e "token=abc".
         sender.send(new Email("a@example.com", "Set your password", "Open https://app.test/set-password?token=abc"));
 
         assertThat(logs.list).singleElement().satisfies(event ->

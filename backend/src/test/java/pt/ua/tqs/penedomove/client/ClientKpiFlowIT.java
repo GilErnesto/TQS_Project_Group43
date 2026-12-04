@@ -66,6 +66,9 @@ class ClientKpiFlowIT {
 
     @Test
     void managerSeesOnlyTheirOrganisationsUsageForTheChosenDay() throws Exception {
+        // Testa: o KPI diário do gestor conta só as viagens da sua organização no dia escolhido.
+        // Como: cria duas organizações com viagens de 12 horas em A e 1 hora em B, ambas em 2026-11-02.
+        // Espera: 200 com 1 viagem, 720 minutos, taxa 0.25 e só o hub da organização A em byHub.
         var orgA= fixtures.client("KPI Flow A");
         var orgB= fixtures.client("KPI Flow B");
         var hubA= fixtures.hub(orgA, 2);
@@ -91,6 +94,9 @@ class ClientKpiFlowIT {
 
     @Test
     void unknownPeriodIsABadRequest() throws Exception {
+        // Testa: um período desconhecido nos KPI dá 400, com login real.
+        // Como: cria um gestor numa organização nova, faz login e pede /api/client/kpis com period=YEAR.
+        // Espera: 400.
         var session= login(manager(fixtures.client("KPI Flow C")));
 
         mvc.perform(get("/api/client/kpis").param("period", "YEAR").session(session))

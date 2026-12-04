@@ -47,6 +47,9 @@ class SchemaIT {
 
     @Test
     void demoDataHasFiftyVehiclesAtTheSimulatorHub() {
+        // Testa: que os dados de demo deixam pelo menos 50 veículos no HUB-01, com capacidade de 60.
+        // Como: conta os veículos com o hub_id do HUB-01 e lê a capacidade do HUB-01 com JdbcClient.
+        // Espera: a contagem é maior ou igual a 50 e a capacidade é exatamente 60.
         assertThat(jdbc.sql("SELECT count(*) FROM vehicle WHERE hub_id = ?").param(UUID.fromString(HUB_ID))
                 .query(Long.class).single()).isGreaterThanOrEqualTo(50L);
         assertThat(jdbc.sql("SELECT capacity FROM hub WHERE code = 'HUB-01'").query(Integer.class).single()).isEqualTo(60);
@@ -54,6 +57,9 @@ class SchemaIT {
 
     @Test
     void postgisAnswersDistanceQueriesOnHubs() {
+        // Testa: que o PostGIS calcula em metros a distância entre a localização do HUB-01 e um ponto próximo.
+        // Como: executa ST_Distance em geografia entre a localização do HUB-01 e o ponto -8.6538, 40.6505.
+        // Espera: a distância está entre 1000 e 1200 metros.
         var metres= jdbc.sql("""
                 SELECT ST_Distance(location::geography, ST_SetSRID(ST_MakePoint(-8.6538, 40.6505), 4326)::geography)
                 FROM hub WHERE code = 'HUB-01'""").query(Double.class).single();
@@ -63,6 +69,9 @@ class SchemaIT {
 
     @Test
     void aVehicleCannotHaveTwoActiveBookings() {
+        // Testa: que a base de dados recusa duas reservas ativas para o mesmo veículo.
+        // Como: cria o veículo SCHEMA-1 e uma reserva ativa de uma conta; tenta outra reserva ativa para o mesmo veículo.
+        // Espera: a segunda inserção lança DataIntegrityViolationException.
         var vehicle= vehicle("SCHEMA-1");
         booking(account("schema-a@example.com"), vehicle);
 
@@ -72,6 +81,9 @@ class SchemaIT {
 
     @Test
     void aUserCannotHaveTwoActiveBookings() {
+        // Testa: que a base de dados recusa duas reservas ativas do mesmo utilizador, em veículos diferentes.
+        // Como: cria uma conta com uma reserva ativa do SCHEMA-2; tenta outra reserva da mesma conta no SCHEMA-3.
+        // Espera: a segunda inserção lança DataIntegrityViolationException.
         var user= account("schema-c@example.com");
         booking(user, vehicle("SCHEMA-2"));
 
@@ -81,6 +93,9 @@ class SchemaIT {
 
     @Test
     void clientManagerWithoutClientIsRefused() {
+        // Testa: que a base de dados recusa um gestor de cliente sem cliente associado.
+        // Como: insere com JdbcClient uma conta com papel CLIENT_MANAGER e sem client_id.
+        // Espera: a inserção lança DataIntegrityViolationException.
         assertThatThrownBy(() -> jdbc.sql("""
                 INSERT INTO account (id, name, email, password_hash, role, status)
                 VALUES (?, 'X', 'schema-cm@example.com', 'h', 'CLIENT_MANAGER', 'ACTIVE')""")
@@ -90,11 +105,17 @@ class SchemaIT {
 
     @Test
     void duplicateVehicleCodeIsRefused() {
+        // Testa: que a base de dados recusa um código de veículo já existente.
+        // Como: tenta criar um veículo com o código EB-001, que já existe nos dados de demo.
+        // Espera: a inserção lança DataIntegrityViolationException.
         assertThatThrownBy(() -> vehicle("EB-001")).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void noShowChargeNeedsTheBookingItComesFrom() {
+        // Testa: que uma cobrança de no-show não pode ser criada sem referência à reserva de origem.
+        // Como: cria uma conta e tenta inserir com JdbcClient uma cobrança NO_SHOW de 4,00 euros, pendente.
+        // Espera: a inserção lança DataIntegrityViolationException.
         var user= account("schema-d@example.com");
 
         assertThatThrownBy(() -> jdbc.sql("""

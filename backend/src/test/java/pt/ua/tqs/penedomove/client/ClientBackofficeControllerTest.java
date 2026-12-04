@@ -51,6 +51,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void vehicleListShowsStateBatteryAndLastReading() throws Exception {
+        // Testa: a lista de veículos do gestor mostra estado, bateria, última leitura, hub e tipo.
+        // Como: mocka service.vehicles com a linha A-1 e faz GET a /api/client/vehicles.
+        // Espera: 200 e os campos id, state, batteryPercent, lastReadingAt, hubCode e type com os valores da linha.
         given(service.vehicles("carlos@a.com")).willReturn(List.of(ROW));
 
         mvc.perform(get("/api/client/vehicles"))
@@ -65,6 +68,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void vehicleByIdIsServedForTheLoggedInManager() throws Exception {
+        // Testa: o detalhe de um veículo é devolvido ao gestor autenticado.
+        // Como: mocka service.vehicle para o gestor carlos@a.com e o id A-1 e faz GET a /api/client/vehicles/A-1.
+        // Espera: 200 com id A-1 e hubCode HUB-A.
         given(service.vehicle("carlos@a.com", "A-1")).willReturn(VEHICLE);
 
         mvc.perform(get("/api/client/vehicles/A-1"))
@@ -75,6 +81,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void notFoundVehicleIsA404() throws Exception {
+        // Testa: um veículo inexistente ou de outra organização responde 404.
+        // Como: mocka service.vehicle para lançar ResourceNotFoundException no id B-1 e faz GET a esse veículo.
+        // Espera: 404.
         given(service.vehicle("carlos@a.com", "B-1")).willThrow(new ResourceNotFoundException());
 
         mvc.perform(get("/api/client/vehicles/B-1")).andExpect(status().isNotFound());
@@ -82,6 +91,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void userListShowsNameEmailAndRoleWithoutSecrets() throws Exception {
+        // Testa: a lista de utilizadores mostra nome, email e papel sem expor a palavra-passe.
+        // Como: mocka service.users com a conta USER "Emma" cujo hash contém "secret" e faz GET a /api/client/users.
+        // Espera: 200 com id, name, email e role preenchidos, sem passwordHash e sem "secret" no corpo.
         given(service.users("carlos@a.com")).willReturn(List.of(USER));
 
         mvc.perform(get("/api/client/users"))
@@ -96,6 +108,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void userByIdAndNotFoundUser() throws Exception {
+        // Testa: um utilizador da organização do gestor é devolvido, e um utilizador de fora dá 404.
+        // Como: mocka service.user para u1 (devolve Emma) e para u2 (lança exceção) e faz GET aos dois caminhos.
+        // Espera: 200 com id u1 para u1 e 404 para u2.
         given(service.user("carlos@a.com", "u1")).willReturn(USER);
         given(service.user("carlos@a.com", "u2")).willThrow(new ResourceNotFoundException());
 
@@ -105,6 +120,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void managerWithoutOrganisationGets403() throws Exception {
+        // Testa: um gestor sem organização associada recebe 403 sem corpo.
+        // Como: mocka service.vehicles para lançar AccessDeniedException e faz GET a /api/client/vehicles.
+        // Espera: 403 com corpo vazio.
         given(service.vehicles("carlos@a.com")).willThrow(new AccessDeniedException("no organisation"));
 
         mvc.perform(get("/api/client/vehicles")).andExpect(status().isForbidden()).andExpect(content().string(""));
@@ -114,6 +132,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void residentRequestsShowWhoAskedAndTheStatus() throws Exception {
+        // Testa: a lista de pedidos de residente mostra quem pediu e o estado do pedido.
+        // Como: mocka service.residentRequests com um pedido PENDING da Emma e faz GET ao endpoint.
+        // Espera: 200 com id r1, name, email e status PENDING no primeiro elemento.
         given(service.residentRequests("carlos@a.com")).willReturn(List.of(
                 new ResidentRequestView("r1", "u1", "Emma", "emma@a.com", ResidentStatus.PENDING, T)));
 
@@ -127,6 +148,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void approveAndRejectReturnTheDecidedRequest() throws Exception {
+        // Testa: aprovar e rejeitar um pedido devolve o pedido com o novo estado.
+        // Como: mocka approveResident para r1 e rejectResident para r2 e faz POST com CSRF a cada endpoint.
+        // Espera: 200 em ambos, com status APPROVED para r1 e REJECTED para r2.
         given(service.approveResident("carlos@a.com", "r1")).willReturn(
                 new ResidentRequestView("r1", "u1", "Emma", "emma@a.com", ResidentStatus.APPROVED, T));
         given(service.rejectResident("carlos@a.com", "r2")).willReturn(
@@ -142,6 +166,9 @@ class ClientBackofficeControllerTest {
 
     @Test
     void unknownOrOtherOrganisationsRequestIsA404AndDecidedOneIsA409() throws Exception {
+        // Testa: decidir um pedido desconhecido ou de outra organização dá 404, e um já decidido dá 409.
+        // Como: mocka approveResident (zzz) e rejectResident (r9) a lançar exceções e faz dois POST com CSRF.
+        // Espera: 404 ao aprovar zzz e 409 ao rejeitar r9.
         given(service.approveResident("carlos@a.com", "zzz")).willThrow(new ResidentRequestNotFoundException());
         given(service.rejectResident("carlos@a.com", "r9")).willThrow(new ResidentRequestAlreadyDecidedException());
 
