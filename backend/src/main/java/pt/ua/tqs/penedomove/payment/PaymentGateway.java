@@ -1,0 +1,14 @@
+package pt.ua.tqs.penedomove.payment;
+
+/**
+ * Port to the payment provider. The adapter is chosen with {@code penedomove.payment.gateway}; business rules live in
+ * {@link PaymentMethodService}, never in an adapter.
+ */
+public interface PaymentGateway {
+
+    /** Registers a payment method with the provider; the details are not kept by PenedoMove. */
+    GatewayRegistration register(PaymentMethodDetails details);
+
+    /** Removes a payment method from the provider. Unknown references are ignored. */
+    void remove(String reference);
+}
