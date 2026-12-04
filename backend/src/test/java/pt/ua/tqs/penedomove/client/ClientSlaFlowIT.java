@@ -65,6 +65,9 @@ class ClientSlaFlowIT {
 
     @Test
     void managerSeesTheirHubsTicketsAndAgreedTargetsWithHighlights() throws Exception {
+        // Testa: o SLA mostra disponibilidade por hub, tickets e objetivos, com os destaques abaixo do objetivo.
+        // Como: cria dois hubs, uma bike e dois tickets na organização A e um hub em B; pede DAY 2026-11-02.
+        // Espera: 200, objetivos 95 e 90, disponibilidade 100 e 0, belowTarget false e true, tickets 2, 1 e 50%.
         var orgA= fixtures.client("SLA Flow A");
         fixtures.slaTargets(orgA, 95, 90);
         var served= fixtures.hub(orgA, 5);

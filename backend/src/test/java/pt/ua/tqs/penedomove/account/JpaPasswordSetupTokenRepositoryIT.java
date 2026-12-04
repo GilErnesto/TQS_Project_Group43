@@ -23,6 +23,9 @@ class JpaPasswordSetupTokenRepositoryIT {
 
     @Test
     void addedTokenIsFoundByItsHashAndReplaceUpdatesIt() {
+        // Testa: que um token de definição de password é encontrado pelo hash e que replace o atualiza.
+        // Como: grava uma conta pendente, adiciona um token com o hash de "raw-token" e substitui-o marcado como usado.
+        // Espera: a pesquisa pelo hash devolve o token com used verdadeiro e outro hash não devolve nada.
         var accountId= uuid();
         accounts.add(new Account(accountId, "Sofia", "token-repo@example.com", null, Role.TECHNICIAN, null,
                 AccountStatus.PENDING_PASSWORD));

@@ -41,6 +41,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void clientManagerIsCreatedPendingAndLinkedToExactlyOneClient() {
+        // Testa: que um gestor de cliente criado pela administração fica pendente e ligado a um cliente.
+        // Como: cria um CLIENT_MANAGER com o email "  Carlos@Org.TEST " e o cliente de demonstração, e lê-o.
+        // Espera: email em minúsculas e sem espaços, estado PENDING_PASSWORD, hash nulo e a conta encontrada pelo email.
         var account= service.createStaffAccount("Carlos", "  Carlos@Org.TEST ", Role.CLIENT_MANAGER, Fixtures.DEMO_CLIENT);
 
         assertThat(account.id()).isNotBlank();
@@ -54,6 +57,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void technicianIsCreatedPendingWithoutAClient() {
+        // Testa: que um técnico criado pela administração fica pendente e sem cliente associado.
+        // Como: cria a conta TECHNICIAN "sofia@example.com" sem clientId, ou seja, com cliente nulo.
+        // Espera: papel TECHNICIAN, clientId nulo e estado PENDING_PASSWORD.
         var account= service.createStaffAccount("Sofia", "sofia@example.com", Role.TECHNICIAN, null);
 
         assertThat(account.role()).isEqualTo(Role.TECHNICIAN);
@@ -63,6 +69,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void theNewUserGetsOneEmailWithALinkAndTheTokenIsStoredOnlyHashed() {
+        // Testa: que o novo utilizador recebe um email com o link de definição de password, guardado só em hash.
+        // Como: cria um técnico, lê o token do corpo do email simulado e procura-o em claro e pelo hash TokenHash.of.
+        // Espera: link http://app.test/set-password?token= no corpo, token em claro ausente e hash com validade de 24 horas.
         var account= service.createStaffAccount("Sofia", "sofia@example.com", Role.TECHNICIAN, null);
 
         assertThat(mailer.sent()).singleElement().satisfies(email -> {
@@ -80,6 +89,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void eachAccountGetsItsOwnToken() {
+        // Testa: que cada conta criada recebe um token de definição de password diferente.
+        // Como: cria dois técnicos, "a@example.com" e "b@example.com", e compara os tokens dos dois emails.
+        // Espera: os dois tokens são diferentes entre si.
         service.createStaffAccount("A", "a@example.com", Role.TECHNICIAN, null);
         service.createStaffAccount("B", "b@example.com", Role.TECHNICIAN, null);
 
@@ -88,6 +100,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void clientManagerNeedsAClientThatExists() {
+        // Testa: que um gestor de cliente exige um cliente existente e, sem ele, falha sem gravar nada.
+        // Como: tenta criar CLIENT_MANAGER sem cliente e com "zzz", recusado pelo mock, e confirma o estado.
+        // Espera: InvalidStaffAccountException sem cliente, UnknownClientException com "zzz", sem conta e sem emails.
         assertThatThrownBy(() -> service.createStaffAccount("Carlos", "c@example.com", Role.CLIENT_MANAGER, null))
                 .isInstanceOf(InvalidStaffAccountException.class);
         assertThatThrownBy(() -> service.createStaffAccount("Carlos", "c@example.com", Role.CLIENT_MANAGER, "zzz"))
@@ -99,6 +114,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void technicianCannotBelongToAClient() {
+        // Testa: que um técnico não pode ficar associado a um cliente.
+        // Como: tenta criar um TECHNICIAN com o cliente de demonstração e confirma que o email não ficou registado.
+        // Espera: InvalidStaffAccountException e nenhuma conta com esse email.
         assertThatThrownBy(() -> service.createStaffAccount("Sofia", "s@example.com", Role.TECHNICIAN, Fixtures.DEMO_CLIENT))
                 .isInstanceOf(InvalidStaffAccountException.class);
 
@@ -107,6 +125,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void onlyClientManagersAndTechniciansCanBeCreatedHere() {
+        // Testa: que a administração só cria contas de gestor de cliente ou técnico, recusando USER e ADMIN.
+        // Como: repete para cada papel do array {USER, ADMIN} a criação com o email "x@example.com" e sem cliente.
+        // Espera: InvalidStaffAccountException em cada tentativa e nenhuma conta com esse email.
         for (var role : new Role[] {Role.USER, Role.ADMIN}) {
             assertThatThrownBy(() -> service.createStaffAccount("X", "x@example.com", role, null))
                     .isInstanceOf(InvalidStaffAccountException.class);
@@ -116,6 +137,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void alreadyRegisteredEmailIsRefusedAndNoEmailIsSent() {
+        // Testa: que um email já registado é recusado, mesmo com maiúsculas, e não envia outro email.
+        // Como: cria um técnico com sofia@example.com e depois tenta criar outro com SOFIA@example.com.
+        // Espera: EmailAlreadyRegisteredException e apenas um email enviado no total.
         service.createStaffAccount("Sofia", "sofia@example.com", Role.TECHNICIAN, null);
 
         assertThatThrownBy(() -> service.createStaffAccount("Other", "SOFIA@example.com", Role.TECHNICIAN, null))
@@ -126,6 +150,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void deactivatingAnActiveAccountMarksItDeactivated() {
+        // Testa: que desativar uma conta ativa a marca como DEACTIVATED e a grava.
+        // Como: insere diretamente uma conta ACTIVE de técnico e chama deactivate com o autor "admin".
+        // Espera: estado DEACTIVATED no resultado e o repositório devolve essa mesma conta.
         var id= Fixtures.uuid();
         accounts.add(new Account(id, "Sofia", "sofia@example.com", "hash", Role.TECHNICIAN, null, AccountStatus.ACTIVE));
 
@@ -137,6 +164,9 @@ class AccountAdministrationServiceIT {
 
     @Test
     void aPendingAccountCanBeDeactivatedAndDeactivatingTwiceIsHarmless() {
+        // Testa: que uma conta pendente pode ser desativada e que desativar duas vezes não dá erro.
+        // Como: cria um técnico pendente e chama deactivate duas vezes seguidas com o autor "admin".
+        // Espera: as duas chamadas devolvem estado DEACTIVATED.
         var pending= service.createStaffAccount("Sofia", "sofia@example.com", Role.TECHNICIAN, null);
 
         assertThat(service.deactivate(pending.id(), "admin").status()).isEqualTo(AccountStatus.DEACTIVATED);
@@ -145,11 +175,17 @@ class AccountAdministrationServiceIT {
 
     @Test
     void unknownAccountCannotBeDeactivated() {
+        // Testa: que desativar uma conta inexistente falha com AccountNotFoundException.
+        // Como: chama deactivate com o id "nope" e o autor "admin".
+        // Espera: AccountNotFoundException.
         assertThatThrownBy(() -> service.deactivate("nope", "admin")).isInstanceOf(AccountNotFoundException.class);
     }
 
     @Test
     void anAdminCannotDeactivateTheirOwnAccount() {
+        // Testa: que um administrador não consegue desativar a própria conta.
+        // Como: insere uma conta ADMIN ativa e chama deactivate usando o email dessa mesma conta como autor.
+        // Espera: SelfDeactivationException e a conta continua ACTIVE.
         var id= Fixtures.uuid();
         accounts.add(new Account(id, "Admin", "self-admin@example.com", "hash", Role.ADMIN, null, AccountStatus.ACTIVE));
 

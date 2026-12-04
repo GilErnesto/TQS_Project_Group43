@@ -46,6 +46,9 @@ class VehicleOperationsRepositoryIT {
 
     @Test
     void lockReadsTheVehicle() {
+        // Testa: que lock devolve o veículo com estado e hub corretos e vazio para um código inexistente.
+        // Como: na base de dados real de teste, usa o veículo AVAILABLE criado no setUp e o código NOPE-1.
+        // Espera: Optional com estado AVAILABLE e hubCode igual ao hub, e Optional vazio para NOPE-1.
         assertThat(registry.lock(bike)).hasValueSatisfying(vehicle -> {
             assertThat(vehicle.state()).isEqualTo(VehicleState.AVAILABLE);
             assertThat(vehicle.hubCode()).isEqualTo(hub);
@@ -55,6 +58,9 @@ class VehicleOperationsRepositoryIT {
 
     @Test
     void retiringStoresTheStateAndTheTimeAndBumpsTheVersion() {
+        // Testa: que changeState grava RETIRED com a hora de reforma e incrementa a versão do veículo.
+        // Como: lê a versão, chama changeState para RETIRED com o instante AT e depois lê o veículo e retired_at.
+        // Espera: estado RETIRED, retired_at igual a 2026-12-01T10:00:00Z e versão anterior mais 1.
         var before= version();
 
         registry.changeState(bike, VehicleState.RETIRED, AT);
@@ -67,6 +73,9 @@ class VehicleOperationsRepositoryIT {
 
     @Test
     void otherStatesLeaveTheRetirementTimeEmpty() {
+        // Testa: que mudar para um estado diferente de RETIRED deixa retired_at vazio.
+        // Como: chama changeState para MAINTENANCE com o instante AT e consulta o estado e a coluna retired_at.
+        // Espera: estado MAINTENANCE e retired_at sem valor.
         registry.changeState(bike, VehicleState.MAINTENANCE, AT);
 
         assertThat(registry.find(bike)).hasValueSatisfying(v -> assertThat(v.state()).isEqualTo(VehicleState.MAINTENANCE));
@@ -76,6 +85,9 @@ class VehicleOperationsRepositoryIT {
 
     @Test
     void movingChangesTheHubAndTheClientAndBumpsTheVersion() {
+        // Testa: que moveTo atualiza o hub e o cliente do veículo e incrementa a versão.
+        // Como: cria outro cliente com um hub de capacidade 5, lê a versão e chama moveTo com esse hub e cliente.
+        // Espera: find devolve o novo hubCode e clientId e a versão fica anterior mais 1.
         var other= fixtures.client("Other Operations Org");
         var otherHub= fixtures.hub(other, 5);
         var before= version();
@@ -91,6 +103,9 @@ class VehicleOperationsRepositoryIT {
 
     @Test
     void historyListsTelemetryAndManualChangesNewestFirst() {
+        // Testa: que o histórico junta mudanças por telemetria e manuais, com a mais recente primeiro.
+        // Como: grava uma TELEMETRY de AVAILABLE para UNAVAILABLE em AT e uma MANUAL pelo admin 60 segundos depois.
+        // Espera: a entrada MANUAL vem primeiro, com autor admin, e a TELEMETRY depois, sem autor e em AT.
         vehicles.recordTelemetryStateChange(bike, VehicleState.AVAILABLE, VehicleState.UNAVAILABLE, hub, AT);
         registry.recordManualChange(bike, VehicleState.UNAVAILABLE, VehicleState.MAINTENANCE, hub, "admin", AT.plusSeconds(60));
 

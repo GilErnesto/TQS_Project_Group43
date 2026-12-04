@@ -37,6 +37,9 @@ class JdbcClientChangeRepositoryIT {
 
     @Test
     void keepsEveryChangeOfAClientNewestFirstWithItsTermsAndAuthor() {
+        // Testa: que o histórico de um cliente guarda cada alteração, com termos, autor e hora.
+        // Como: cria cliente, adiciona CREATED, UPDATED e REMOVED às 09:00, 10:00 e 11:00, e lista por cliente.
+        // Espera: a lista tem REMOVED, UPDATED e CREATED por esta ordem, com os termos guardados.
         var client= fixtures.client("Change Org");
         var created= new ClientChange(client, ClientChangeAction.CREATED, null, SIGNED, ADMIN,
                 Instant.parse("2026-12-01T09:00:00Z"));
@@ -54,6 +57,9 @@ class JdbcClientChangeRepositoryIT {
 
     @Test
     void listsOnlyTheChosenClientOrEveryClientWhenNoneIsChosen() {
+        // Testa: que a listagem filtra por cliente e, sem cliente, devolve as alterações de todos.
+        // Como: cria dois clientes com um CREATED cada e lista com o primeiro cliente e com null.
+        // Espera: com o primeiro cliente só a sua alteração; sem filtro, as duas, da mais recente.
         var first= fixtures.client("First Change Org");
         var second= fixtures.client("Second Change Org");
         var ofFirst= new ClientChange(first, ClientChangeAction.CREATED, null, SIGNED, ADMIN,
@@ -69,6 +75,9 @@ class JdbcClientChangeRepositoryIT {
 
     @Test
     void unknownOrMalformedClientHasNoChanges() {
+        // Testa: que um cliente desconhecido ou com id mal formado não tem alterações.
+        // Como: lista com um UUID aleatório e depois com o texto "not-a-uuid".
+        // Espera: lista vazia nos dois casos.
         assertThat(repository.list(Fixtures.uuid())).isEmpty();
         assertThat(repository.list("not-a-uuid")).isEmpty();
     }

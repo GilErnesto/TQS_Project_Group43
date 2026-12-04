@@ -75,6 +75,9 @@ class HubAdministrationFlowIT {
 
     @Test
     void adminCreatesResizesAndRemovesAnEmptyHubKeepingItsHistory() throws Exception {
+        // Testa: o fluxo completo de um admin criar, redimensionar e remover um hub vazio, mantendo o histórico.
+        // Como: base de dados real com login; cria hub de capacidade 1, lista, aumenta para 3 e remove.
+        // Espera: 201, lista com o hub, 200 no resize, 204 na remoção, 404 ao consultar e histórico completo.
         var hub= code("HF");
 
         create(hub, 1).andExpect(status().isCreated()).andExpect(jsonPath("$.vehicles").value(0));
@@ -93,6 +96,9 @@ class HubAdministrationFlowIT {
 
     @Test
     void vehiclesNeverExceedTheCapacity() throws Exception {
+        // Testa: que um hub não aceita mais veículos do que a sua capacidade nem reduz abaixo do que tem.
+        // Como: base de dados real; cria hub de capacidade 2, regista dois veículos, tenta um terceiro e reduzir para 1.
+        // Espera: o terceiro veículo dá 409, a redução dá 409 e o hub continua com 2 veículos.
         var hub= code("HF");
         create(hub, 2).andExpect(status().isCreated());
         registerVehicle(hub).andExpect(status().isCreated());
@@ -105,6 +111,9 @@ class HubAdministrationFlowIT {
 
     @Test
     void hubWithVehiclesCannotBeRemoved() throws Exception {
+        // Testa: que um hub com veículos não pode ser removido.
+        // Como: base de dados real; cria hub de capacidade 2, regista um veículo nele e tenta remover o hub.
+        // Espera: a remoção devolve 409 Conflict.
         var hub= code("HF");
         create(hub, 2).andExpect(status().isCreated());
         registerVehicle(hub).andExpect(status().isCreated());
@@ -114,6 +123,9 @@ class HubAdministrationFlowIT {
 
     @Test
     void removedHubTakesNoVehiclesAndKeepsItsCode() throws Exception {
+        // Testa: que um hub removido não aceita veículos novos e o seu código não pode ser reutilizado.
+        // Como: base de dados real; remove um hub, tenta registar um veículo nele e recriar o mesmo código.
+        // Espera: o veículo dá 400 com message "Unknown hub" e a nova criação do código dá 409.
         var hub= code("HF");
         create(hub, 2).andExpect(status().isCreated());
         remove(hub).andExpect(status().isNoContent());

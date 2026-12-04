@@ -57,6 +57,9 @@ class ResidentServiceIT {
 
     @Test
     void requestCreatesAPendingRequestForAnExistingClient() {
+        // Testa: que pedir residência a um cliente existente cria um pedido PENDING com os dados certos.
+        // Como: chama service.request(u1, a) com relógio fixo em NOW e confirma o pedido no repositório.
+        // Espera: id preenchido, conta u1, cliente a, estado PENDING, requestedAt igual a NOW e pedido gravado.
         var request= service.request(u1, a);
 
         assertThat(request.id()).isNotBlank();
@@ -69,6 +72,9 @@ class ResidentServiceIT {
 
     @Test
     void requestForAnUnknownClientIsRefusedAndNothingIsSaved() {
+        // Testa: que um pedido para cliente desconhecido lança UnknownClientException e não grava nada.
+        // Como: chama service.request(u1, "zzz") e depois consulta os pedidos da conta u1 no repositório.
+        // Espera: UnknownClientException com "zzz" na mensagem; findByAccountId(u1) vazio.
         assertThatThrownBy(() -> service.request(u1, "zzz"))
                 .isInstanceOf(UnknownClientException.class)
                 .hasMessageContaining("zzz");
@@ -78,6 +84,9 @@ class ResidentServiceIT {
 
     @Test
     void requireClientAcceptsKnownAndRejectsUnknownClients() {
+        // Testa: que requireClient aceita um cliente existente e rejeita um cliente desconhecido.
+        // Como: chama requireClient com o id a (existente) e depois com "zzz" (inexistente).
+        // Espera: a primeira chamada não lança exceção; a segunda lança UnknownClientException.
         service.requireClient(a);
 
         assertThatThrownBy(() -> service.requireClient("zzz")).isInstanceOf(UnknownClientException.class);
@@ -85,6 +94,9 @@ class ResidentServiceIT {
 
     @Test
     void secondRequestWhilePendingOrApprovedIsRefused() {
+        // Testa: que não se pode fazer um segundo pedido enquanto o primeiro está PENDING ou APPROVED.
+        // Como: cria um pedido de u1 para a, tenta outro enquanto PENDING, aprova-o, tenta de novo e conta os pedidos.
+        // Espera: as duas tentativas lançam ResidentRequestExistsException e u1 fica com apenas 1 pedido.
         var first= service.request(u1, a);
 
         assertThatThrownBy(() -> service.request(u1, a)).isInstanceOf(ResidentRequestExistsException.class);
@@ -96,6 +108,9 @@ class ResidentServiceIT {
 
     @Test
     void afterARejectionTheUserCanRequestAgain() {
+        // Testa: que, depois de uma rejeição, o utilizador pode pedir residência de novo ao mesmo cliente.
+        // Como: cria e rejeita um pedido de u1 para a, faz um novo pedido e compara com o primeiro.
+        // Espera: o novo pedido fica PENDING, com id diferente do primeiro, e u1 tem 2 pedidos.
         var first= service.request(u1, a);
         service.reject(a, first.id());
 
@@ -108,6 +123,9 @@ class ResidentServiceIT {
 
     @Test
     void theSameUserMayRequestStatusForAnotherClient() {
+        // Testa: que o mesmo utilizador pode pedir residência em clientes diferentes.
+        // Como: faz um pedido de u1 para o cliente a e outro de u1 para o cliente b.
+        // Espera: o segundo pedido tem clientId igual a b.
         service.request(u1, a);
 
         assertThat(service.request(u1, b).clientId()).isEqualTo(b);
@@ -115,6 +133,9 @@ class ResidentServiceIT {
 
     @Test
     void onlyAnApprovedRequestMakesAResidentOfThatClient() {
+        // Testa: que só um pedido aprovado torna o utilizador residente desse cliente e só desse cliente.
+        // Como: cria um pedido de u1 para a, verifica a residência, aprova-o e verifica para (u1, b) e para u2.
+        // Espera: antes da aprovação isApprovedResident é false; depois é true só para (u1, a).
         var pending= service.request(u1, a);
         assertThat(service.isApprovedResident(u1, a)).isFalse();
 
@@ -126,6 +147,9 @@ class ResidentServiceIT {
 
     @Test
     void rejectedRequestDoesNotMakeAResident() {
+        // Testa: que um pedido rejeitado não torna o utilizador residente.
+        // Como: cria um pedido de u1 para a, rejeita-o com reject e consulta isApprovedResident.
+        // Espera: isApprovedResident(u1, a) devolve false.
         var request= service.request(u1, a);
 
         service.reject(a, request.id());
@@ -135,6 +159,9 @@ class ResidentServiceIT {
 
     @Test
     void approvedClientsAndApprovedAccountsAreListed() {
+        // Testa: que as listas de clientes aprovados por conta e de contas aprovadas por cliente estão corretas.
+        // Como: cria pedidos u1 para a e b e u2 para a, aprova os de u1, rejeita o de u2 e consulta as duas listas.
+        // Espera: approvedClientIds(u1) contém a e b; approvedClientIds(u2) vazio; approvedAccountIds(a) só u1.
         var a1= service.request(u1, a);
         var b1= service.request(u1, b);
         var a2= service.request(u2, a);
@@ -149,6 +176,9 @@ class ResidentServiceIT {
 
     @Test
     void requestsForAClientListOnlyItsOwnRequests() {
+        // Testa: que a lista de pedidos de um cliente inclui apenas os pedidos feitos a esse cliente.
+        // Como: cria um pedido de u1 para a e outro de u1 para b, e lista os pedidos de a com requestsFor.
+        // Espera: requestsFor(a) contém apenas o primeiro pedido.
         var a1= service.request(u1, a);
         service.request(u1, b);
 
@@ -157,6 +187,9 @@ class ResidentServiceIT {
 
     @Test
     void approveAndRejectSetTheStatus() {
+        // Testa: que approve e reject mudam o estado do pedido para APPROVED e REJECTED.
+        // Como: cria pedidos r1 (u1) e r2 (u2) para a, aprova r1, rejeita r2 e relê r1 do repositório.
+        // Espera: approve devolve APPROVED, reject devolve REJECTED e r1 fica APPROVED no repositório.
         var r1= service.request(u1, a);
         var r2= service.request(u2, a);
 
@@ -167,6 +200,9 @@ class ResidentServiceIT {
 
     @Test
     void anotherClientsOrUnknownRequestIsNotFound() {
+        // Testa: que decidir um pedido por outro cliente ou com id desconhecido não o altera.
+        // Como: cria um pedido de u1 para a, tenta aprovar e rejeitar com b, tenta aprovar o id "zzz" e relê o estado.
+        // Espera: as três tentativas lançam ResidentRequestNotFoundException e o pedido continua PENDING.
         var request= service.request(u1, a);
 
         assertThatThrownBy(() -> service.approve(b, request.id())).isInstanceOf(ResidentRequestNotFoundException.class);
@@ -177,6 +213,9 @@ class ResidentServiceIT {
 
     @Test
     void aDecidedRequestCannotBeDecidedAgain() {
+        // Testa: que um pedido já decidido não pode voltar a ser decidido.
+        // Como: aprova o pedido de u1 e rejeita o de u2 para a, depois tenta rejeitar o aprovado e aprovar o rejeitado.
+        // Espera: ambas as tentativas lançam ResidentRequestAlreadyDecidedException; u1 continua residente e u2 não.
         var approved= service.request(u1, a);
         var rejected= service.request(u2, a);
         service.approve(a, approved.id());

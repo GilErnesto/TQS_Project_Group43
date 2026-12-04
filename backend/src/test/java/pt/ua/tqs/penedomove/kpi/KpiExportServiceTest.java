@@ -34,6 +34,9 @@ class KpiExportServiceTest {
 
     @Test
     void csvHoldsTheDashboardValuesForTheSamePeriod() {
+        // Testa: que o ficheiro CSV exportado tem o mesmo conteúdo que o CsvKpiWriter gera para os mesmos dados.
+        // Como: mocks de UsageKpiService, SlaService e ClientRepository; exporta a semana de 2026-12-02 em CSV.
+        // Espera: nome penedomove-kpis-2026-11-30-2026-12-06.csv, tipo text/csv;charset=UTF-8 e conteúdo igual.
         var file= service.export("A", KpiPeriod.WEEK, DATE, ExportFormat.CSV);
 
         assertThat(file.filename()).isEqualTo("penedomove-kpis-2026-11-30-2026-12-06.csv");
@@ -43,6 +46,9 @@ class KpiExportServiceTest {
 
     @Test
     void pdfIsNamedAfterThePeriod() {
+        // Testa: que o PDF exportado recebe o nome do período e o tipo application/pdf.
+        // Como: mocks de UsageKpiService, SlaService e ClientRepository; exporta a semana de 2026-12-02 em PDF.
+        // Espera: nome penedomove-kpis-2026-11-30-2026-12-06.pdf, tipo application/pdf e conteúdo começado por "%PDF-".
         var file= service.export("A", KpiPeriod.WEEK, DATE, ExportFormat.PDF);
 
         assertThat(file.filename()).isEqualTo("penedomove-kpis-2026-11-30-2026-12-06.pdf");

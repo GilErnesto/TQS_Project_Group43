@@ -37,6 +37,9 @@ class JdbcHubChangeRepositoryIT {
 
     @Test
     void keepsEveryChangeOfAHubNewestFirstWithItsTermsAndAuthor() {
+        // Testa: que o histórico de um hub guarda todas as alterações, da mais recente para a mais antiga.
+        // Como: base de dados real; adiciona três HubChange (CREATED, UPDATED, REMOVED) ao mesmo hub, com autor "admin".
+        // Espera: list(hub) devolve exatamente removed, updated e created, por esta ordem.
         var hub= hub();
         var created= new HubChange(hub, HubChangeAction.CREATED, null, OPENED, "admin", Instant.parse("2026-12-01T09:00:00Z"));
         var updated= new HubChange(hub, HubChangeAction.UPDATED, OPENED, ENLARGED, "admin", Instant.parse("2026-12-01T10:00:00Z"));
@@ -51,6 +54,9 @@ class JdbcHubChangeRepositoryIT {
 
     @Test
     void listsOnlyTheChosenHubOrEveryHubWhenNoneIsChosen() {
+        // Testa: que o histórico filtra por hub e que sem filtro devolve as alterações de todos os hubs.
+        // Como: base de dados real; dois hubs com uma alteração CREATED cada, consultados por hub, null e "NO-HUB".
+        // Espera: o filtro do primeiro hub devolve só ofFirst; null traz ofSecond antes de ofFirst; "NO-HUB" fica vazio.
         var first= hub();
         var second= hub();
         var ofFirst= new HubChange(first, HubChangeAction.CREATED, null, OPENED, "admin", Instant.parse("2026-12-01T09:00:00Z"));

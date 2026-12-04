@@ -16,8 +16,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
 /**
- * Steps for GET /api/user/vehicles/search. Assertions only look at the hubs created in the scenario, so the demo
- * fleet and data left by other tests never change the outcome.
+ * Steps for GET /api/user/vehicles/search and for GET /api/user/vehicles/suggestions, which repeats the parameters
+ * of the last search. Assertions only look at the hubs created in the scenario, so the demo fleet and data left by
+ * other tests never change the outcome.
  */
 public class VehicleSearchSteps {
 
@@ -25,6 +26,8 @@ public class VehicleSearchSteps {
     private final MockMvc mvc;
     private Double lat;
     private Double lon;
+    private String searchedHubAlias;
+    private VehicleType searchedType;
 
     public VehicleSearchSteps(ScenarioContext scenario, MockMvc mvc) {
         this.scenario= scenario;
@@ -61,6 +64,16 @@ public class VehicleSearchSteps {
     @When("I search for available {vehicleType}s at {string}")
     public void iSearchForAvailableVehiclesOfTypeAt(VehicleType type, String hubAlias) throws Exception {
         search(hubAlias, type);
+    }
+
+    @When("I ask for suggestions of other hubs")
+    public void iAskForSuggestionsOfOtherHubs() throws Exception {
+        request("/api/user/vehicles/suggestions", searchedHubAlias, searchedType);
+    }
+
+    @Then("no vehicles are found")
+    public void noVehiclesAreFound() throws Exception {
+        assertThat(results()).isEmpty();
     }
 
     @Then("the results show exactly:")
@@ -105,7 +118,13 @@ public class VehicleSearchSteps {
     }
 
     private void search(String hubAlias, VehicleType type) throws Exception {
-        var request= get("/api/user/vehicles/search").session(scenario.session());
+        searchedHubAlias= hubAlias;
+        searchedType= type;
+        request("/api/user/vehicles/search", hubAlias, type);
+    }
+
+    private void request(String url, String hubAlias, VehicleType type) throws Exception {
+        var request= get(url).session(scenario.session());
         if (hubAlias != null) {
             request.param("hubCode", scenario.hub(hubAlias).code());
         }

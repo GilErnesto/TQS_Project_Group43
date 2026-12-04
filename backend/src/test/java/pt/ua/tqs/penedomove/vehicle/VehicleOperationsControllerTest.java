@@ -40,6 +40,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void stateChangeReturnsTheUpdatedVehicle() throws Exception {
+        // Testa: que POST /state com um estado válido devolve 200 e o veículo atualizado.
+        // Como: o VehicleOperationsService é mock e devolve o EB-001 para o estado MAINTENANCE pedido pelo admin.
+        // Espera: HTTP 200 e o campo code igual a EB-001.
         given(service.changeState(ADMIN, "EB-001", VehicleState.MAINTENANCE)).willReturn(RETIRED);
 
         mvc.perform(post("/api/admin/vehicles/EB-001/state").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -50,6 +53,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void stateIsRequiredAndMustBeKnown() throws Exception {
+        // Testa: que um pedido sem estado ou com estado desconhecido é rejeitado antes de chegar ao serviço.
+        // Como: envia dois POST /state, um com corpo vazio e outro com o estado BROKEN, e verifica o serviço.
+        // Espera: HTTP 400 nos dois casos e nenhuma chamada a changeState.
         mvc.perform(post("/api/admin/vehicles/EB-001/state").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest());
@@ -62,6 +68,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void refusedTransitionIsAConflictWithTheReason() throws Exception {
+        // Testa: que uma transição recusada pelo serviço aparece como conflito com a razão na mensagem.
+        // Como: o mock lança TransitionNotAllowedException de RETIRED para AVAILABLE e recebe POST /state com AVAILABLE.
+        // Espera: HTTP 409 e o campo message com "A vehicle cannot go from RETIRED to AVAILABLE by hand".
         given(service.changeState(ADMIN, "EB-001", VehicleState.AVAILABLE)).willThrow(
                 new TransitionNotAllowedException(VehicleState.RETIRED, VehicleState.AVAILABLE));
 
@@ -73,6 +82,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void retireRetiresTheVehicle() throws Exception {
+        // Testa: que POST /retire devolve o veículo já reformado com o estado RETIRED.
+        // Como: o mock de service.retire devolve o EB-001 em RETIRED e faz POST sem corpo, com CSRF.
+        // Espera: HTTP 200 e o campo state com o valor RETIRED.
         given(service.retire(ADMIN, "EB-001")).willReturn(RETIRED);
 
         mvc.perform(post("/api/admin/vehicles/EB-001/retire").with(csrf()))
@@ -82,6 +94,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void moveReturnsTheVehicleAtItsNewHub() throws Exception {
+        // Testa: que POST /move com um hub válido devolve 200 com o veículo já no novo hub.
+        // Como: o mock de service.move devolve o EB-001 e o pedido envia JSON com hubCode HUB-02 e CSRF.
+        // Espera: HTTP 200.
         given(service.move(ADMIN, "EB-001", "HUB-02")).willReturn(RETIRED);
 
         mvc.perform(post("/api/admin/vehicles/EB-001/move").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -91,6 +106,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void moveNeedsAHub() throws Exception {
+        // Testa: que um pedido de movimento com hubCode só com espaços é rejeitado pela validação.
+        // Como: faz POST /move com hubCode " " e CSRF, com o serviço mock sem resposta configurada.
+        // Espera: HTTP 400.
         mvc.perform(post("/api/admin/vehicles/EB-001/move").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hubCode\":\" \"}"))
                 .andExpect(status().isBadRequest());
@@ -98,6 +116,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void vehicleThatCannotMoveIsAConflict() throws Exception {
+        // Testa: que um veículo que não pode ser movido aparece como conflito com a mensagem do serviço.
+        // Como: o mock lança VehicleNotMovableException com "The vehicle is in use" ao mover EB-001 para HUB-02.
+        // Espera: HTTP 409 e o campo message com "The vehicle is in use".
         given(service.move(ADMIN, "EB-001", "HUB-02")).willThrow(new VehicleNotMovableException("The vehicle is in use"));
 
         mvc.perform(post("/api/admin/vehicles/EB-001/move").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -108,6 +129,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void fullHubIsAConflictAndUnknownHubABadRequest() throws Exception {
+        // Testa: que um hub cheio dá conflito e um hub desconhecido dá pedido inválido.
+        // Como: o mock lança HubFullException para HUB-02 e InvalidVehicleException para HUB-99; faz dois POST /move.
+        // Espera: HTTP 409 para HUB-02 e HTTP 400 para HUB-99.
         given(service.move(ADMIN, "EB-001", "HUB-02")).willThrow(new HubFullException());
         given(service.move(ADMIN, "EB-001", "HUB-99")).willThrow(new InvalidVehicleException("Unknown hub"));
 
@@ -121,6 +145,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void unknownVehicleIsNotFound() throws Exception {
+        // Testa: que um veículo inexistente dá 404 nas operações administrativas.
+        // Como: o mock de service.retire para NOPE-1 lança VehicleNotFoundException; faz POST /retire para esse código.
+        // Espera: HTTP 404.
         given(service.retire(ADMIN, "NOPE-1")).willThrow(new VehicleNotFoundException());
 
         mvc.perform(post("/api/admin/vehicles/NOPE-1/retire").with(csrf())).andExpect(status().isNotFound());
@@ -128,6 +155,9 @@ class VehicleOperationsControllerTest {
 
     @Test
     void historyListsEveryChange() throws Exception {
+        // Testa: que GET /history devolve cada alteração com origem, destino, hub, causa, autor e instante.
+        // Como: o mock devolve uma entrada MANUAL de AVAILABLE para RETIRED feita pelo admin em 2026-12-01T10:00Z.
+        // Espera: HTTP 200 e os campos from, to, hubCode, cause, changedBy e changedAt com esses valores.
         given(service.history("EB-001")).willReturn(List.of(new VehicleHistoryEntry(
                 VehicleState.AVAILABLE, VehicleState.RETIRED, "HUB-01", StateChangeCause.MANUAL, ADMIN,
                 Instant.parse("2026-12-01T10:00:00Z"))));
@@ -145,12 +175,18 @@ class VehicleOperationsControllerTest {
     @Test
     @WithMockUser(roles= "TECHNICIAN")
     void onlyAdminsOperateVehicles() throws Exception {
+        // Testa: que um técnico não consegue operar veículos e recebe 403.
+        // Como: a anotação @WithMockUser põe um utilizador com o papel TECHNICIAN; faz POST /retire com CSRF.
+        // Espera: HTTP 403.
         mvc.perform(post("/api/admin/vehicles/EB-001/retire").with(csrf())).andExpect(status().isForbidden());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
+        // Testa: que um pedido anónimo ao histórico de um veículo é recusado com 401.
+        // Como: a anotação @WithAnonymousUser simula um pedido sem sessão; faz GET /history de EB-001.
+        // Espera: HTTP 401.
         mvc.perform(get("/api/admin/vehicles/EB-001/history")).andExpect(status().isUnauthorized());
     }
 }

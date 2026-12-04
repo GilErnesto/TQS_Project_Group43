@@ -68,6 +68,9 @@ class VehicleOperationsFlowIT {
 
     @Test
     void retiredVehicleStaysRetiredAndKeepsItsHistory() throws Exception {
+        // Testa: que um veículo reformado continua RETIRED, recusa mudanças manuais e telemetria e mantém o histórico.
+        // Como: cria um veículo AVAILABLE, faz POST /retire, tenta AVAILABLE, envia telemetria com bateria 90 e lê o histórico.
+        // Espera: retire dá 200 com RETIRED, AVAILABLE dá 409, a base de dados mantém RETIRED e o histórico mostra MANUAL do admin.
         var bike= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
 
         mvc.perform(post("/api/admin/vehicles/%s/retire".formatted(bike)).with(csrf()).session(admin))
@@ -85,6 +88,9 @@ class VehicleOperationsFlowIT {
 
     @Test
     void maintenanceBackToServiceWithLowBatteryWaitsAsUnavailable() throws Exception {
+        // Testa: que um veículo em manutenção com bateria baixa volta a UNAVAILABLE quando o admin o liberta.
+        // Como: cria um veículo em MAINTENANCE, põe a bateria a 10 por SQL e faz POST /state para AVAILABLE.
+        // Espera: HTTP 200 e o campo state com o valor UNAVAILABLE.
         var bike= fixtures.vehicle(client, hub, "E_BIKE", "MAINTENANCE");
         jdbc.sql("UPDATE vehicle SET battery_percent = 10 WHERE code = ?").param(bike).update();
 
@@ -93,6 +99,9 @@ class VehicleOperationsFlowIT {
 
     @Test
     void vehicleMovesToAnotherClientsHubAndIsTransferred() throws Exception {
+        // Testa: que mover um veículo para o hub de outro cliente o transfere, e que um segundo movimento para o hub cheio falha.
+        // Como: cria dois clientes, hub de capacidade 1 no outro, move por HTTP, lê lista e histórico e move outro veículo.
+        // Espera: move dá 200 com hubCode e clientId novos, a lista do outro cliente só tem o veículo e o segundo move dá 409.
         var bike= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
         var other= fixtures.client("Operations Flow Other " + UUID.randomUUID());
         var otherHub= fixtures.hub(other, 1);
@@ -113,6 +122,9 @@ class VehicleOperationsFlowIT {
 
     @Test
     void vehicleInUseCannotBeMoved() throws Exception {
+        // Testa: que um veículo em uso não pode ser movido para outro hub.
+        // Como: cria um veículo IN_USE no hub do cliente e faz POST /move para um hub novo de capacidade 5.
+        // Espera: HTTP 409.
         var bike= fixtures.vehicle(client, hub, "E_BIKE", "IN_USE");
 
         move(bike, fixtures.hub(client, 5)).andExpect(status().isConflict());

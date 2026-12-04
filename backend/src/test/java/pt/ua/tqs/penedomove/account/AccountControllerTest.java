@@ -32,6 +32,9 @@ class AccountControllerTest {
 
     @Test
     void validRegistrationCreatesTheAccountWithoutExposingThePassword() throws Exception {
+        // Testa: que um registo válido cria a conta sem expor a palavra-passe nem o hash.
+        // Como: o serviço mockado devolve a conta a1 com hash "$2a$secret" para Emma Clarke; faz POST com termos aceites.
+        // Espera: HTTP 201 com id, name, email e role USER, e sem "secret", password nem passwordHash no corpo.
         given(service.register("Emma Clarke", "emma@example.com", "correct-horse", null))
                 .willReturn(new Account("a1", "Emma Clarke", "emma@example.com", "$2a$secret", Role.USER, null, AccountStatus.ACTIVE));
 
@@ -49,11 +52,17 @@ class AccountControllerTest {
 
     @Test
     void blankNameIsRefused() throws Exception {
+        // Testa: que um nome em branco é recusado antes de chegar ao serviço de registo.
+        // Como: faz POST com nome de dois espaços e os restantes campos válidos, via o helper refused.
+        // Espera: HTTP 400 com campo message e zero chamadas a register.
         refused(body("  ", "emma@example.com", "correct-horse", "true"));
     }
 
     @Test
     void invalidEmailsAreRefused() throws Exception {
+        // Testa: que emails mal formados são recusados antes de chegar ao serviço de registo.
+        // Como: repete o helper refused para cinco emails (sem arroba, "emma@", "@example.com", com espaço e vazio).
+        // Espera: HTTP 400 com campo message em cada caso e zero chamadas a register.
         for (var email : new String[] {"not-an-email", "emma@", "@example.com", "emma example@x.com", ""}) {
             refused(body("Emma", email, "correct-horse", "true"));
         }
@@ -61,21 +70,33 @@ class AccountControllerTest {
 
     @Test
     void blankPasswordIsRefused() throws Exception {
+        // Testa: que uma palavra-passe vazia é recusada antes de chegar ao serviço de registo.
+        // Como: faz POST com palavra-passe vazia, email e nome válidos e termos aceites, via o helper refused.
+        // Espera: HTTP 400 com campo message e zero chamadas a register.
         refused(body("Emma", "emma@example.com", "", "true"));
     }
 
     @Test
     void notAcceptingTheTermsIsRefused() throws Exception {
+        // Testa: que o registo é recusado quando os termos não são aceites.
+        // Como: faz POST com acceptedTerms a false, via o helper refused.
+        // Espera: HTTP 400 com campo message e zero chamadas a register.
         refused(body("Emma", "emma@example.com", "correct-horse", "false"));
     }
 
     @Test
     void missingTermsFieldIsRefused() throws Exception {
+        // Testa: que o registo é recusado quando o campo acceptedTerms não vem no pedido.
+        // Como: faz POST com JSON de nome, email e palavra-passe, sem o campo acceptedTerms.
+        // Espera: HTTP 400 com campo message e zero chamadas a register.
         refused("{\"name\":\"Emma\",\"email\":\"emma@example.com\",\"password\":\"correct-horse\"}");
     }
 
     @Test
     void alreadyRegisteredEmailIsConflictWithAClearMessage() throws Exception {
+        // Testa: que um email já registado dá 409 com mensagem clara.
+        // Como: o serviço mockado lança EmailAlreadyRegisteredException para emma@example.com; faz POST com dados válidos.
+        // Espera: HTTP 409 com a mensagem "The email emma@example.com is already registered".
         given(service.register(any(), any(), any(), any())).willThrow(new EmailAlreadyRegisteredException("emma@example.com"));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
@@ -86,6 +107,9 @@ class AccountControllerTest {
 
     @Test
     void weakPasswordIsRefusedWithTheMinimumLength() throws Exception {
+        // Testa: que uma palavra-passe abaixo do mínimo dá 400 com o tamanho mínimo na mensagem.
+        // Como: o serviço mockado lança WeakPasswordException(8); faz POST com palavra-passe "short".
+        // Espera: HTTP 400 com a mensagem "The password must have at least 8 characters".
         given(service.register(any(), any(), any(), any())).willThrow(new WeakPasswordException(8));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body(
@@ -96,6 +120,9 @@ class AccountControllerTest {
 
     @Test
     void residentOfClientIsPassedToTheService() throws Exception {
+        // Testa: que o residentOfClientId do pedido chega ao serviço de registo.
+        // Como: o serviço mockado só responde para Marta, marta@example.com, correct-horse e penedo; faz POST com esses dados.
+        // Espera: HTTP 201 com id a2, provando que o clientId foi passado ao serviço.
         given(service.register("Marta", "marta@example.com", "correct-horse", "penedo"))
                 .willReturn(new Account("a2", "Marta", "marta@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE));
 
@@ -108,6 +135,9 @@ class AccountControllerTest {
 
     @Test
     void unknownClientIsABadRequestWithAClearMessage() throws Exception {
+        // Testa: que um residentOfClientId desconhecido dá 400 com mensagem clara.
+        // Como: o serviço mockado lança UnknownClientException para "zzz"; faz POST com residentOfClientId zzz.
+        // Espera: HTTP 400 com a mensagem "Unknown client: zzz".
         given(service.register(any(), any(), any(), any())).willThrow(new UnknownClientException("zzz"));
 
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(

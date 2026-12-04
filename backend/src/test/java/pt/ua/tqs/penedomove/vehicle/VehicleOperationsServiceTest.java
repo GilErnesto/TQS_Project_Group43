@@ -44,6 +44,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void allowedChangeIsStoredAndRecordedWithItsAuthor() {
+        // Testa: que uma mudança permitida é guardada e registada com o autor e o instante do relógio fixo.
+        // Como: o registry mock devolve o EB-001 AVAILABLE com bateria 80 e changeState pede MAINTENANCE ao admin.
+        // Espera: changeState grava MAINTENANCE em NOW e recordManualChange regista AVAILABLE para MAINTENANCE no HUB-01.
         current(VehicleState.AVAILABLE, 80);
 
         service.changeState(ADMIN, "eb-001", VehicleState.MAINTENANCE);
@@ -54,6 +57,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void backToServiceWithLowBatteryIsStoredAsUnavailable() {
+        // Testa: que um veículo em manutenção com bateria 5 é guardado como UNAVAILABLE ao pedir AVAILABLE.
+        // Como: o registry mock devolve o veículo em MAINTENANCE com bateria 5, com mínimo 20, e pede AVAILABLE.
+        // Espera: changeState grava UNAVAILABLE e recordManualChange regista MAINTENANCE para UNAVAILABLE.
         current(VehicleState.MAINTENANCE, 5);
 
         service.changeState(ADMIN, "EB-001", VehicleState.AVAILABLE);
@@ -64,6 +70,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void refusedChangeStoresNothing() {
+        // Testa: que uma mudança recusada não grava nada nem no estado nem no histórico.
+        // Como: o registry mock devolve o EB-001 RETIRED e changeState pede AVAILABLE.
+        // Espera: TransitionNotAllowedException e nenhuma chamada a changeState nem a recordManualChange.
         current(VehicleState.RETIRED, 80);
 
         assertThatThrownBy(() -> service.changeState(ADMIN, "EB-001", VehicleState.AVAILABLE))
@@ -74,6 +83,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void retiringIsAChangeToRetired() {
+        // Testa: que retire grava o estado RETIRED com o instante atual do relógio fixo.
+        // Como: o registry mock devolve o EB-001 UNAVAILABLE com bateria 80 e o admin chama service.retire.
+        // Espera: registry.changeState recebe EB-001, RETIRED e NOW.
         current(VehicleState.UNAVAILABLE, 80);
 
         service.retire(ADMIN, "EB-001");
@@ -83,6 +95,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void unknownVehicleIsNotFound() {
+        // Testa: que changeState, move e history lançam VehicleNotFoundException para um código inexistente.
+        // Como: o registry mock não tem resposta para NOPE-1, logo Optional vazio; chama as três operações.
+        // Espera: as três chamadas lançam VehicleNotFoundException.
         assertThatThrownBy(() -> service.changeState(ADMIN, "NOPE-1", VehicleState.RETIRED))
                 .isInstanceOf(VehicleNotFoundException.class);
         assertThatThrownBy(() -> service.move(ADMIN, "NOPE-1", "HUB-02")).isInstanceOf(VehicleNotFoundException.class);
@@ -91,6 +106,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void movingToAHubOfTheSameClientKeepsTheStateAndRecordsTheNewHub() {
+        // Testa: que mover para um hub do mesmo cliente mantém o estado e regista o novo hub.
+        // Como: veículo AVAILABLE no HUB-01 e HUB-02 do cliente c1 com capacidade 3 e 2 veículos; chama move.
+        // Espera: moveTo recebe EB-001, HUB-02 e c1, e recordManualChange regista AVAILABLE para AVAILABLE no HUB-02.
         current(VehicleState.AVAILABLE, 80);
         given(registry.lockHub("HUB-02")).willReturn(Optional.of(new HubSlot("HUB-02", "c1", 3, 2)));
 
@@ -102,6 +120,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void movingToAHubOfAnotherClientTransfersTheVehicle() {
+        // Testa: que mover para um hub de outro cliente transfere o veículo para esse cliente.
+        // Como: veículo MAINTENANCE com bateria 80 e HUB-09 do cliente c2, com capacidade 3 e 0 veículos; chama move.
+        // Espera: moveTo recebe EB-001, HUB-09 e c2.
         current(VehicleState.MAINTENANCE, 80);
         given(registry.lockHub("HUB-09")).willReturn(Optional.of(new HubSlot("HUB-09", "c2", 3, 0)));
 
@@ -113,6 +134,9 @@ class VehicleOperationsServiceTest {
     @ParameterizedTest
     @EnumSource(value= VehicleState.class, names= {"RESERVED", "IN_USE", "RETIRED"})
     void reservedInUseOrRetiredVehicleCannotBeMoved(VehicleState state) {
+        // Testa: que veículos RESERVED, IN_USE ou RETIRED não podem ser movidos para outro hub.
+        // Como: repete para cada estado da lista EnumSource, com bateria 80 e o HUB-02 com espaço livre; chama move.
+        // Espera: VehicleNotMovableException e nenhuma chamada a moveTo.
         current(state, 80);
         given(registry.lockHub("HUB-02")).willReturn(Optional.of(new HubSlot("HUB-02", "c1", 3, 0)));
 
@@ -122,6 +146,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void fullHubRefusesTheMove() {
+        // Testa: que um movimento para um hub sem espaço livre é recusado.
+        // Como: veículo AVAILABLE e HUB-02 com capacidade 3 e 3 veículos; chama move.
+        // Espera: HubFullException.
         current(VehicleState.AVAILABLE, 80);
         given(registry.lockHub("HUB-02")).willReturn(Optional.of(new HubSlot("HUB-02", "c1", 3, 3)));
 
@@ -130,6 +157,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void movingToTheSameHubIsRefused() {
+        // Testa: que mover um veículo para o hub onde já está é recusado, mesmo com o código em minúsculas.
+        // Como: veículo AVAILABLE no HUB-01; chama move com "hub-01" e o registry devolve o HUB-01.
+        // Espera: VehicleNotMovableException.
         current(VehicleState.AVAILABLE, 80);
         given(registry.lockHub("HUB-01")).willReturn(Optional.of(new HubSlot("HUB-01", "c1", 3, 1)));
 
@@ -138,6 +168,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void unknownOrRemovedHubIsABadRequest() {
+        // Testa: que um hub desconhecido ou removido dá pedido inválido com a mensagem "Unknown hub".
+        // Como: veículo AVAILABLE; o registry não conhece HUB-99 (Optional vazio por omissão); chama move.
+        // Espera: InvalidVehicleException com a mensagem "Unknown hub".
         current(VehicleState.AVAILABLE, 80);
 
         assertThatThrownBy(() -> service.move(ADMIN, "EB-001", "HUB-99"))
@@ -147,6 +180,9 @@ class VehicleOperationsServiceTest {
 
     @Test
     void historyOfAKnownVehicle() {
+        // Testa: que history devolve o histórico de um veículo conhecido, mesmo com o código em minúsculas.
+        // Como: veículo AVAILABLE; o registry devolve uma entrada AVAILABLE para MAINTENANCE feita pelo admin.
+        // Espera: a lista contém exatamente essa entrada.
         current(VehicleState.AVAILABLE, 80);
         var entry= new VehicleHistoryEntry(VehicleState.AVAILABLE, VehicleState.MAINTENANCE, "HUB-01", StateChangeCause.MANUAL,
                 ADMIN, NOW);

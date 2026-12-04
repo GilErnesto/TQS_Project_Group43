@@ -23,6 +23,9 @@ class JpaRoleChangeRepositoryIT {
 
     @Test
     void recordedChangesAreListedOldestFirstWithTheAuthorsEmail() {
+        // Testa: que as alterações de papel são listadas da mais antiga para a mais recente, com o email do autor.
+        // Como: grava duas contas, regista a segunda alteração antes da primeira e pede a lista completa.
+        // Espera: a lista contém a primeira alteração antes da segunda, na ordem por hora.
         var target= uuid();
         accounts.add(new Account(target, "Emma", "rc-target@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE));
         accounts.add(new Account(uuid(), "Boss", "rc-boss@example.com", "hash", Role.ADMIN, null, AccountStatus.ACTIVE));
@@ -37,6 +40,9 @@ class JpaRoleChangeRepositoryIT {
 
     @Test
     void changeByAnUnknownAuthorIsRefused() {
+        // Testa: que uma alteração feita por um autor inexistente é recusada ao gravar.
+        // Como: regista uma alteração de USER para ADMIN com o autor "ghost@example.com", que não existe como conta.
+        // Espera: InvalidDataAccessApiUsageException ao chamar record.
         var target= uuid();
         accounts.add(new Account(target, "Emma", "rc-nobody@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE));
 

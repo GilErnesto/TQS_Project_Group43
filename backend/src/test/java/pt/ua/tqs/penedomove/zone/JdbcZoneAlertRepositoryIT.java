@@ -47,12 +47,18 @@ class JdbcZoneAlertRepositoryIT {
 
     @Test
     void activeTripGivesTheUserAndTheClient() {
+        // Testa: que a viagem ativa de um veículo devolve viagem, utilizador e cliente; sem viagem devolve vazio.
+        // Como: base de dados real; veículo IN_USE com viagem; consulta activeTrip desse veículo e de "NOPE-1".
+        // Espera: o veículo devolve ActiveTrip com a viagem, o utilizador e o cliente, e "NOPE-1" fica vazio.
         assertThat(alerts.activeTrip(bike)).contains(new ActiveTrip(trip, rider, client));
         assertThat(alerts.activeTrip("NOPE-1")).isEmpty();
     }
 
     @Test
     void openedAlertShowsVehicleUserZonePositionAndReadingTime() {
+        // Testa: que um alerta aberto mostra veículo, utilizador, zona, posição, horas e estado OPEN.
+        // Como: base de dados real; abre um alerta na posição (2.0, 3.0) e consulta-o com o episódio da viagem.
+        // Espera: alerta com veículo, utilizador Rider, email, zona Centro, posição, horas e OPEN; episódio OPEN.
         var id= openAlert();
 
         assertThat(alerts.find(id)).hasValueSatisfying(alert -> {
@@ -70,6 +76,9 @@ class JdbcZoneAlertRepositoryIT {
 
     @Test
     void laterReadingsMoveTheLastPosition() {
+        // Testa: que leituras seguintes atualizam a última posição e a hora da leitura do alerta.
+        // Como: base de dados real; abre um alerta e chama updatePosition com (2.5, 3.5) cinco segundos depois.
+        // Espera: find devolve a posição (2.5, 3.5) e a hora da leitura passa para READ_AT mais cinco segundos.
         var id= openAlert();
 
         alerts.updatePosition(id, 2.5, 3.5, READ_AT.plusSeconds(5));
@@ -82,6 +91,9 @@ class JdbcZoneAlertRepositoryIT {
 
     @Test
     void returningClosesTheAlertAndEndsTheEpisode() {
+        // Testa: que o regresso do veículo fecha o alerta com motivo RETURNED e termina o episódio.
+        // Como: base de dados real; abre um alerta e chama endEpisode trinta segundos depois.
+        // Espera: alerta CLOSED com motivo RETURNED, hora de fecho certa e closedBy nulo; episódio da viagem vazio.
         var id= openAlert();
 
         alerts.endEpisode(id, READ_AT.plusSeconds(30));
@@ -97,6 +109,9 @@ class JdbcZoneAlertRepositoryIT {
 
     @Test
     void adminCloseKeepsTheEpisodeUntilTheVehicleReturns() {
+        // Testa: que um fecho pelo administrador mantém o episódio aberto até o veículo regressar.
+        // Como: base de dados real; abre um alerta, fecha-o como "admin", verifica o episódio e depois termina-o.
+        // Espera: após o fecho o alerta é CLOSED com motivo ADMIN e autor "admin"; após endEpisode o episódio fica vazio.
         var id= openAlert();
 
         alerts.close(id, "admin", READ_AT.plusSeconds(10));
@@ -116,6 +131,9 @@ class JdbcZoneAlertRepositoryIT {
 
     @Test
     void listsByStatusNewestFirst() {
+        // Testa: que um alerta aberto aparece na lista de estado OPEN e não na de CLOSED.
+        // Como: base de dados real; abre um alerta e lista os alertas com estado OPEN e com estado CLOSED.
+        // Espera: o id do alerta aparece na lista OPEN e não aparece na lista CLOSED.
         var id= openAlert();
 
         assertThat(alerts.list(ZoneAlertStatus.OPEN)).extracting(ZoneAlertView::id).contains(id);

@@ -18,6 +18,9 @@ class HealthEndpointIT {
 
     @Test
     void healthEndpointReportsUp() throws Exception {
+        // Testa: que o endpoint /actuator/health responde UP numa aplicação arrancada numa porta aleatória.
+        // Como: faz GET a /actuator/health com o HttpClient do JDK, na porta local atribuída pelo Spring.
+        // Espera: código HTTP 200 e corpo com "status":"UP".
         var request= HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health")).build();
 
         var response= HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());

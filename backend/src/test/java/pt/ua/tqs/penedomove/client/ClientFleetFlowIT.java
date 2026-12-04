@@ -53,6 +53,9 @@ class ClientFleetFlowIT {
 
     @Test
     void managerSeesTheirVehiclesWithHubsAndOnlyTheirOwnHubs() throws Exception {
+        // Testa: o gestor vê os seus veículos com hub e bateria, e só os seus hubs, incluindo um veículo retirado.
+        // Como: cria duas organizações com Fixtures, faz login do gestor e pede veículos e hubs.
+        // Espera: 200 com os ids da organização (incluindo o RETIRED), hubCode, bateria 100 e 404 para o hub alheio.
         var fixtures= new Fixtures(jdbc);
         var org= fixtures.client("Client Fleet Org " + UUID.randomUUID());
         var other= fixtures.client("Client Fleet Other " + UUID.randomUUID());
