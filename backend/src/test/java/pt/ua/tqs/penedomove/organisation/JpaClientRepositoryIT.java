@@ -40,6 +40,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void seededDemoClientsAreAvailable() {
+        // Testa: que os clientes de demonstração criados pelas migrações estão disponíveis.
+        // Como: procura o cliente DEMO_CLIENT por id e lista os nomes de todos os clientes.
+        // Espera: Demo Municipality com tipo MUNICIPALITY, e a lista contém os dois clientes de demonstração.
         assertThat(repository.findById(DEMO_CLIENT))
                 .contains(new Client(DEMO_CLIENT, "Demo Municipality", ClientType.MUNICIPALITY));
         assertThat(repository.findAll()).extracting(Client::name)
@@ -48,6 +51,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void addedClientIsFound() {
+        // Testa: que um cliente guardado com add fica encontrado por id.
+        // Como: add de cliente com UUID novo, nome "New Name" e tipo PARISH_COUNCIL; depois findById.
+        // Espera: findById devolve o mesmo cliente.
         var id= uuid();
 
         repository.add(new Client(id, "New Name", ClientType.PARISH_COUNCIL));
@@ -57,6 +63,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void unknownOrMalformedIdIsNotFound() {
+        // Testa: que ids desconhecidos ou mal formados não encontram cliente.
+        // Como: procura um UUID aleatório e o texto "not-a-uuid" em findById e findDetails.
+        // Espera: Optional vazio em todas as consultas.
         assertThat(repository.findById(uuid())).isEmpty();
         assertThat(repository.findById("not-a-uuid")).isEmpty();
         assertThat(repository.findDetails("not-a-uuid")).isEmpty();
@@ -64,6 +73,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void registeredClientKeepsItsSlaTargetsAndCommission() {
+        // Testa: que um cliente registado mantém metas SLA e comissão nas leituras de detalhe.
+        // Como: regista Junta de Cacia com metas 95 e 90.5 e comissão 12.25; lê por id e na lista.
+        // Espera: findDetails, findAllDetails e findById devolvem os mesmos valores.
         var client= details(uuid(), "Junta de Cacia");
 
         repository.register(client);
@@ -76,6 +88,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void replaceStoresTheNewTerms() {
+        // Testa: que replace substitui nome, tipo, metas e comissão de um cliente.
+        // Como: regista Junta de Eixo e depois substitui por Junta de Eixo e Eirol, MUNICIPALITY, comissão 8.
+        // Espera: findDetails devolve os novos termos.
         var id= uuid();
         repository.register(details(id, "Junta de Eixo"));
         var renegotiated= ClientDetails.of(id, new ClientTerms(
@@ -89,6 +104,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void removedClientIsHiddenEverywhere() {
+        // Testa: que um cliente removido (soft delete) desaparece de todas as consultas.
+        // Como: regista Junta de Esgueira e marca-o como removido em 2026-12-01 10:00 UTC.
+        // Espera: vazio em findById e findDetails, e ausente das duas listas.
         var id= uuid();
         repository.register(details(id, "Junta de Esgueira"));
 
@@ -102,6 +120,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void nameIsTakenIgnoringCaseButNotByTheClientItselfOrRemovedClients() {
+        // Testa: que nameTaken ignora maiúsculas e não conta o próprio cliente nem os removidos.
+        // Como: regista Junta de Aradas e Junta de Oliveirinha (depois removida) e consulta vários nomes.
+        // Espera: true só para "junta de ARADAS" sem excluir o id; false para o próprio, removidos e nomes novos.
         var id= uuid();
         repository.register(details(id, "Junta de Aradas"));
         var removed= uuid();
@@ -116,6 +137,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void databaseRefusesTwoActiveClientsWithTheSameName() {
+        // Testa: que a BD recusa dois clientes ativos com o mesmo nome, sem distinguir maiúsculas.
+        // Como: regista Junta de Taboeira e tenta registar "JUNTA DE TABOEIRA" com outro id.
+        // Espera: DataIntegrityViolationException pelo índice único.
         repository.register(details(uuid(), "Junta de Taboeira"));
 
         assertThatThrownBy(() -> repository.register(details(uuid(), "JUNTA DE TABOEIRA")))
@@ -124,6 +148,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void nameOfARemovedClientCanBeUsedAgain() {
+        // Testa: que o nome de um cliente removido pode ser reutilizado.
+        // Como: regista Junta de Requeixo, marca-o como removido e regista outro cliente com o mesmo nome.
+        // Espera: o novo cliente fica encontrado pelo id, sem erro.
         var old= uuid();
         repository.register(details(old, "Junta de Requeixo"));
         repository.markRemoved(old, Instant.parse("2026-12-01T10:00:00Z"));
@@ -136,11 +163,17 @@ class JpaClientRepositoryIT {
 
     @Test
     void clientWithNothingAttachedIsNotInUse() {
+        // Testa: que um cliente sem hubs, veículos nem reservas não está em uso.
+        // Como: cria o cliente "Empty Org" com Fixtures e consulta inUse.
+        // Espera: false.
         assertThat(repository.inUse(fixtures.client("Empty Org"))).isFalse();
     }
 
     @Test
     void hubPutsTheClientInUse() {
+        // Testa: que ter um hub ativo põe o cliente em uso.
+        // Como: cria o cliente "Hub Org" e um hub de capacidade 5 com Fixtures; consulta inUse.
+        // Espera: true.
         var client= fixtures.client("Hub Org");
         fixtures.hub(client, 5);
 
@@ -149,6 +182,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void vehiclePutsTheClientInUseUnlessItIsRetired() {
+        // Testa: que um veículo não retirado põe o cliente em uso, mas um veículo RETIRED não.
+        // Como: veículo RETIRED do cliente num hub de outro cliente; depois um veículo MAINTENANCE do mesmo cliente.
+        // Espera: inUse falso com o RETIRED e verdadeiro depois do MAINTENANCE.
         var client= fixtures.client("Fleet Org");
         var other= fixtures.client("Hub Owner Org");
         var hub= fixtures.hub(other, 5);
@@ -163,6 +199,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void activeBookingPutsTheClientInUse() {
+        // Testa: que uma reserva ativa põe o cliente em uso, mas uma reserva expirada não.
+        // Como: veículo RETIRED com reserva EXPIRED; depois uma reserva ACTIVE do mesmo veículo.
+        // Espera: inUse falso com a reserva expirada e verdadeiro com a ativa.
         var client= fixtures.client("Booked Org");
         var other= fixtures.client("Other Hub Org");
         var hub= fixtures.hub(other, 5);
@@ -178,6 +217,9 @@ class JpaClientRepositoryIT {
 
     @Test
     void removedHubDoesNotKeepTheClientInUse() {
+        // Testa: que um hub removido já não põe o cliente em uso.
+        // Como: cria cliente com hub de capacidade 5, marca o hub como removido em 2026-12-01 10:00 UTC.
+        // Espera: inUse devolve false.
         var client= fixtures.client("Former Hub Org");
         var hub= fixtures.hub(client, 5);
         fixtures.removeHub(hub, Instant.parse("2026-12-01T10:00:00Z"));

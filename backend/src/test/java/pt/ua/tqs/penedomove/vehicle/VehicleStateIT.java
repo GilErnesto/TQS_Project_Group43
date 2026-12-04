@@ -80,6 +80,9 @@ class VehicleStateIT {
 
     @Test
     void lowBatteryReadingMakesVehicleUnavailableWithinFiveSeconds() throws Exception {
+        // Testa: leitura de bateria baixa publicada por MQTT torna o veículo UNAVAILABLE em menos de 5 segundos.
+        // Como: cria um veículo da demo com Fixtures e publica bateria 10, sem falha, no Mosquitto real.
+        // Espera: o veículo fica UNAVAILABLE em menos de 5 segundos, medido por awaitVehicle.
         var vehicle= new Fixtures(jdbc).vehicle();
         publish(vehicle, 10, "null");
 
@@ -88,6 +91,9 @@ class VehicleStateIT {
 
     @Test
     void faultReadingMovesVehicleToMaintenanceWithinFiveSeconds() throws Exception {
+        // Testa: leitura com falha MOTOR publicada por MQTT passa o veículo a MAINTENANCE em menos de 5 segundos.
+        // Como: cria um veículo com Fixtures e publica no broker real bateria 90 com falha {"code":"MOTOR"}.
+        // Espera: o veículo fica MAINTENANCE em menos de 5 segundos, medido por awaitVehicle.
         var vehicle= new Fixtures(jdbc).vehicle();
         publish(vehicle, 90, "{\"code\":\"MOTOR\"}");
 
@@ -96,6 +102,9 @@ class VehicleStateIT {
 
     @Test
     void unknownVehicleIsRejectedAndLaterReadingsStillProcessed() throws Exception {
+        // Testa: leitura de veículo desconhecido é ignorada sem travar o processamento das seguintes.
+        // Como: publica uma leitura para EB-900 (inexistente) e depois bateria 10 para um veículo da demo.
+        // Espera: o veículo da demo fica UNAVAILABLE e EB-900 não existe na base.
         var vehicle= new Fixtures(jdbc).vehicle();
         publish("EB-900", 10, "{\"code\":\"GPS\"}");
         publish(vehicle, 10, "null");

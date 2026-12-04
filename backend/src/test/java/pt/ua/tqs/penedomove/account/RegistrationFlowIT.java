@@ -36,6 +36,9 @@ class RegistrationFlowIT {
 
     @Test
     void registrationCreatesAUserAccountAndTheSameEmailIsThenRefused() throws Exception {
+        // Testa: que o registo HTTP cria uma conta USER e que o mesmo email em maiúsculas é depois recusado.
+        // Como: faz POST /api/accounts com flow1@example.com e depois com FLOW1@example.com, e confirma a conta gravada.
+        // Espera: 201 com papel USER na primeira vez e 409 com a mensagem de email já registado na segunda.
         mvc.perform(register("flow1@example.com", "correct-horse", true))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("USER"));
@@ -48,6 +51,9 @@ class RegistrationFlowIT {
 
     @Test
     void refusedTermsCreateNoAccountAndALaterRegistrationWorks() throws Exception {
+        // Testa: que recusar os termos não cria conta e que um registo posterior com termos aceites funciona.
+        // Como: faz POST com acceptedTerms falso e confirma que não há conta; depois repete com termos aceites.
+        // Espera: 400 e sem conta na primeira tentativa, e 201 na segunda.
         mvc.perform(register("flow2@example.com", "correct-horse", false)).andExpect(status().isBadRequest());
         assertThat(repository.findByEmail("flow2@example.com")).isEmpty();
 
@@ -56,6 +62,9 @@ class RegistrationFlowIT {
 
     @Test
     void roleAndOrganisationInTheRequestAreIgnored() throws Exception {
+        // Testa: que os campos role e clientId enviados no pedido são ignorados no registo.
+        // Como: faz POST com role CLIENT_MANAGER e clientId "A" e lê a conta gravada pelo email.
+        // Espera: 201 com papel USER na resposta, e a conta gravada com papel USER e clientId nulo.
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
                         "{\"name\":\"Eve\",\"email\":\"flow5@example.com\",\"password\":\"correct-horse\","
                                 + "\"acceptedTerms\":true,\"role\":\"CLIENT_MANAGER\",\"clientId\":\"A\"}"))
@@ -69,6 +78,9 @@ class RegistrationFlowIT {
 
     @Test
     void registeringAsResidentOfAKnownClientCreatesAPendingRequest() throws Exception {
+        // Testa: que registar-se como residente de um cliente existente cria um pedido pendente.
+        // Como: cria um cliente com UUID aleatório, faz POST com esse residentOfClientId e consulta os pedidos.
+        // Espera: 201 com papel USER, um pedido PENDING para esse cliente e a conta ainda não é residente aprovada.
         var regClient= java.util.UUID.randomUUID().toString();
         clients.add(new Client(regClient, "Registration Client", ClientType.MUNICIPALITY));
 
@@ -88,6 +100,9 @@ class RegistrationFlowIT {
 
     @Test
     void registeringAsResidentOfAnUnknownClientIsRefusedAndCreatesNoAccount() throws Exception {
+        // Testa: que um residentOfClientId desconhecido é recusado e não cria conta.
+        // Como: faz POST com residentOfClientId "no-such-client" e confirma que o email não ficou registado.
+        // Espera: 400 com a mensagem "Unknown client: no-such-client" e sem conta gravada.
         mvc.perform(post("/api/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(
                         "{\"name\":\"Marta\",\"email\":\"flow7@example.com\",\"password\":\"correct-horse\","
                                 + "\"acceptedTerms\":true,\"residentOfClientId\":\"no-such-client\"}"))
@@ -99,6 +114,9 @@ class RegistrationFlowIT {
 
     @Test
     void shortPasswordIsRefusedWithTheConfiguredMinimum() throws Exception {
+        // Testa: que uma password abaixo do mínimo configurado é recusada com mensagem clara.
+        // Como: faz POST com a password "1234567" e confirma que o email não ficou registado.
+        // Espera: 400 com a mensagem "The password must have at least 8 characters" e sem conta.
         mvc.perform(register("flow3@example.com", "1234567", true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("The password must have at least 8 characters"));
@@ -107,6 +125,9 @@ class RegistrationFlowIT {
 
     @Test
     void storedPasswordIsHashed() throws Exception {
+        // Testa: que a password guardada pelo registo HTTP está em hash BCrypt e não em claro.
+        // Como: faz POST com a password "correct-horse" e lê o hash da conta gravada pelo email.
+        // Espera: o hash começa por "$2" e não contém "correct-horse".
         mvc.perform(register("flow4@example.com", "correct-horse", true)).andExpect(status().isCreated());
 
         assertThat(repository.findByEmail("flow4@example.com").orElseThrow().passwordHash())

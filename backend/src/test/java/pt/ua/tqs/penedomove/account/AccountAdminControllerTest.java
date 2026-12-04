@@ -36,6 +36,9 @@ class AccountAdminControllerTest {
 
     @Test
     void creatingAClientManagerReturnsThePendingAccountWithoutAnyTokenOrPassword() throws Exception {
+        // Testa: que criar um gestor de cliente devolve a conta pendente sem token nem palavra-passe.
+        // Como: o serviço mockado devolve a conta a1 em PENDING_PASSWORD para Carlos da org-a; faz POST com csrf.
+        // Espera: HTTP 201 com status PENDING_PASSWORD, role e clientId certos, sem passwordHash nem token no corpo.
         given(service.createStaffAccount("Carlos", "carlos@org.test", Role.CLIENT_MANAGER, "org-a")).willReturn(
                 new Account("a1", "Carlos", "carlos@org.test", null, Role.CLIENT_MANAGER, "org-a",
                         AccountStatus.PENDING_PASSWORD));
@@ -55,6 +58,9 @@ class AccountAdminControllerTest {
 
     @Test
     void invalidRequestsAreRefusedBeforeReachingTheService() throws Exception {
+        // Testa: que pedidos com nome vazio, email inválido, papel em falta ou papel inexistente são recusados.
+        // Como: repete um POST com csrf para cada um dos quatro JSON inválidos; no fim confirma zero chamadas ao serviço.
+        // Espera: HTTP 400 com campo message em cada caso e createStaffAccount nunca chamado.
         for (var json : new String[] {
             "{\"name\":\"\",\"email\":\"a@b.test\",\"role\":\"TECHNICIAN\"}",
             "{\"name\":\"A\",\"email\":\"not-an-email\",\"role\":\"TECHNICIAN\"}",
@@ -69,6 +75,9 @@ class AccountAdminControllerTest {
 
     @Test
     void serviceErrorsBecomeClearMessages() throws Exception {
+        // Testa: que as exceções do serviço chegam ao cliente como erros HTTP com mensagens claras.
+        // Como: o serviço mockado lança três exceções distintas; faz três POST, um por cada uma.
+        // Espera: 400 com a mensagem de técnico com cliente, 400 com "Unknown client: zzz" e 409 de email repetido.
         given(service.createStaffAccount("A", "a@b.test", Role.TECHNICIAN, "org-a"))
                 .willThrow(new InvalidStaffAccountException("A technician cannot belong to a client"));
         given(service.createStaffAccount("B", "b@b.test", Role.CLIENT_MANAGER, "zzz"))
@@ -92,6 +101,9 @@ class AccountAdminControllerTest {
 
     @Test
     void deactivateUsesTheLoggedInAdminAsAuthorAndReturnsTheAccount() throws Exception {
+        // Testa: que desativar uma conta usa o admin autenticado como autor e devolve a conta desativada.
+        // Como: o serviço mockado devolve a conta t1 em DEACTIVATED para o autor boss@example.com; faz POST com csrf.
+        // Espera: HTTP 200 com status DEACTIVATED.
         given(service.deactivate("t1", "boss@example.com")).willReturn(
                 new Account("t1", "Sofia", "sofia@example.com", "hash", Role.TECHNICIAN, null, AccountStatus.DEACTIVATED));
 
@@ -102,6 +114,9 @@ class AccountAdminControllerTest {
 
     @Test
     void deactivateErrorsAreNotFoundAndConflict() throws Exception {
+        // Testa: que desativar uma conta inexistente dá 404 e desativar a própria conta dá 409.
+        // Como: o serviço lança AccountNotFoundException para "nope" e SelfDeactivationException para "me"; faz dois POST.
+        // Espera: HTTP 404 no primeiro caso e HTTP 409 com a mensagem "An admin cannot deactivate their own account".
         given(service.deactivate("nope", "boss@example.com")).willThrow(new AccountNotFoundException("nope"));
         given(service.deactivate("me", "boss@example.com")).willThrow(new SelfDeactivationException());
 

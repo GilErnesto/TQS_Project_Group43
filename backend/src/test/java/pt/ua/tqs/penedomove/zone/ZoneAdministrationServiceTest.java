@@ -43,6 +43,9 @@ class ZoneAdministrationServiceTest {
 
     @Test
     void validZoneOfAnExistingClientIsStored() {
+        // Testa: que uma zona válida de um cliente existente é guardada e devolvida.
+        // Como: repositórios simulados com o cliente c1, área válida e find a devolver a zona; chama create com "Centro".
+        // Espera: create devolve a zona guardada e add recebe o cliente c1, o nome Centro e a área em texto.
         var stored= new Zone("z1", "c1", "Centro", AREA);
         given(zones.find(anyString())).willReturn(Optional.of(stored));
 
@@ -53,6 +56,9 @@ class ZoneAdministrationServiceTest {
 
     @Test
     void zoneNeedsAnExistingClient() {
+        // Testa: que uma zona não pode ser criada para um cliente inexistente.
+        // Como: repositório de clientes simulado sem o cliente "gone"; tenta criar a zona para esse cliente.
+        // Espera: lança InvalidZoneException com "Unknown client" e add nunca é chamado.
         assertThatThrownBy(() -> service.create(new NewZone("gone", "Centro", AREA)))
                 .isInstanceOf(InvalidZoneException.class)
                 .hasMessage("Unknown client");
@@ -61,6 +67,9 @@ class ZoneAdministrationServiceTest {
 
     @Test
     void zoneNeedsAValidPolygon() {
+        // Testa: que uma área que a base de dados não reconhece como polígono válido é recusada.
+        // Como: validArea simulado a false para a área; tenta criar uma zona do cliente c1.
+        // Espera: lança InvalidZoneException com a mensagem sobre Polygon ou MultiPolygon válido.
         given(zones.validArea(AREA.toString())).willReturn(false);
 
         assertThatThrownBy(() -> service.create(new NewZone("c1", "Centro", AREA)))
@@ -70,6 +79,9 @@ class ZoneAdministrationServiceTest {
 
     @Test
     void listsTheZonesOfAClient() {
+        // Testa: que a listagem devolve as zonas do cliente pedido.
+        // Como: repositório simulado com findAll de c1 a devolver uma zona; chama zones("c1").
+        // Espera: a lista contém só essa zona.
         var zone= new Zone("z1", "c1", "Centro", AREA);
         given(zones.findAll("c1")).willReturn(List.of(zone));
 
@@ -78,6 +90,9 @@ class ZoneAdministrationServiceTest {
 
     @Test
     void removingMarksTheZoneAndUnknownZonesAreNotFound() {
+        // Testa: que remover uma zona a marca como removida na hora atual e que uma zona desconhecida dá erro.
+        // Como: repositório simulado com a zona z1; remove z1 e depois "ghost".
+        // Espera: markRemoved recebe z1 e o instante fixo, e remover "ghost" lança ZoneNotFoundException.
         given(zones.find("z1")).willReturn(Optional.of(new Zone("z1", "c1", "Centro", AREA)));
 
         service.remove("z1");

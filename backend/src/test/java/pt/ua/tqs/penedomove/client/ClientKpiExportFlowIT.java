@@ -90,6 +90,9 @@ class ClientKpiExportFlowIT {
 
     @Test
     void csvShowsTheSameValuesAsTheDashboardForThatPeriod() throws Exception {
+        // Testa: o CSV exportado mostra os mesmos valores do dashboard de KPI e SLA para o dia.
+        // Como: o setUp cria os dados; pede KPI e SLA em JSON e o CSV do dia 2026-11-02.
+        // Espera: 200 e linhas do CSV com os mesmos valores do JSON, com decimal com vírgula.
         var usage= json("/api/client/kpis");
         var sla= json("/api/client/sla");
 
@@ -116,6 +119,9 @@ class ClientKpiExportFlowIT {
 
     @Test
     void pdfIsDownloadedForAMonth() throws Exception {
+        // Testa: a exportação PDF de um mês devolve um ficheiro PDF com o nome do período.
+        // Como: faz GET a /api/client/kpis/export com period=MONTH, date=2026-11-02 e format=PDF na sessão do setUp.
+        // Espera: 200, tipo application/pdf, nome penedomove-kpis-2026-11-01-2026-11-30.pdf e bytes iniciais %PDF-.
         var pdf= mvc.perform(get("/api/client/kpis/export")
                         .param("period", "MONTH").param("date", "2026-11-02").param("format", "PDF").session(session))
                 .andExpect(status().isOk())

@@ -49,6 +49,9 @@ class ClientAdminControllerTest {
 
     @Test
     void registeringAClientAnswersCreatedWithItsTerms() throws Exception {
+        // Testa: que POST /api/admin/clients responde 201 com os termos do cliente criado.
+        // Como: mock de register com o admin e os termos de Junta de Cacia; pedido POST com CSRF e JSON.
+        // Espera: 201 Created e JSON com id c1, nome, tipo, metas e comissão 12.25.
         given(service.register("rui@penedomove.pt", TERMS)).willReturn(CLIENT);
 
         mvc.perform(post("/api/admin/clients").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY))
@@ -72,6 +75,9 @@ class ClientAdminControllerTest {
         "{\"name\":\"A\",\"type\":\"MUNICIPALITY\",\"slaAvailabilityTargetPct\":95,\"slaTicketTargetPct\":90,\"commissionPct\":10.125}"
     })
     void invalidClientIsRejected(String body) throws Exception {
+        // Testa: que um cliente com dados inválidos é recusado antes de chegar ao serviço.
+        // Como: repete para cada corpo JSON inválido da lista, com POST com CSRF.
+        // Espera: 400 Bad Request e register nunca chamado.
         mvc.perform(post("/api/admin/clients").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
 
@@ -80,6 +86,9 @@ class ClientAdminControllerTest {
 
     @Test
     void takenNameIsAConflictWithAMessage() throws Exception {
+        // Testa: que um nome já usado responde 409 com mensagem legível.
+        // Como: mock de register a lançar ClientNameTakenException; pedido POST com CSRF.
+        // Espera: 409 Conflict e o campo message preenchido.
         given(service.register("rui@penedomove.pt", TERMS)).willThrow(new ClientNameTakenException());
 
         mvc.perform(post("/api/admin/clients").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY))
@@ -89,12 +98,18 @@ class ClientAdminControllerTest {
 
     @Test
     void registeringNeedsTheCsrfToken() throws Exception {
+        // Testa: que POST /api/admin/clients sem token CSRF é recusado.
+        // Como: pedido POST sem with(csrf()) com o corpo válido de Junta de Cacia.
+        // Espera: 403 Forbidden.
         mvc.perform(post("/api/admin/clients").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void listsAndShowsClients() throws Exception {
+        // Testa: que o admin lista todos os clientes e consulta um cliente por id.
+        // Como: mock de clients() e de client("c1"); pedidos GET à lista e ao id c1.
+        // Espera: 200 OK nos dois, com id c1, comissão 12.25 e nome Junta de Cacia.
         given(service.clients()).willReturn(List.of(CLIENT));
         given(service.client("c1")).willReturn(CLIENT);
 
@@ -109,6 +124,9 @@ class ClientAdminControllerTest {
 
     @Test
     void unknownClientIsNotFound() throws Exception {
+        // Testa: que consultar um cliente inexistente responde 404 com mensagem.
+        // Como: mock de client("ghost") a lançar ClientNotFoundException; pedido GET a /api/admin/clients/ghost.
+        // Espera: 404 Not Found e o campo message "Client not found".
         given(service.client("ghost")).willThrow(new ClientNotFoundException());
 
         mvc.perform(get("/api/admin/clients/ghost"))
@@ -118,6 +136,9 @@ class ClientAdminControllerTest {
 
     @Test
     void updatingReturnsTheNewTerms() throws Exception {
+        // Testa: que PUT /api/admin/clients/{id} devolve o cliente com os termos novos.
+        // Como: mock de update com o admin, c1 e os termos de Junta de Cacia; pedido PUT com CSRF.
+        // Espera: 200 OK e slaTicketTargetPct 90.5 no JSON.
         given(service.update("rui@penedomove.pt", "c1", TERMS)).willReturn(CLIENT);
 
         mvc.perform(put("/api/admin/clients/c1").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(BODY))
@@ -127,6 +148,9 @@ class ClientAdminControllerTest {
 
     @Test
     void updatingIsValidatedLikeRegistering() throws Exception {
+        // Testa: que o PUT aplica as mesmas validações do registo.
+        // Como: pedido PUT a c1 com JSON incompleto (sem metas nem comissão); pedido com CSRF.
+        // Espera: 400 Bad Request.
         mvc.perform(put("/api/admin/clients/c1").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"A\",\"type\":\"MUNICIPALITY\"}"))
                 .andExpect(status().isBadRequest());
@@ -134,6 +158,9 @@ class ClientAdminControllerTest {
 
     @Test
     void removingAnswersNoContent() throws Exception {
+        // Testa: que DELETE /api/admin/clients/{id} remove o cliente e responde sem corpo.
+        // Como: pedido DELETE a c1 com CSRF; depois verifica que remove foi chamado com o admin e c1.
+        // Espera: 204 No Content e remove chamado uma vez.
         mvc.perform(delete("/api/admin/clients/c1").with(csrf())).andExpect(status().isNoContent());
 
         verify(service).remove("rui@penedomove.pt", "c1");
@@ -141,6 +168,9 @@ class ClientAdminControllerTest {
 
     @Test
     void clientInUseCannotBeRemoved() throws Exception {
+        // Testa: que remover um cliente em uso responde 409 com mensagem.
+        // Como: mock de remove a lançar ClientInUseException; pedido DELETE a c1 com CSRF.
+        // Espera: 409 Conflict e o campo message a indicar hubs, veículos ou reservas ativas.
         willThrow(new ClientInUseException()).given(service).remove("rui@penedomove.pt", "c1");
 
         mvc.perform(delete("/api/admin/clients/c1").with(csrf()))
@@ -150,6 +180,9 @@ class ClientAdminControllerTest {
 
     @Test
     void historyShowsEachChangeWithItsTermsAuthorAndTime() throws Exception {
+        // Testa: que o histórico mostra cada alteração com termos anteriores, autor e hora.
+        // Como: mock de changes("c1") com uma remoção dos termos de Junta de Cacia; pedido GET com clientId.
+        // Espera: 200 e JSON com clientId, action REMOVED, before preenchido, after ausente, changedBy e changedAt.
         given(service.changes("c1")).willReturn(List.of(new ClientChange(
                 "c1", ClientChangeAction.REMOVED, TERMS, null, "rui@penedomove.pt", Instant.parse("2026-12-01T10:00:00Z"))));
 
@@ -165,6 +198,9 @@ class ClientAdminControllerTest {
 
     @Test
     void historyOfEveryClientWhenNoneIsChosen() throws Exception {
+        // Testa: que sem clientId o histórico pede as alterações de todos os clientes.
+        // Como: mock de changes(null) a devolver lista vazia; pedido GET sem parâmetros.
+        // Espera: 200 OK e array JSON vazio.
         given(service.changes(null)).willReturn(List.of());
 
         mvc.perform(get("/api/admin/client-changes")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
@@ -173,6 +209,9 @@ class ClientAdminControllerTest {
     @Test
     @WithMockUser(roles= "CLIENT_MANAGER")
     void onlyAdminsManageClients() throws Exception {
+        // Testa: que um gestor de cliente não acede à administração de clientes.
+        // Como: utilizador com role CLIENT_MANAGER pede GET à lista de clientes e ao histórico.
+        // Espera: 403 Forbidden nos dois pedidos.
         mvc.perform(get("/api/admin/clients")).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/client-changes")).andExpect(status().isForbidden());
     }
@@ -180,6 +219,9 @@ class ClientAdminControllerTest {
     @Test
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
+        // Testa: que um visitante anónimo não acede à lista de clientes do admin.
+        // Como: utilizador anónimo (@WithAnonymousUser) pede GET /api/admin/clients.
+        // Espera: 401 Unauthorized.
         mvc.perform(get("/api/admin/clients")).andExpect(status().isUnauthorized());
     }
 }

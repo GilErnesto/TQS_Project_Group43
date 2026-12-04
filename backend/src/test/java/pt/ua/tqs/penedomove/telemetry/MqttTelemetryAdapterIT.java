@@ -78,6 +78,9 @@ class MqttTelemetryAdapterIT {
 
     @Test
     void validReadingReachesTheHandlerWithinFiveSeconds() throws Exception {
+        // Testa: que uma leitura válida publicada no broker chega ao handler em menos de cinco segundos.
+        // Como: publica TelemetrySamples.VALID para EB-001 no Mosquitto de teste e espera até 5 s pela leitura.
+        // Espera: a leitura recebida tem EB-001, bateria 87 e chegou em menos de 5 s.
         var sentAt= System.nanoTime();
 
         publish("EB-001", TelemetrySamples.VALID);
@@ -91,6 +94,9 @@ class MqttTelemetryAdapterIT {
 
     @Test
     void invalidPayloadIsDiscardedAndLaterReadingsStillArrive() throws Exception {
+        // Testa: que payloads inválidos são descartados e que as leituras seguintes continuam a chegar.
+        // Como: publica um JSON mal formado, uma bateria de 101 e depois uma leitura válida do EB-002.
+        // Espera: só chega a leitura do EB-002 e a fila de recebidos fica vazia a seguir.
         publish("EB-009", "not-json");
         publish("EB-009", TelemetrySamples.VALID.replace("\"batteryPercent\":87", "\"batteryPercent\":101"));
         publish("EB-002", TelemetrySamples.VALID.replace("EB-001", "EB-002"));
@@ -103,6 +109,9 @@ class MqttTelemetryAdapterIT {
 
     @Test
     void failingHandlerDoesNotStopTheAdapter() throws Exception {
+        // Testa: que um handler que falha não para o adaptador, que continua a receber as leituras seguintes.
+        // Como: arma o handler para falhar uma vez, publica leituras de EB-003 e EB-004 e espera pela segunda.
+        // Espera: a leitura recebida é a do EB-004.
         FAIL_NEXT.set(true);
         publish("EB-003", TelemetrySamples.VALID.replace("EB-001", "EB-003"));
         publish("EB-004", TelemetrySamples.VALID.replace("EB-001", "EB-004"));

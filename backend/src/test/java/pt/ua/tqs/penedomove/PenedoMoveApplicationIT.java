@@ -8,6 +8,9 @@ class PenedoMoveApplicationIT {
 
 	@Test
 	void contextLoads() {
+		// Testa: que o contexto Spring Boot completo da aplicação arranca sem erros.
+		// Como: arranca a aplicação com @SpringBootTest, sem pedidos HTTP nem asserções adicionais.
+		// Espera: o arranque termina sem exceções, o que o próprio teste confirma.
 	}
 
 }

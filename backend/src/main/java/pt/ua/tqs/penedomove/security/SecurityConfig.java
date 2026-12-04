@@ -33,6 +33,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/password-setup/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/clients").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/user/**").hasRole("USER")
                         .requestMatchers("/api/client/**").hasRole("CLIENT_MANAGER")
                         .requestMatchers("/api/technician/**").hasRole("TECHNICIAN")

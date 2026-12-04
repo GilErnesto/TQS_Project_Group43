@@ -34,6 +34,9 @@ class FaultAlertControllerTest {
 
     @Test
     void listShowsVehicleHubFaultAndReadingTime() throws Exception {
+        // Testa: que GET /api/technician/alerts lista os dados do alerta aberto.
+        // Como: mock de openAlerts() com um alerta EB-001, HUB-01, falha MOTOR; pedido GET como TECHNICIAN.
+        // Espera: 200 e JSON com id, vehicleId, hubId, faultCode, readingAt e status OPEN.
         given(service.openAlerts()).willReturn(List.of(ALERT));
 
         mvc.perform(get("/api/technician/alerts"))
@@ -48,6 +51,9 @@ class FaultAlertControllerTest {
 
     @Test
     void openingTicketReturnsTheTicketedAlert() throws Exception {
+        // Testa: que POST /api/technician/alerts/{id}/ticket devolve o alerta já com ticket.
+        // Como: mock de openTicket("a1") a devolver o alerta TICKETED com ticketId T-1; pedido POST com CSRF.
+        // Espera: 200 e JSON com status TICKETED e ticketId T-1.
         given(service.openTicket("a1")).willReturn(new FaultAlert(
                 "a1", "EB-001", "HUB-01", "MOTOR", ALERT.readingAt(), AlertStatus.TICKETED, "T-1"));
 
@@ -59,6 +65,9 @@ class FaultAlertControllerTest {
 
     @Test
     void unknownAlertIsNotFound() throws Exception {
+        // Testa: que abrir ticket para um alerta inexistente responde 404.
+        // Como: mock de openTicket("x") a lançar AlertNotFoundException; pedido POST com CSRF.
+        // Espera: 404 Not Found.
         given(service.openTicket("x")).willThrow(new AlertNotFoundException("x"));
 
         mvc.perform(post("/api/technician/alerts/x/ticket").with(csrf())).andExpect(status().isNotFound());
@@ -66,6 +75,9 @@ class FaultAlertControllerTest {
 
     @Test
     void alreadyTicketedAlertIsConflict() throws Exception {
+        // Testa: que abrir ticket para um alerta que já tem ticket responde 409.
+        // Como: mock de openTicket("a1") a lançar AlertAlreadyTicketedException; pedido POST com CSRF.
+        // Espera: 409 Conflict.
         given(service.openTicket("a1")).willThrow(new AlertAlreadyTicketedException("a1"));
 
         mvc.perform(post("/api/technician/alerts/a1/ticket").with(csrf())).andExpect(status().isConflict());
@@ -73,6 +85,9 @@ class FaultAlertControllerTest {
 
     @Test
     void missingTicketingIsNotImplemented() throws Exception {
+        // Testa: que sem implementação de TicketOpener o endpoint responde 501.
+        // Como: mock de openTicket("a1") a lançar TicketingUnavailableException; pedido POST com CSRF.
+        // Espera: 501 Not Implemented.
         given(service.openTicket("a1")).willThrow(new TicketingUnavailableException());
 
         mvc.perform(post("/api/technician/alerts/a1/ticket").with(csrf())).andExpect(status().isNotImplemented());

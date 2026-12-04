@@ -40,6 +40,9 @@ class CsvKpiWriterTest {
 
     @Test
     void startsWithAByteOrderMarkSoExcelReadsUtf8() {
+        // Testa: que o CSV começa pela marca BOM UTF-8, para o Excel ler corretamente os acentos.
+        // Como: gera o CSV do relatório de exemplo com CsvKpiWriter.write e lê os três primeiros bytes.
+        // Espera: os três primeiros bytes são exatamente 0xEF, 0xBB e 0xBF.
         var csv= CsvKpiWriter.write(report());
 
         assertThat(Arrays.copyOf(csv, 3)).containsExactly(0xEF, 0xBB, 0xBF);
@@ -47,6 +50,9 @@ class CsvKpiWriterTest {
 
     @Test
     void writesEverySectionWithSemicolonsAndDecimalCommas() {
+        // Testa: que cada secção do CSV usa ponto e vírgula, vírgulas decimais e linhas em branco entre secções.
+        // Como: gera o CSV do relatório semanal de exemplo e compara o texto, sem BOM, com o texto esperado.
+        // Espera: o conteúdo é igual ao texto esperado linha a linha, com CRLF no fim.
         var expected= String.join("\r\n",
                 "PenedoMove: relatório de KPIs",
                 "Organização;Demo Municipality",
@@ -79,6 +85,9 @@ class CsvKpiWriterTest {
 
     @Test
     void missingTargetsAndValuesStayEmpty() {
+        // Testa: que metas e valores em falta ficam com células vazias e que "Abaixo da meta" dá "não".
+        // Como: monta um SlaReport diário sem metas, sem secções de hub e com tickets a null, e gera o CSV.
+        // Espera: o CSV contém a linha "0;0;;;não" seguida de CRLF.
         var base= report();
         var sla= new SlaReport(
                 KpiPeriod.DAY, FROM, FROM, new SlaTargets(null, null), List.of(), new TicketSla(0, 0, null, false));
@@ -89,6 +98,9 @@ class CsvKpiWriterTest {
 
     @Test
     void quotesInNamesAreEscaped() {
+        // Testa: que aspas dentro do nome de um hub são escapadas e que o período mensal aparece no cabeçalho.
+        // Como: cria um UsageKpis mensal com um hub chamado "Largo \"Velho\"" e gera o CSV com o SLA de exemplo.
+        // Espera: o CSV tem o cabeçalho "Período;Mês;..." e a linha do hub com o nome entre aspas duplicadas.
         var base= report();
         var usage= new UsageKpis(KpiPeriod.MONTH, FROM, TO, base.usage().total(),
                 List.of(new HubKpi("HUB-02", "Largo \"Velho\"", 0, 0, 0.0)), List.of());

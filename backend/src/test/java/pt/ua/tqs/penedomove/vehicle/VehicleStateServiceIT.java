@@ -55,6 +55,9 @@ class VehicleStateServiceIT {
 
     @Test
     void batteryAtMinimumKeepsVehicleAvailable() {
+        // Testa: bateria no limite mínimo (20%) não tira o veículo do estado AVAILABLE.
+        // Como: cria EB-001 AVAILABLE na base real e envia uma leitura com bateria 20 e sem falha.
+        // Espera: o estado continua AVAILABLE.
         known("EB-001", VehicleState.AVAILABLE);
 
         service.handle(reading("EB-001", 20, null));
@@ -64,6 +67,9 @@ class VehicleStateServiceIT {
 
     @Test
     void batteryBelowMinimumMakesAvailableVehicleUnavailable() {
+        // Testa: bateria abaixo do mínimo (19%) passa um veículo AVAILABLE a UNAVAILABLE, sem eventos.
+        // Como: cria EB-001 AVAILABLE e envia uma leitura com bateria 19 e sem falha.
+        // Espera: estado UNAVAILABLE e nenhum evento de estado publicado.
         known("EB-001", VehicleState.AVAILABLE);
 
         service.handle(reading("EB-001", 19, null));
@@ -74,6 +80,9 @@ class VehicleStateServiceIT {
 
     @Test
     void rechargedVehicleBecomesAvailableAgain() {
+        // Testa: um veículo UNAVAILABLE volta a AVAILABLE quando a bateria chega aos 20%.
+        // Como: cria EB-001 UNAVAILABLE e envia uma leitura com bateria 20 e sem falha.
+        // Espera: estado AVAILABLE.
         known("EB-001", VehicleState.UNAVAILABLE);
 
         service.handle(reading("EB-001", 20, null));
@@ -83,6 +92,9 @@ class VehicleStateServiceIT {
 
     @Test
     void stillLowBatteryKeepsVehicleUnavailableWithoutEvents() {
+        // Testa: veículo UNAVAILABLE com bateria ainda baixa (5%) continua UNAVAILABLE sem gerar eventos.
+        // Como: cria EB-001 UNAVAILABLE e envia uma leitura com bateria 5 e sem falha.
+        // Espera: estado UNAVAILABLE e nenhum evento de estado.
         known("EB-001", VehicleState.UNAVAILABLE);
 
         service.handle(reading("EB-001", 5, null));
@@ -94,6 +106,9 @@ class VehicleStateServiceIT {
     @ParameterizedTest
     @EnumSource(value= VehicleState.class, names= {"AVAILABLE", "UNAVAILABLE"})
     void faultMovesVehicleToMaintenance(VehicleState before) {
+        // Testa: uma falha MOTOR move o veículo para MAINTENANCE e publica VehicleFaulted.
+        // Como: repete para AVAILABLE e UNAVAILABLE; cria EB-001 nesse estado e envia bateria 80 com falha MOTOR.
+        // Espera: estado MAINTENANCE e exatamente um VehicleFaulted (HUB-01, MOTOR, instante NOW).
         known("EB-001", before);
 
         service.handle(reading("EB-001", 80, "MOTOR"));
@@ -104,6 +119,9 @@ class VehicleStateServiceIT {
 
     @Test
     void maintenanceVehicleStaysInMaintenanceWhateverTheBattery() {
+        // Testa: veículo em MAINTENANCE fica nesse estado, qualquer que seja a bateria ou a falha.
+        // Como: cria EB-001 em MAINTENANCE e envia bateria 100, depois 3, e por fim 50 com falha BRAKE.
+        // Espera: estado MAINTENANCE e nenhum evento de estado.
         known("EB-001", VehicleState.MAINTENANCE);
 
         service.handle(reading("EB-001", 100, null));
@@ -116,6 +134,9 @@ class VehicleStateServiceIT {
 
     @Test
     void retiredVehicleNeverChangesState() {
+        // Testa: veículo RETIRED nunca muda de estado, mesmo com bateria baixa ou falha.
+        // Como: cria EB-001 RETIRED e envia uma leitura com bateria 3 e outra com bateria 90 e falha GPS.
+        // Espera: estado RETIRED e nenhum evento de estado.
         known("EB-001", VehicleState.RETIRED);
 
         service.handle(reading("EB-001", 3, null));
@@ -127,6 +148,9 @@ class VehicleStateServiceIT {
 
     @Test
     void lowBatteryDuringTripIsIgnored() {
+        // Testa: durante uma viagem (IN_USE) a bateria baixa não altera o estado, mas fica guardada.
+        // Como: cria EB-001 IN_USE e envia uma leitura com bateria 10 e sem falha.
+        // Espera: estado IN_USE, bateria 10 gravada no veículo e nenhum evento de estado.
         known("EB-001", VehicleState.IN_USE);
 
         service.handle(reading("EB-001", 10, null));
@@ -138,6 +162,9 @@ class VehicleStateServiceIT {
 
     @Test
     void faultDuringTripMovesToMaintenanceAndRaisesEvent() {
+        // Testa: falha durante uma viagem passa o veículo a MAINTENANCE e publica também ActiveTripFaulted.
+        // Como: cria EB-001 IN_USE e envia uma leitura com bateria 70 e falha BRAKE.
+        // Espera: estado MAINTENANCE e eventos VehicleFaulted (HUB-01, BRAKE) seguido de ActiveTripFaulted.
         known("EB-001", VehicleState.IN_USE);
 
         service.handle(reading("EB-001", 70, "BRAKE"));
@@ -149,6 +176,9 @@ class VehicleStateServiceIT {
 
     @Test
     void faultOnReservedVehicleMovesToMaintenanceAndRaisesEvent() {
+        // Testa: falha num veículo RESERVED passa-o a MAINTENANCE e publica ReservationAtRisk.
+        // Como: cria EB-001 RESERVED e envia uma leitura com bateria 70 e falha MOTOR.
+        // Espera: estado MAINTENANCE e eventos VehicleFaulted (HUB-01, MOTOR) e ReservationAtRisk (EB-001).
         known("EB-001", VehicleState.RESERVED);
 
         service.handle(reading("EB-001", 70, "MOTOR"));
@@ -160,6 +190,9 @@ class VehicleStateServiceIT {
 
     @Test
     void lowBatteryOnReservedVehicleMakesItUnavailableAndRaisesEvent() {
+        // Testa: bateria abaixo do mínimo num veículo RESERVED passa-o a UNAVAILABLE e publica ReservationAtRisk.
+        // Como: cria EB-001 RESERVED e envia uma leitura com bateria 19 e sem falha.
+        // Espera: estado UNAVAILABLE e apenas um evento ReservationAtRisk (EB-001).
         known("EB-001", VehicleState.RESERVED);
 
         service.handle(reading("EB-001", 19, null));
@@ -170,6 +203,9 @@ class VehicleStateServiceIT {
 
     @Test
     void healthyReadingOnReservedVehicleChangesNothing() {
+        // Testa: leitura saudável num veículo RESERVED não altera o estado nem gera eventos.
+        // Como: cria EB-001 RESERVED e envia uma leitura com bateria 60 e sem falha.
+        // Espera: estado RESERVED e nenhum evento de estado.
         known("EB-001", VehicleState.RESERVED);
 
         service.handle(reading("EB-001", 60, null));
@@ -180,6 +216,9 @@ class VehicleStateServiceIT {
 
     @Test
     void everyReadingStoresBatteryAndTimestamp() {
+        // Testa: cada leitura grava a bateria e o instante da última leitura, mesmo sem mudar o estado.
+        // Como: cria EB-001 AVAILABLE, envia uma leitura com bateria 64 no instante NOW e relê o veículo da base.
+        // Espera: bateria 64 e lastReadingAt igual a NOW.
         known("EB-001", VehicleState.AVAILABLE);
 
         service.handle(reading("EB-001", 64, null));
@@ -191,6 +230,9 @@ class VehicleStateServiceIT {
 
     @Test
     void faultWithoutHubStillRaisesFaultEvent() {
+        // Testa: uma falha continua a gerar VehicleFaulted mesmo quando a leitura não traz hub.
+        // Como: cria EB-001 AVAILABLE e envia uma leitura com hub null, bateria 80 e falha GPS.
+        // Espera: um único VehicleFaulted com hub null, falha GPS e instante NOW.
         known("EB-001", VehicleState.AVAILABLE);
 
         service.handle(new TelemetryReading("EB-001", NOW, 80, 40.64, -8.65, null, false, "GPS"));
@@ -200,6 +242,9 @@ class VehicleStateServiceIT {
 
     @Test
     void repeatedFaultReadingsRaiseOnlyOneFaultEvent() {
+        // Testa: leituras repetidas de falha no mesmo episódio geram apenas um evento de estado.
+        // Como: cria EB-001 AVAILABLE e envia três leituras com bateria 80 e falhas MOTOR, MOTOR e BRAKE.
+        // Espera: exatamente um evento de estado.
         known("EB-001", VehicleState.AVAILABLE);
 
         service.handle(reading("EB-001", 80, "MOTOR"));
@@ -211,6 +256,9 @@ class VehicleStateServiceIT {
 
     @Test
     void stateChangesKeepTheVehiclesOrganisation() {
+        // Testa: a mudança de estado não altera a organização (cliente) do veículo.
+        // Como: grava EB-001 AVAILABLE do cliente OTHER_DEMO_CLIENT, envia bateria 10 e relê o veículo.
+        // Espera: o cliente continua OTHER_DEMO_CLIENT.
         repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, Fixtures.OTHER_DEMO_CLIENT, VehicleType.E_BIKE));
 
         service.handle(reading("EB-001", 10, null));
@@ -220,6 +268,9 @@ class VehicleStateServiceIT {
 
     @Test
     void stateChangesKeepTheVehicleType() {
+        // Testa: a mudança de estado não altera o tipo do veículo.
+        // Como: grava EB-001 AVAILABLE do tipo E_SCOOTER, envia uma leitura com bateria 10 e relê o veículo.
+        // Espera: o tipo continua E_SCOOTER.
         repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, Fixtures.DEMO_CLIENT, VehicleType.E_SCOOTER));
 
         service.handle(reading("EB-001", 10, null));
@@ -229,6 +280,9 @@ class VehicleStateServiceIT {
 
     @Test
     void everyStateChangeIsRecordedWithTheHubAndCause() {
+        // Testa: cada transição fica registada em vehicle_state_change com o hub e a causa TELEMETRY.
+        // Como: cria um veículo com Fixtures em AVAILABLE, envia bateria 10, 5 e 90 e consulta por SQL.
+        // Espera: duas linhas, por ordem: AVAILABLE>UNAVAILABLE e UNAVAILABLE>AVAILABLE, em HUB-01/TELEMETRY.
         var code= new Fixtures(jdbc).vehicle();
         known(code, VehicleState.AVAILABLE);
 
@@ -247,6 +301,9 @@ class VehicleStateServiceIT {
 
     @Test
     void readingStoresTheLastPositionAndTheReportedHub() {
+        // Testa: a posição e o hub da última leitura ficam guardados no veículo, e um hub null fica sem hub.
+        // Como: cria um veículo com Fixtures; envia leitura sem hub (40.65/-8.66) e depois com HUB-01.
+        // Espera: posição "40.65 -8.66 -" e depois "40.64 -8.65 HUB-01", lidas com ST_Y, ST_X e o código do hub.
         var code= new Fixtures(jdbc).vehicle();
 
         service.handle(new TelemetryReading(code, NOW, 80, 40.65, -8.66, null, false, null));
@@ -265,6 +322,9 @@ class VehicleStateServiceIT {
 
     @Test
     void unknownVehicleIsRejectedAndLogged() {
+        // Testa: leitura de veículo desconhecido é rejeitada sem gravar nada e fica registada em WARN.
+        // Como: envia uma leitura para EB-999 com bateria 50 e falha MOTOR e inspeciona os logs capturados.
+        // Espera: nenhum EB-999 na base, nenhum evento de estado e um log WARN que menciona EB-999.
         service.handle(reading("EB-999", 50, "MOTOR"));
 
         assertThat(repository.findById("EB-999")).isEmpty();
@@ -286,6 +346,9 @@ class VehicleStateServiceIT {
 
     @Test
     void everyReadingOfAKnownVehicleAnnouncesItsPosition() {
+        // Testa: cada leitura de veículo conhecido publica VehiclePositionReported, mas um desconhecido não.
+        // Como: envia bateria 80 para EB-001 (existe na demo) e NOPE-1 (não existe) e filtra por tipo.
+        // Espera: exatamente um VehiclePositionReported (EB-001, 40.64, -8.65, instante NOW).
         service.handle(reading("EB-001", 80, null));
         service.handle(reading("NOPE-1", 80, null));
 

@@ -60,6 +60,9 @@ class RoleChangeServiceIT {
 
     @Test
     void changingRoleUpdatesTheAccountAndKeepsTheOtherFields() {
+        // Testa: que alterar o papel atualiza a conta e mantém os restantes campos.
+        // Como: altera o papel de Emma de USER para TECHNICIAN com o autor "admin" e lê a conta gravada.
+        // Espera: conta devolvida igual à esperada, com papel TECHNICIAN, e o repositório com a mesma conta.
         var updated= service.changeRole(emma, Role.TECHNICIAN, "admin");
 
         assertThat(updated).isEqualTo(
@@ -69,6 +72,9 @@ class RoleChangeServiceIT {
 
     @Test
     void changingRoleKeepsTheOrganisation() {
+        // Testa: que alterar o papel de uma conta com cliente mantém o clientId.
+        // Como: cria a conta Rui de DEMO_CLIENT como USER e muda o papel para CLIENT_MANAGER.
+        // Espera: a conta devolvida continua com clientId DEMO_CLIENT.
         var rui= Fixtures.uuid();
         repository.add(new Account(rui, "Rui", "rcs-rui@example.com", "hash", Role.USER, Fixtures.DEMO_CLIENT, AccountStatus.ACTIVE));
 
@@ -77,6 +83,9 @@ class RoleChangeServiceIT {
 
     @Test
     void clientManagerRoleNeedsAnOrganisation() {
+        // Testa: que dar o papel de gestor de cliente a uma conta sem cliente é recusado e não grava nada.
+        // Como: tenta mudar Emma, sem cliente, para CLIENT_MANAGER e depois lê o papel e as alterações.
+        // Espera: InvalidStaffAccountException, papel USER mantido e nenhuma alteração registada.
         assertThatThrownBy(() -> service.changeRole(emma, Role.CLIENT_MANAGER, "admin"))
                 .isInstanceOf(InvalidStaffAccountException.class);
 
@@ -86,6 +95,9 @@ class RoleChangeServiceIT {
 
     @Test
     void everyChangeIsRecordedWithAuthorAndTime() {
+        // Testa: que cada alteração de papel fica registada com autor e hora.
+        // Como: muda Emma para TECHNICIAN com o autor "admin" e depois para ADMIN com o email do outro administrador.
+        // Espera: exatamente duas alterações, USER para TECHNICIAN por "admin" e TECHNICIAN para ADMIN pelo outro email.
         service.changeRole(emma, Role.TECHNICIAN, "admin");
         service.changeRole(emma, Role.ADMIN, "rcs-other-admin@example.com");
 
@@ -96,6 +108,9 @@ class RoleChangeServiceIT {
 
     @Test
     void everyChangeIsAlsoLoggedWithAuthorAndTime() {
+        // Testa: que cada alteração de papel também fica escrita no log com autor e hora.
+        // Como: muda Emma para ADMIN com o autor "admin" e lê o único evento capturado pelo ListAppender.
+        // Espera: uma única mensagem com o id de Emma, USER, ADMIN, "admin" e a hora fixa.
         service.changeRole(emma, Role.ADMIN, "admin");
 
         assertThat(logs.list).singleElement().satisfies(event ->
@@ -104,6 +119,9 @@ class RoleChangeServiceIT {
 
     @Test
     void settingTheSameRoleChangesNothingAndRecordsNothing() {
+        // Testa: que repetir o mesmo papel não altera a conta nem regista nada.
+        // Como: muda Emma de USER para USER com o autor "admin".
+        // Espera: papel USER, nenhuma alteração registada e nenhum evento de log.
         var unchanged= service.changeRole(emma, Role.USER, "admin");
 
         assertThat(unchanged.role()).isEqualTo(Role.USER);
@@ -113,6 +131,9 @@ class RoleChangeServiceIT {
 
     @Test
     void unknownAccountFailsAndRecordsNothing() {
+        // Testa: que alterar o papel de uma conta inexistente falha com AccountNotFoundException.
+        // Como: chama changeRole com o id "nope" e o autor "admin".
+        // Espera: AccountNotFoundException.
         assertThatThrownBy(() -> service.changeRole("nope", Role.ADMIN, "admin"))
                 .isInstanceOf(AccountNotFoundException.class);
     }

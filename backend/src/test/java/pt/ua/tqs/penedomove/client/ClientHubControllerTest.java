@@ -33,6 +33,9 @@ class ClientHubControllerTest {
 
     @Test
     void hubListShowsCodeNameLocationCapacityAndVehicles() throws Exception {
+        // Testa: a lista de hubs mostra código, nome, localização, capacidade e veículos, sem clientId.
+        // Como: mocka service.hubs com HUB-01 (Centro, capacidade 60, 25 veículos) e faz GET a /api/client/hubs.
+        // Espera: 200 com os valores do hub e o campo clientId ausente do JSON.
         given(service.hubs("carlos@a.com")).willReturn(List.of(HUB));
 
         mvc.perform(get("/api/client/hubs"))
@@ -48,6 +51,9 @@ class ClientHubControllerTest {
 
     @Test
     void hubByCodeIsServedOrNotFound() throws Exception {
+        // Testa: o detalhe de um hub da organização é devolvido, e um hub de outra organização dá 404.
+        // Como: mocka service.hub para HUB-01 (devolve o hub) e HUB-02 (lança exceção) e faz GET aos dois caminhos.
+        // Espera: 200 com code HUB-01 para HUB-01 e 404 para HUB-02.
         given(service.hub("carlos@a.com", "HUB-01")).willReturn(HUB);
         given(service.hub("carlos@a.com", "HUB-02")).willThrow(new ResourceNotFoundException());
 
@@ -58,12 +64,18 @@ class ClientHubControllerTest {
     @Test
     @WithMockUser(roles= "USER")
     void onlyClientManagersSeeHubs() throws Exception {
+        // Testa: um utilizador com papel USER não consegue listar os hubs.
+        // Como: a anotação @WithMockUser substitui o papel por USER e faz GET a /api/client/hubs.
+        // Espera: 403.
         mvc.perform(get("/api/client/hubs")).andExpect(status().isForbidden());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
+        // Testa: um pedido sem sessão à lista de hubs é recusado.
+        // Como: a anotação @WithAnonymousUser simula um utilizador anónimo e faz GET a /api/client/hubs.
+        // Espera: 401.
         mvc.perform(get("/api/client/hubs")).andExpect(status().isUnauthorized());
     }
 }

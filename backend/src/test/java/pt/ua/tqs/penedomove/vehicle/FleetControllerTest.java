@@ -38,6 +38,9 @@ class FleetControllerTest {
 
     @Test
     void listShowsStateBatteryHubClientLastReadingAndTheHighlight() throws Exception {
+        // Testa: que a listagem da frota expõe todos os campos do veículo, incluindo o destaque de telemetria.
+        // Como: mock do FleetService a devolver o veículo EB-001 com FleetFilter.none(), pedido GET sem filtros.
+        // Espera: 200 OK e, no primeiro elemento, code EB-001, estado UNAVAILABLE, bateria 12 e telemetryOverdue true.
         given(service.fleet(FleetFilter.none())).willReturn(List.of(VEHICLE));
 
         mvc.perform(get("/api/admin/vehicles"))
@@ -56,6 +59,9 @@ class FleetControllerTest {
 
     @Test
     void everyFilterTakesOneOrMoreValues() throws Exception {
+        // Testa: que cada filtro aceita um ou mais valores repetidos e os entrega ao serviço num FleetFilter.
+        // Como: mock do FleetService para o FleetFilter exato, pedido GET com state, hubCode, clientId e type repetidos.
+        // Espera: 200 OK e o primeiro veículo devolvido com code EB-001.
         var filter= new FleetFilter(
                 Set.of(VehicleState.UNAVAILABLE, VehicleState.MAINTENANCE), Set.of("HUB-01"), Set.of("c1", "c2"),
                 Set.of(VehicleType.E_SCOOTER));
@@ -72,6 +78,9 @@ class FleetControllerTest {
 
     @Test
     void unknownStateOrTypeIsABadRequest() throws Exception {
+        // Testa: que um estado ou tipo desconhecido é rejeitado antes de chegar ao serviço.
+        // Como: dois pedidos GET com state BROKEN e com type CAR, seguidos de verificação de nenhuma chamada ao serviço.
+        // Espera: 400 Bad Request nos dois pedidos e zero chamadas a FleetService.fleet.
         mvc.perform(get("/api/admin/vehicles").param("state", "BROKEN")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/admin/vehicles").param("type", "CAR")).andExpect(status().isBadRequest());
 
@@ -81,12 +90,18 @@ class FleetControllerTest {
     @Test
     @WithMockUser(roles= "TECHNICIAN")
     void onlyAdminsSeeTheWholeFleet() throws Exception {
+        // Testa: que apenas o administrador vê a frota completa, e não um técnico autenticado.
+        // Como: utilizador simulado com o papel TECHNICIAN faz GET /api/admin/vehicles.
+        // Espera: 403 Forbidden.
         mvc.perform(get("/api/admin/vehicles")).andExpect(status().isForbidden());
     }
 
     @Test
     @WithAnonymousUser
     void anonymousGetsUnauthorized() throws Exception {
+        // Testa: que um pedido sem sessão ao endpoint de administração é recusado.
+        // Como: utilizador anónimo (@WithAnonymousUser) faz GET /api/admin/vehicles.
+        // Espera: 401 Unauthorized.
         mvc.perform(get("/api/admin/vehicles")).andExpect(status().isUnauthorized());
     }
 }
