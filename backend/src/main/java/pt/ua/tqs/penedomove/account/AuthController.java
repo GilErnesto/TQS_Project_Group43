@@ -1,5 +1,7 @@
 package pt.ua.tqs.penedomove.account;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@Tag(name= "Authentication")
 @RestController
 @RequestMapping("/api/auth")
 class AuthController {
@@ -26,6 +29,7 @@ class AuthController {
         this.accounts= accounts;
     }
 
+    @Operation(summary= "Log in and open a session")
     @PostMapping("/login")
     AccountResponse login(
             @Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {

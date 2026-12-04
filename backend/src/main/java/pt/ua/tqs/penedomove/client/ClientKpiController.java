@@ -1,5 +1,7 @@
 package pt.ua.tqs.penedomove.client;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
@@ -14,6 +16,7 @@ import pt.ua.tqs.penedomove.kpi.ExportFormat;
 import pt.ua.tqs.penedomove.kpi.KpiPeriod;
 import pt.ua.tqs.penedomove.kpi.UsageKpis;
 
+@Tag(name= "Client: KPIs")
 @RestController
 class ClientKpiController {
 
@@ -23,6 +26,7 @@ class ClientKpiController {
         this.service= service;
     }
 
+    @Operation(summary= "Usage KPIs for a day, week or month")
     @GetMapping("/api/client/kpis")
     UsageKpis kpis(
             @RequestParam KpiPeriod period,
@@ -31,6 +35,7 @@ class ClientKpiController {
         return service.kpis(manager.getName(), period, date);
     }
 
+    @Operation(summary= "Export the KPIs as CSV or PDF")
     @GetMapping("/api/client/kpis/export")
     ResponseEntity<byte[]> export(
             @RequestParam KpiPeriod period,
