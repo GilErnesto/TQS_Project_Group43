@@ -2,6 +2,7 @@ package pt.ua.tqs.penedomove.testdata;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -224,6 +225,40 @@ public final class Fixtures {
                 .params(id, email)
                 .update();
         return email;
+    }
+
+    /** An account that can log in, with its id, email and name. */
+    public record Staff(String id, String email, String name) {
+    }
+
+    /** An account with the given name, role (USER, CLIENT_MANAGER, TECHNICIAN, ADMIN) and status. */
+    public Staff staff(String name, String role, String status) {
+        var id= UUID.randomUUID();
+        var email= role.toLowerCase(Locale.ROOT) + "-" + id + "@penedomove.test";
+        jdbc.sql("""
+                INSERT INTO account (id, name, email, password_hash, role, status, client_id)
+                VALUES (?, ?, ?, 'hash', ?, ?, CASE WHEN ? = 'CLIENT_MANAGER' THEN CAST(? AS uuid) END)""")
+                .params(id, name, email, role, status, role, DEMO_CLIENT)
+                .update();
+        return new Staff(id.toString(), email, name);
+    }
+
+    /**
+     * An OPEN ticket for the vehicle, at its hub, with the given severity and deadline; it was opened as long before the
+     * deadline as the default SLA allows (24 h for BLOCKING, 72 h for MINOR). Returns its id.
+     */
+    public String openTicket(String vehicleCode, String severity, Instant slaDeadline) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO maintenance_ticket (id, vehicle_id, hub_id, fault_code, severity, status, opened_at,
+                                                sla_deadline)
+                SELECT ?, v.id, v.hub_id, 'BRAKE', ?, 'OPEN',
+                       CAST(? AS timestamptz) - CASE ? WHEN 'MINOR' THEN interval '72 hours' ELSE interval '24 hours' END,
+                       CAST(? AS timestamptz)
+                FROM vehicle v WHERE v.code = ?""")
+                .params(id, severity, Timestamp.from(slaDeadline), severity, Timestamp.from(slaDeadline), vehicleCode)
+                .update();
+        return id.toString();
     }
 
     public void battery(String vehicleCode, int percent) {

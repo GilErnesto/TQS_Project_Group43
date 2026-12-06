@@ -2,8 +2,11 @@ package pt.ua.tqs.penedomove.maintenance;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -16,6 +19,16 @@ import pt.ua.tqs.penedomove.vehicle.OpenTickets;
 class JdbcTicketRepository implements TicketRepository, OpenTickets {
 
     private static final String OPEN= "('OPEN', 'ASSIGNED')";
+    /** A ticket with its client (through the vehicle, as the hub may be missing) and its technician, if any. */
+    private static final String SUMMARY= """
+            SELECT CAST(t.id AS text) AS id, v.code AS vehicle_code, h.code AS hub_code, c.name AS client_name,
+                   t.fault_code, t.severity, t.status, t.opened_at, t.sla_deadline,
+                   CAST(a.id AS text) AS assignee_id, a.name AS assignee_name
+            FROM maintenance_ticket t
+            JOIN vehicle v ON v.id = t.vehicle_id
+            JOIN client c ON c.id = v.client_id
+            LEFT JOIN hub h ON h.id = t.hub_id
+            LEFT JOIN account a ON a.id = t.assignee_id""";
 
     private final JdbcClient jdbc;
 
@@ -78,6 +91,94 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
                 .param("id", uuid)
                 .query(this::ticket)
                 .optional());
+    }
+
+    @Override
+    public List<TicketSummary> openTickets() {
+        return jdbc.sql(SUMMARY + " WHERE t.status IN " + OPEN + " ORDER BY t.sla_deadline, t.id")
+                .query(this::summaryRow)
+                .list();
+    }
+
+    @Override
+    public Optional<TicketSummary> summary(String id) {
+        return Uuids.parse(id).flatMap(uuid -> jdbc.sql(SUMMARY + " WHERE t.id = :id")
+                .param("id", uuid)
+                .query(this::summaryRow)
+                .optional());
+    }
+
+    @Override
+    public Optional<LockedTicket> lock(String id) {
+        return Uuids.parse(id).flatMap(uuid -> jdbc.sql("""
+                        SELECT id, status, assignee_id FROM maintenance_ticket WHERE id = :id FOR UPDATE""")
+                .param("id", uuid)
+                .query((rs, row) -> new LockedTicket(rs.getString("id"), TicketStatus.valueOf(rs.getString("status")),
+                        rs.getString("assignee_id")))
+                .optional());
+    }
+
+    @Override
+    public void assign(String ticketId, String fromTechnicianId, String toTechnicianId, String author, Instant at) {
+        var ticket= UUID.fromString(ticketId);
+        var to= UUID.fromString(toTechnicianId);
+        jdbc.sql("""
+                        UPDATE maintenance_ticket SET status = 'ASSIGNED', assignee_id = :to, version = version + 1
+                        WHERE id = :id""")
+                .param("to", to)
+                .param("id", ticket)
+                .update();
+        jdbc.sql("""
+                        INSERT INTO ticket_assignment (id, ticket_id, from_technician_id, to_technician_id, changed_by,
+                                                       changed_at)
+                        VALUES (:id, :ticket, :from, :to, (SELECT id FROM account WHERE email = :author), :at)""")
+                .param("id", UUID.randomUUID())
+                .param("ticket", ticket)
+                .param("from", Uuids.orNull(fromTechnicianId), Types.OTHER)
+                .param("to", to)
+                .param("author", author)
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
+    @Override
+    public List<TicketAssignment> assignments(String ticketId) {
+        return Uuids.parse(ticketId).map(uuid -> jdbc.sql("""
+                        SELECT CAST(f.id AS text) AS from_id, f.name AS from_name,
+                               CAST(t.id AS text) AS to_id, t.name AS to_name,
+                               CAST(b.id AS text) AS by_id, b.name AS by_name, c.changed_at
+                        FROM ticket_assignment c
+                        LEFT JOIN account f ON f.id = c.from_technician_id
+                        JOIN account t ON t.id = c.to_technician_id
+                        JOIN account b ON b.id = c.changed_by
+                        WHERE c.ticket_id = :id
+                        ORDER BY c.changed_at, c.id""")
+                .param("id", uuid)
+                .query((rs, row) -> new TicketAssignment(
+                        account(rs, "from_id", "from_name"),
+                        account(rs, "to_id", "to_name"),
+                        account(rs, "by_id", "by_name"),
+                        rs.getObject("changed_at", OffsetDateTime.class).toInstant()))
+                .list()).orElse(List.of());
+    }
+
+    private TicketSummary summaryRow(ResultSet rs, int row) throws SQLException {
+        return new TicketSummary(
+                rs.getString("id"),
+                rs.getString("vehicle_code"),
+                rs.getString("hub_code"),
+                rs.getString("client_name"),
+                rs.getString("fault_code"),
+                Severity.valueOf(rs.getString("severity")),
+                TicketStatus.valueOf(rs.getString("status")),
+                rs.getObject("opened_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("sla_deadline", OffsetDateTime.class).toInstant(),
+                account(rs, "assignee_id", "assignee_name"));
+    }
+
+    private static AccountRef account(ResultSet rs, String idColumn, String nameColumn) throws SQLException {
+        var id= rs.getString(idColumn);
+        return id == null ? null : new AccountRef(id, rs.getString(nameColumn));
     }
 
     private MaintenanceTicket ticket(ResultSet rs, int row) throws SQLException {
