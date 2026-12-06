@@ -30,6 +30,11 @@ class PaymentMethodExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(Map.of("message", e.getMessage()));
     }
 
+    @ExceptionHandler(PaymentMethodConflictException.class)
+    ResponseEntity<Map<String, String>> conflict(PaymentMethodConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
+    }
+
     @ExceptionHandler(PaymentMethodNotFoundException.class)
     ResponseEntity<Map<String, String>> notFound(PaymentMethodNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));

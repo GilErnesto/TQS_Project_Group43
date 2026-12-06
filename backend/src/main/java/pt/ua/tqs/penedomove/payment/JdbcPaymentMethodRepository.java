@@ -19,6 +19,14 @@ class JdbcPaymentMethodRepository implements PaymentMethodRepository {
     }
 
     @Override
+    public void lockAccount(String accountId) {
+        jdbc.sql("SELECT id FROM account WHERE id = :account FOR UPDATE")
+                .param("account", UUID.fromString(accountId))
+                .query(UUID.class)
+                .optional();
+    }
+
+    @Override
     public Optional<PaymentMethod> active(String accountId) {
         return jdbc.sql("""
                         SELECT id, account_id, type, gateway_reference, label, created_at

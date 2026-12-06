@@ -105,6 +105,16 @@ class PaymentMethodControllerTest {
     }
 
     @Test
+    void concurrentChangeIsAConflictWithAFixedMessage() throws Exception {
+        given(service.register(any(), any())).willThrow(new PaymentMethodConflictException());
+
+        mvc.perform(putJson(CARD_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(content().json("""
+                        {"message":"Your payment method was changed by another request at the same time. Try again."}""", true));
+    }
+
+    @Test
     void malformedCardIsABadRequestThatNeverReachesTheService() throws Exception {
         mvc.perform(putJson("""
                         {"type":"CARD","cardNumber":"4242424242424242","expiryMonth":13,"expiryYear":2030,"cvc":"123"}"""))

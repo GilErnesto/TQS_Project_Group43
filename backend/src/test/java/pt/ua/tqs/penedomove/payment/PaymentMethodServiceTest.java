@@ -1,10 +1,12 @@
 package pt.ua.tqs.penedomove.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,9 +16,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.account.AccountStatus;
@@ -24,6 +34,11 @@ import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.payment.GatewayRegistration.Accepted;
 import pt.ua.tqs.penedomove.payment.GatewayRegistration.Refused;
 
+/**
+ * The service is called without Spring here, so each test plays the transaction itself: synchronization is started
+ * before the call, and {@link #commit()} or {@link #rollBack()} ends it as the transaction manager would.
+ */
+@ExtendWith(OutputCaptureExtension.class)
 class PaymentMethodServiceTest {
 
     private static final Instant NOW= Instant.parse("2026-12-04T10:00:00Z");
@@ -48,6 +63,28 @@ class PaymentMethodServiceTest {
                 new Account(ACCOUNT, "Emma", EMAIL, "hash", Role.USER, null, AccountStatus.ACTIVE)));
         given(methods.active(anyString())).willReturn(Optional.empty());
         service= new PaymentMethodService(methods, gateway, accounts, Clock.fixed(NOW, ZoneOffset.UTC));
+        TransactionSynchronizationManager.initSynchronization();
+    }
+
+    @AfterEach
+    void endTransaction() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private static void commit() {
+        var synchronizations= TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationUtils.invokeAfterCommit(synchronizations);
+        TransactionSynchronizationUtils.invokeAfterCompletion(synchronizations, TransactionSynchronization.STATUS_COMMITTED);
+    }
+
+    private static void rollBack() {
+        var synchronizations= TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationUtils.invokeAfterCompletion(synchronizations,
+                TransactionSynchronization.STATUS_ROLLED_BACK);
     }
 
     @Test
@@ -55,6 +92,7 @@ class PaymentMethodServiceTest {
         given(gateway.register(CARD)).willReturn(new Accepted("sim_pm_new", "Visa •••• 4242"));
 
         var created= service.register(EMAIL, CARD);
+        commit();
 
         var stored= ArgumentCaptor.forClass(PaymentMethod.class);
         verify(methods).add(stored.capture());
@@ -70,7 +108,7 @@ class PaymentMethodServiceTest {
     }
 
     @Test
-    void replacingRegistersTheNewMethodBeforeRemovingTheOldOne() {
+    void replacingRegistersTheNewMethodAndRemovesTheOldOneFromTheSandboxOnlyAfterCommit() {
         given(methods.active(ACCOUNT)).willReturn(Optional.of(CURRENT));
         given(gateway.register(MB_WAY)).willReturn(new Accepted("sim_pm_new", "MB WAY •••• 000"));
 
@@ -79,9 +117,79 @@ class PaymentMethodServiceTest {
         assertThat(created.type()).isEqualTo(PaymentMethodType.MB_WAY);
         var order= inOrder(gateway, methods);
         order.verify(gateway).register(MB_WAY);
+        order.verify(methods).lockAccount(ACCOUNT);
+        order.verify(methods).active(ACCOUNT);
         order.verify(methods).markRemoved("pm-old", NOW);
         order.verify(methods).add(created);
-        order.verify(gateway).remove("sim_pm_old");
+        verify(gateway, never()).remove(anyString());
+
+        commit();
+
+        verify(gateway).remove("sim_pm_old");
+        verify(gateway, never()).remove("sim_pm_new");
+    }
+
+    @Test
+    void theAccountIsLockedBeforeItsActiveMethodIsRead() {
+        given(gateway.register(CARD)).willReturn(new Accepted("sim_pm_new", "Visa •••• 4242"));
+
+        service.register(EMAIL, CARD);
+
+        var order= inOrder(methods);
+        order.verify(methods).lockAccount(ACCOUNT);
+        order.verify(methods).active(ACCOUNT);
+    }
+
+    @Test
+    void rollbackAfterTheSandboxAcceptedTheNewMethodRemovesItFromTheSandboxAndKeepsTheOldOne() {
+        given(methods.active(ACCOUNT)).willReturn(Optional.of(CURRENT));
+        given(gateway.register(MB_WAY)).willReturn(new Accepted("sim_pm_new", "MB WAY •••• 000"));
+
+        service.register(EMAIL, MB_WAY);
+        rollBack();
+
+        verify(gateway).remove("sim_pm_new");
+        verify(gateway, never()).remove("sim_pm_old");
+    }
+
+    @Test
+    void secondActiveMethodRefusedByTheDatabaseIsAConflictAndTheNewReferenceIsRemovedOnRollback() {
+        given(gateway.register(CARD)).willReturn(new Accepted("sim_pm_new", "Visa •••• 4242"));
+        willThrow(new DuplicateKeyException("payment_method_one_active_idx")).given(methods).add(any());
+
+        assertThatThrownBy(() -> service.register(EMAIL, CARD))
+                .isInstanceOf(PaymentMethodConflictException.class)
+                .hasMessage("Your payment method was changed by another request at the same time. Try again.");
+        verify(gateway, never()).remove(anyString());
+
+        rollBack();
+
+        verify(gateway).remove("sim_pm_new");
+    }
+
+    @Test
+    void sandboxFailureAfterCommitIsLoggedAndNotPropagated(CapturedOutput output) {
+        given(methods.active(ACCOUNT)).willReturn(Optional.of(CURRENT));
+        given(gateway.register(MB_WAY)).willReturn(new Accepted("sim_pm_new", "MB WAY •••• 000"));
+        willThrow(new IllegalStateException("sandbox down for 912345000")).given(gateway).remove(anyString());
+        service.register(EMAIL, MB_WAY);
+
+        assertThatNoException().isThrownBy(PaymentMethodServiceTest::commit);
+
+        assertThat(output.getAll()).contains("sim_pm_old").contains("IllegalStateException")
+                .doesNotContain("912345000");
+    }
+
+    @Test
+    void sandboxFailureAfterRollbackIsLoggedAndNotPropagated(CapturedOutput output) {
+        given(gateway.register(MB_WAY)).willReturn(new Accepted("sim_pm_new", "MB WAY •••• 000"));
+        willThrow(new IllegalStateException("sandbox down for 912345000")).given(gateway).remove(anyString());
+        service.register(EMAIL, MB_WAY);
+
+        assertThatNoException().isThrownBy(PaymentMethodServiceTest::rollBack);
+
+        assertThat(output.getAll()).contains("sim_pm_new").contains("IllegalStateException")
+                .doesNotContain("912345000");
     }
 
     @Test
@@ -93,6 +201,7 @@ class PaymentMethodServiceTest {
                 .isInstanceOfSatisfying(PaymentMethodRefusedException.class,
                         e -> assertThat(e.reason()).isEqualTo(RefusalReason.CARD_DECLINED))
                 .hasMessage("The card was declined by the payment sandbox.");
+        commit();
 
         verify(methods, never()).markRemoved(anyString(), any());
         verify(methods, never()).add(any());
@@ -112,18 +221,33 @@ class PaymentMethodServiceTest {
     }
 
     @Test
-    void removingMarksTheMethodRemovedAndRemovesItFromTheGateway() {
+    void removingMarksTheMethodRemovedAndRemovesItFromTheSandboxOnlyAfterCommit() {
         given(methods.active(ACCOUNT)).willReturn(Optional.of(CURRENT));
 
         service.remove(EMAIL);
 
         verify(methods).markRemoved("pm-old", NOW);
+        verify(gateway, never()).remove(anyString());
+
+        commit();
+
         verify(gateway).remove("sim_pm_old");
+    }
+
+    @Test
+    void removalThatIsRolledBackLeavesTheSandboxAlone() {
+        given(methods.active(ACCOUNT)).willReturn(Optional.of(CURRENT));
+
+        service.remove(EMAIL);
+        rollBack();
+
+        verify(gateway, never()).remove(anyString());
     }
 
     @Test
     void removingWithoutAMethodDoesNothing() {
         service.remove(EMAIL);
+        commit();
 
         verify(methods, never()).markRemoved(anyString(), any());
         verify(gateway, never()).remove(anyString());
