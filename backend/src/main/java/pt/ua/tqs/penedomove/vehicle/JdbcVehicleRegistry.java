@@ -160,12 +160,20 @@ class JdbcVehicleRegistry implements VehicleRegistry {
     @Override
     public void recordManualChange(
             String code, VehicleState from, VehicleState to, String hubCode, String changedBy, Instant at) {
+        recordChange(code, from, to, hubCode, changedBy, StateChangeCause.MANUAL, at);
+    }
+
+    @Override
+    public void recordChange(
+            String code, VehicleState from, VehicleState to, String hubCode, String changedBy, StateChangeCause cause,
+            Instant at) {
         jdbc.sql("""
                         INSERT INTO vehicle_state_change (vehicle_id, from_state, to_state, hub_id, cause, changed_by, changed_at)
-                        SELECT v.id, :from, :to, (SELECT id FROM hub WHERE code = :hub), 'MANUAL',
+                        SELECT v.id, :from, :to, (SELECT id FROM hub WHERE code = :hub), :cause,
                                (SELECT id FROM account WHERE email = :by), :at
                         FROM vehicle v
                         WHERE v.code = :code""")
+                .param("cause", cause.name())
                 .param("from", from.name())
                 .param("to", to.name())
                 .param("hub", hubCode)

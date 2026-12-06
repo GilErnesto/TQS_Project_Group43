@@ -81,6 +81,20 @@ class VehicleOperationsControllerTest {
     }
 
     @Test
+    void vehicleUnderRepairIsAConflictWithTheReason() throws Exception {
+        // Testa: que a recusa por ticket aberto chega ao cliente como 409 com a razão.
+        // Como: o mock lança VehicleUnderRepairException ao pedir AVAILABLE para EB-001.
+        // Espera: HTTP 409 e a mensagem do ticket aberto.
+        given(service.changeState(ADMIN, "EB-001", VehicleState.AVAILABLE)).willThrow(new VehicleUnderRepairException());
+
+        mvc.perform(post("/api/admin/vehicles/EB-001/state").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"state\":\"AVAILABLE\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "The vehicle has an open maintenance ticket and stays in maintenance until the ticket is closed."));
+    }
+
+    @Test
     void retireRetiresTheVehicle() throws Exception {
         // Testa: que POST /retire devolve o veículo já reformado com o estado RETIRED.
         // Como: o mock de service.retire devolve o EB-001 em RETIRED e faz POST sem corpo, com CSRF.
