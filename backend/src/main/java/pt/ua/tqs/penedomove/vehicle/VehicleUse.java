@@ -61,6 +61,34 @@ public class VehicleUse {
         change(vehicle, next, null, StateChangeCause.BOOKING, at);
     }
 
+    /** Locks the hub row until the end of the caller's transaction, with its capacity and the vehicles parked there. */
+    public Optional<VehicleRegistry.HubSlot> lockHub(String hubCode) {
+        return registry.lockHub(hubCode.toUpperCase(Locale.ROOT));
+    }
+
+    /** The trip starts: the reserved vehicle is in use and leaves its hub, freeing its space. */
+    public void startTrip(RegisteredVehicle vehicle, String riderEmail, Instant at) {
+        if (vehicle.state() != VehicleState.RESERVED) {
+            throw new IllegalStateException("A %s vehicle cannot start a trip".formatted(vehicle.state()));
+        }
+        change(vehicle, VehicleState.IN_USE, riderEmail, StateChangeCause.TRIP, at);
+        registry.leaveHub(vehicle.code());
+    }
+
+    /**
+     * The trip ends at a hub: the vehicle is parked there and offered again, or becomes unavailable if its battery is
+     * below the minimum. A vehicle that reported a fault during the trip stays in maintenance.
+     */
+    public void endTrip(RegisteredVehicle vehicle, String hubCode, String riderEmail, Instant at) {
+        registry.moveTo(vehicle.code(), hubCode, vehicle.clientId());
+        if (vehicle.state() != VehicleState.IN_USE) {
+            return;
+        }
+        var next= vehicle.batteryPercent() < minimumBattery ? VehicleState.UNAVAILABLE : VehicleState.AVAILABLE;
+        registry.changeState(vehicle.code(), next, at);
+        registry.recordChange(vehicle.code(), VehicleState.IN_USE, next, hubCode, riderEmail, StateChangeCause.TRIP, at);
+    }
+
     private void change(RegisteredVehicle vehicle, VehicleState to, String changedBy, StateChangeCause cause, Instant at) {
         registry.changeState(vehicle.code(), to, at);
         registry.recordChange(vehicle.code(), vehicle.state(), to, vehicle.hubCode(), changedBy, cause, at);

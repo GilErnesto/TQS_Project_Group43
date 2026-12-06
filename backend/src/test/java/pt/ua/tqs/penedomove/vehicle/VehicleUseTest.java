@@ -108,4 +108,71 @@ class VehicleUseTest {
 
         assertThat(use.permitted(vehicle(VehicleState.AVAILABLE, 80), UserProfile.TOURIST)).isFalse();
     }
+    @Test
+    void startingATripPutsTheVehicleInUseAndFreesItsSpace() {
+        // Testa: o veículo reservado sai do hub quando a viagem começa.
+        // Como: EB-001 RESERVED no HUB-01.
+        // Espera: IN_USE, mudança com causa TRIP no HUB-01 e o veículo deixa o hub.
+        use.startTrip(vehicle(VehicleState.RESERVED, 80), "emma@example.com", NOW);
+
+        verify(registry).changeState("EB-001", VehicleState.IN_USE, NOW);
+        verify(registry).recordChange("EB-001", VehicleState.RESERVED, VehicleState.IN_USE, "HUB-01",
+                "emma@example.com", StateChangeCause.TRIP, NOW);
+        verify(registry).leaveHub("EB-001");
+    }
+
+    @Test
+    void onlyAReservedVehicleStartsATrip() {
+        // Testa: proteção contra iniciar a viagem num veículo não reservado.
+        // Como: EB-001 AVAILABLE.
+        // Espera: erro e o veículo não sai do hub.
+        assertThatThrownBy(() -> use.startTrip(vehicle(VehicleState.AVAILABLE, 80), "emma@example.com", NOW))
+                .isInstanceOf(IllegalStateException.class);
+        verify(registry, never()).leaveHub(any());
+    }
+
+    @Test
+    void endingATripParksTheVehicleAtTheHubAndOffersItAgain() {
+        // Testa: AC7 da US8.2, o veículo fica disponível no hub de destino.
+        // Como: EB-001 IN_USE com 80%, termina no HUB-02.
+        // Espera: estacionado no HUB-02 do mesmo cliente e AVAILABLE, com causa TRIP.
+        use.endTrip(vehicle(VehicleState.IN_USE, 80), "HUB-02", "emma@example.com", NOW);
+
+        verify(registry).moveTo("EB-001", "HUB-02", "c1");
+        verify(registry).changeState("EB-001", VehicleState.AVAILABLE, NOW);
+        verify(registry).recordChange("EB-001", VehicleState.IN_USE, VehicleState.AVAILABLE, "HUB-02",
+                "emma@example.com", StateChangeCause.TRIP, NOW);
+    }
+
+    @Test
+    void aVehicleReturnedWithALowBatteryIsUnavailable() {
+        // Testa: AC7, a bateria abaixo do mínimo no fim da viagem.
+        // Como: EB-001 IN_USE com 5%.
+        // Espera: UNAVAILABLE.
+        use.endTrip(vehicle(VehicleState.IN_USE, 5), "HUB-02", "emma@example.com", NOW);
+
+        verify(registry).changeState("EB-001", VehicleState.UNAVAILABLE, NOW);
+    }
+
+    @Test
+    void aVehicleThatFaultedDuringTheTripStaysInMaintenance() {
+        // Testa: AC7, a telemetria reportou uma avaria durante a viagem.
+        // Como: EB-001 já está em MAINTENANCE.
+        // Espera: fica estacionado no HUB-02, mas o estado não muda.
+        use.endTrip(vehicle(VehicleState.MAINTENANCE, 80), "HUB-02", "emma@example.com", NOW);
+
+        verify(registry).moveTo("EB-001", "HUB-02", "c1");
+        verify(registry, never()).changeState(any(), any(), any());
+    }
+
+    @Test
+    void lockingAHubUsesItsCodeInUpperCase() {
+        // Testa: o código do hub não depende de maiúsculas.
+        // Como: pedir "hub-02".
+        // Espera: bloqueia "HUB-02".
+        var slot= new VehicleRegistry.HubSlot("HUB-02", "c1", 10, 2);
+        given(registry.lockHub("HUB-02")).willReturn(Optional.of(slot));
+
+        assertThat(use.lockHub("hub-02")).contains(slot);
+    }
 }

@@ -22,6 +22,9 @@ public interface VehicleRegistry {
 
     void moveTo(String code, String hubCode, String clientId);
 
+    /** The vehicle left its hub for a trip: it no longer takes a space there. */
+    void leaveHub(String code);
+
     void recordManualChange(String code, VehicleState from, VehicleState to, String hubCode, String changedBy, Instant at);
 
     void recordChange(
