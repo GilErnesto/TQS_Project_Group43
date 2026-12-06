@@ -8,6 +8,28 @@ permissions:
   contents: read
 
 jobs:
+  simulator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: simulator/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest --junitxml=test-results/simulator.xml
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: simulator-results
+          path: simulator/test-results/
+          retention-days: 1
+
   build:
     runs-on: ubuntu-latest
     defaults:
@@ -25,20 +47,197 @@ jobs:
           cache: maven
 
       - name: Build, test and coverage
-        run: >
-          mvn -B
-          org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent
-          verify
-          org.jacoco:jacoco-maven-plugin:0.8.16:report
+        run: ./mvnw -B verify
 
-      - name: SonarQube analysis and quality gate
-        if: vars.SONAR_HOST_URL != ''
-        env:
-          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backend-results
+          path: |
+            backend/target/surefire-reports/TEST-*.xml
+            backend/target/failsafe-reports/TEST-*.xml
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v7
+        if: >
+          github.actor != 'dependabot[bot]' &&
+          ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        with:
+          name: backend-analysis
+          path: |
+            backend/target/classes
+            backend/target/site/jacoco/jacoco.xml
+          retention-days: 1
+
+  sonar:
+    needs: build
+    if: >
+      github.actor != 'dependabot[bot]' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION || secrets.SONAR_ORGANIZATION }}
+      SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || secrets.SONAR_PROJECT_KEY }}
+    steps:
+      - name: Require Sonar settings
+        working-directory: .
+        run: |
+          if [ -z "$SONAR_TOKEN" ] || [ -z "$SONAR_ORGANIZATION" ] || [ -z "$SONAR_PROJECT_KEY" ]; then
+            echo "::error::Set SONAR_TOKEN, SONAR_ORGANIZATION and SONAR_PROJECT_KEY (secrets, or variables for the last two)"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: backend-analysis
+          path: backend/target
+
+      - name: SonarCloud analysis and quality gate
         run: >
-          mvn -B
+          ./mvnw -B
           org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar
-          -Dsonar.projectKey=tqs-group43
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.organization="$SONAR_ORGANIZATION"
+          -Dsonar.projectKey="$SONAR_PROJECT_KEY"
           -Dsonar.projectName=PenedoMove
+          "-Dsonar.coverage.exclusions=**/PenedoMoveApplication.java"
           -Dsonar.qualitygate.wait=true
+          -Dsonar.qualitygate.timeout=300
+
+  xray:
+    needs: [build, simulator]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    env:
+      XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
+      XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+    steps:
+      - name: Require Xray settings
+        run: |
+          if [ -z "$XRAY_CLIENT_ID" ] || [ -z "$XRAY_CLIENT_SECRET" ]; then
+            echo "::error::Set the XRAY_CLIENT_ID and XRAY_CLIENT_SECRET secrets"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+          pattern: '*-results'
+          merge-multiple: true
+
+      - name: Merge JUnit reports
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          root = ET.Element('testsuites')
+          for f in sorted(glob.glob('results/**/*.xml', recursive=True)):
+              r = ET.parse(f).getroot()
+              root.extend([r] if r.tag == 'testsuite' else r.findall('testsuite'))
+          ET.ElementTree(root).write('junit.xml', encoding='utf-8', xml_declaration=True)
+          print(len(root), 'test suites merged')
+          PY
+
+      - name: Import results into Xray
+        run: |
+          token=$(curl -sSf -H "Content-Type: application/json" -X POST \
+            --data "{\"client_id\":\"$XRAY_CLIENT_ID\",\"client_secret\":\"$XRAY_CLIENT_SECRET\"}" \
+            https://xray.cloud.getxray.app/api/v2/authenticate | tr -d '"')
+          curl -sSf -H "Content-Type: text/xml" -H "Authorization: Bearer $token" \
+            --data-binary @junit.xml \
+            "https://xray.cloud.getxray.app/api/v2/import/execution/junit?projectKey=SCRUM"
+
+  images:
+    needs: [build, simulator]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push images
+        run: |
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for service in backend frontend simulator; do
+            docker build \
+              --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+              -t "$prefix/$service:$GITHUB_SHA" \
+              -t "$prefix/$service:latest" \
+              "$service"
+            docker push --all-tags "$prefix/$service"
+          done
+
+  deploy:
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, tqs-vm]
+    permissions:
+      contents: read
+      packages: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      COMPOSE_ENV_FILE: /srv/penedomove/.env
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the VM is ready
+        run: |
+          if [ ! -f "$COMPOSE_ENV_FILE" ]; then
+            echo "::error::Missing $COMPOSE_ENV_FILE. Run infra/vm/deploy-setup.sh on the VM"
+            exit 1
+          fi
+          if ! grep -q '^PENEDOMOVE_ADMIN_PASSWORD=.' "$COMPOSE_ENV_FILE"; then
+            echo "::error::PENEDOMOVE_ADMIN_PASSWORD is not set in $COMPOSE_ENV_FILE. Run infra/vm/deploy-setup.sh on the VM"
+            exit 1
+          fi
+          if ! docker version >/dev/null 2>&1; then
+            echo "::error::The runner user cannot use Docker. Run infra/vm/deploy-setup.sh on the VM"
+            exit 1
+          fi
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - name: Pull images and start the stack
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          compose="docker compose -p penedomove --env-file $COMPOSE_ENV_FILE -f docker-compose.yml -f docker-compose.prod.yml"
+          $compose pull
+          $compose up -d --no-build --remove-orphans --wait
+
+      - name: Smoke test
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 http://localhost:8080/actuator/health
+          curl -fsS --retry 5 --retry-delay 3 -o /dev/null http://localhost/
+
+      - name: Remove unused images
+        run: docker image prune -f
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io

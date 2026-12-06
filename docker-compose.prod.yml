@@ -1,0 +1,45 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *logging
+
+  mqtt:
+    ports: !reset []
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *logging
+
+  backend:
+    build: !reset null
+    image: ${IMAGE_PREFIX:-ghcr.io/enrique-or/tqs_project_group43}/backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+    mem_limit: 512m
+    logging: *logging
+
+  frontend:
+    build: !reset null
+    image: ${IMAGE_PREFIX:-ghcr.io/enrique-or/tqs_project_group43}/frontend:${IMAGE_TAG:-latest}
+    ports: !override
+      - "80:80"
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *logging
+
+  simulator:
+    build: !reset null
+    image: ${IMAGE_PREFIX:-ghcr.io/enrique-or/tqs_project_group43}/simulator:${IMAGE_TAG:-latest}
+    environment:
+      VEHICLE_COUNT: "50"
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *logging
