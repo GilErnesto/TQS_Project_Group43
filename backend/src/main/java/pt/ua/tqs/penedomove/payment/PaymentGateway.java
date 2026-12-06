@@ -9,6 +9,9 @@ public interface PaymentGateway {
     /** Registers a payment method with the provider; the details are not kept by PenedoMove. */
     GatewayRegistration register(PaymentMethodDetails details);
 
-    /** Removes a payment method from the provider. Unknown references are ignored. */
+    /**
+     * Removes a payment method from the provider. Idempotent: a reference that was already removed, or that the
+     * provider no longer knows, is ignored.
+     */
     void remove(String reference);
 }

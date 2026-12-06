@@ -1,15 +1,19 @@
 package pt.ua.tqs.penedomove.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import pt.ua.tqs.penedomove.payment.GatewayRegistration.Accepted;
 import pt.ua.tqs.penedomove.payment.GatewayRegistration.Refused;
 
@@ -42,7 +46,6 @@ class SimulatedPaymentGatewayTest {
         assertThat(registration).isInstanceOfSatisfying(Accepted.class, accepted -> {
             assertThat(accepted.label()).isEqualTo(label);
             assertThat(accepted.reference()).startsWith("sim_pm_").doesNotContain(number);
-            assertThat(gateway.isRegistered(accepted.reference())).isTrue();
         });
     }
 
@@ -94,39 +97,28 @@ class SimulatedPaymentGatewayTest {
     }
 
     @Test
-    void removedReferenceIsNoLongerRegistered() {
+    void removingIsIdempotent() {
         var accepted= (Accepted) gateway.register(card("4242424242424242"));
 
         gateway.remove(accepted.reference());
 
-        assertThat(gateway.isRegistered(accepted.reference())).isFalse();
+        assertThatNoException().isThrownBy(() -> gateway.remove(accepted.reference()));
     }
 
     @Test
-    void removingAnUnknownReferenceIsIgnored() {
-        gateway.remove("sim_pm_unknown");
+    void anySandboxReferenceCanBeRemovedEvenOneThisInstanceNeverIssued() {
+        var accepted= (Accepted) new SimulatedPaymentGateway(DEC_2026).register(card("4242424242424242"));
 
-        assertThat(gateway.isRegistered("sim_pm_unknown")).isFalse();
+        assertThatNoException().isThrownBy(() -> gateway.remove(accepted.reference()));
+        assertThatNoException().isThrownBy(() -> gateway.remove("sim_pm_" + UUID.randomUUID()));
     }
 
-    private final ApplicationContextRunner context= new ApplicationContextRunner()
-            .withBean(Clock.class, () -> DEC_2026)
-            .withUserConfiguration(SimulatedPaymentGateway.class);
-
-    @Test
-    void simulatedGatewayIsTheDefault() {
-        context.run(app -> assertThat(app).hasSingleBean(PaymentGateway.class));
-    }
-
-    @Test
-    void simulatedGatewayIsChosenByConfiguration() {
-        context.withPropertyValues("penedomove.payment.gateway=simulated")
-                .run(app -> assertThat(app).hasSingleBean(SimulatedPaymentGateway.class));
-    }
-
-    @Test
-    void anotherGatewayInTheConfigurationLeavesTheSimulatedOneOut() {
-        context.withPropertyValues("penedomove.payment.gateway=stripe")
-                .run(app -> assertThat(app).doesNotHaveBean(PaymentGateway.class));
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings= {"pm_1Q2w3E4r5T6y", "SIM_PM_1", "sim_pm"})
+    void referenceThatDoesNotComeFromTheSandboxIsRejected(String reference) {
+        assertThatThrownBy(() -> gateway.remove(reference))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Not a payment sandbox reference.");
     }
 }

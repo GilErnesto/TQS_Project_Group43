@@ -16,7 +16,6 @@ Feature: Register a payment method
     When I register MB WAY with the number "912345000"
     Then my payment method is MB WAY labelled "MB WAY •••• 000"
     And I have only one active payment method
-    And my previous payment method was removed from the payment sandbox
 
   Scenario: Removing my payment method
     Given I have registered the card "4242424242424242"

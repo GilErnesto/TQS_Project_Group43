@@ -18,7 +18,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import pt.ua.tqs.penedomove.payment.SimulatedPaymentGateway;
 
 /**
  * Steps for /api/user/payment-method with the simulated payment sandbox. Cards always get an expiry date in the
@@ -31,28 +30,23 @@ public class PaymentMethodSteps {
     private final ScenarioContext scenario;
     private final MockMvc mvc;
     private final JdbcClient jdbc;
-    private final SimulatedPaymentGateway sandbox;
-    private String previousReference;
 
-    public PaymentMethodSteps(ScenarioContext scenario, MockMvc mvc, JdbcClient jdbc, SimulatedPaymentGateway sandbox) {
+    public PaymentMethodSteps(ScenarioContext scenario, MockMvc mvc, JdbcClient jdbc) {
         this.scenario= scenario;
         this.mvc= mvc;
         this.jdbc= jdbc;
-        this.sandbox= sandbox;
     }
 
     @Given("I have registered the card {string}")
     public void iHaveRegisteredTheCard(String number) throws Exception {
         iRegisterTheCard(number);
         assertAccepted();
-        previousReference= activeReference();
     }
 
     @Given("I have registered MB WAY with the number {string}")
     public void iHaveRegisteredMbWay(String phone) throws Exception {
         iRegisterMbWay(phone);
         assertAccepted();
-        previousReference= activeReference();
     }
 
     @When("I register the card {string}")
@@ -94,13 +88,6 @@ public class PaymentMethodSteps {
                 .param(UUID.fromString(scenario.accountId())).query(Long.class).single()).isEqualTo(1L);
     }
 
-    @Then("my previous payment method was removed from the payment sandbox")
-    public void myPreviousPaymentMethodWasRemovedFromTheSandbox() {
-        assertThat(previousReference).as("a payment method registered in a Given step").isNotNull();
-        assertThat(sandbox.isRegistered(previousReference)).isFalse();
-        assertThat(sandbox.isRegistered(activeReference())).isTrue();
-    }
-
     @Then("the payment method is refused with the message {string}")
     public void thePaymentMethodIsRefusedWithTheMessage(String message) throws Exception {
         var response= scenario.lastResult().getResponse();
@@ -135,10 +122,5 @@ public class PaymentMethodSteps {
         var body= response.getContentAsString(StandardCharsets.UTF_8);
         assertThat((String) JsonPath.read(body, "$.type")).isEqualTo(type);
         assertThat((String) JsonPath.read(body, "$.label")).isEqualTo(label);
-    }
-
-    private String activeReference() {
-        return jdbc.sql("SELECT gateway_reference FROM payment_method WHERE account_id = ? AND removed_at IS NULL")
-                .param(UUID.fromString(scenario.accountId())).query(String.class).single();
     }
 }

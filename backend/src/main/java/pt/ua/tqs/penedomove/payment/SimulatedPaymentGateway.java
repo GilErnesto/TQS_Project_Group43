@@ -2,16 +2,12 @@ package pt.ua.tqs.penedomove.payment;
 
 import java.time.Clock;
 import java.time.YearMonth;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 import pt.ua.tqs.penedomove.payment.GatewayRegistration.Accepted;
 import pt.ua.tqs.penedomove.payment.GatewayRegistration.Refused;
 
 /**
- * Payment sandbox simulated in memory, so that no real money or provider account is needed during the project. It is
+ * Payment sandbox simulated inside the application, so that no real money or provider account is needed during the project. It is
  * the default adapter ({@code penedomove.payment.gateway=simulated}); a Stripe test-mode adapter can replace it behind
  * {@link PaymentGateway} without changing {@link PaymentMethodService}.
  *
@@ -26,12 +22,16 @@ import pt.ua.tqs.penedomove.payment.GatewayRegistration.Refused;
  *   <li>MB WAY: {@value #DECLINED_MB_WAY} is refused ({@link RefusalReason#MB_WAY_DECLINED}); any other Portuguese
  *       mobile number is accepted. Label: "MB WAY" and the last three digits, for example "MB WAY •••• 000".</li>
  *   <li>Reference: "sim_pm_" followed by a random UUID; it says nothing about the card or the phone number.</li>
+ *   <li>Removal: idempotent. Any reference that starts with "sim_pm_" is accepted, whether this sandbox issued it,
+ *       already removed it, or never saw it; any other reference, null or empty included, is a programming error
+ *       ({@link IllegalArgumentException}).</li>
  * </ul>
- * Registered references are kept in memory only, so they are lost when the application restarts. Like a real
- * provider, the sandbox never logs the card number, the expiry date, the CVC or the phone number.
+ * The sandbox keeps no state: it remembers neither the registered nor the removed references, so a restart changes
+ * nothing. Tests that need to know what was registered or removed wrap it in a recording gateway of their own. Like a
+ * real provider, the sandbox never logs the card number, the expiry date, the CVC or the phone number.
+ *
+ * <p>Created by {@link PaymentGatewayConfiguration}.
  */
-@Component
-@ConditionalOnProperty(name= "penedomove.payment.gateway", havingValue= "simulated", matchIfMissing= true)
 public class SimulatedPaymentGateway implements PaymentGateway {
 
     static final String DECLINED_CARD= "4000000000000002";
@@ -40,7 +40,6 @@ public class SimulatedPaymentGateway implements PaymentGateway {
     private static final String MASK= " •••• ";
 
     private final Clock clock;
-    private final Set<String> registered= ConcurrentHashMap.newKeySet();
 
     public SimulatedPaymentGateway(Clock clock) {
         this.clock= clock;
@@ -56,12 +55,9 @@ public class SimulatedPaymentGateway implements PaymentGateway {
 
     @Override
     public void remove(String reference) {
-        registered.remove(reference);
-    }
-
-    /** Whether the sandbox holds the reference: registered and not removed since. */
-    public boolean isRegistered(String reference) {
-        return registered.contains(reference);
+        if (reference == null || !reference.startsWith(REFERENCE_PREFIX)) {
+            throw new IllegalArgumentException("Not a payment sandbox reference.");
+        }
     }
 
     private GatewayRegistration registerCard(CardDetails card) {
@@ -85,9 +81,7 @@ public class SimulatedPaymentGateway implements PaymentGateway {
     }
 
     private Accepted accept(String label) {
-        var reference= REFERENCE_PREFIX + UUID.randomUUID();
-        registered.add(reference);
-        return new Accepted(reference, label);
+        return new Accepted(REFERENCE_PREFIX + UUID.randomUUID(), label);
     }
 
     private static boolean passesLuhnCheck(String number) {
