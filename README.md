@@ -1,6 +1,6 @@
 # TQS_Project_Group43
 
-![CI](https://github.com/Enrique-Or/TQS_Project_Group43/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/GilErnesto/TQS_Project_Group43/actions/workflows/ci.yml/badge.svg)
 
 Gil Ernesto - 125031
 Artur Yavorskyy - 125275
@@ -25,15 +25,26 @@ PENEDOMOVE_ADMIN_EMAIL=<email> PENEDOMOVE_ADMIN_PASSWORD=<password> mvn spring-b
 
 The database name in the URL must match `POSTGRES_DB`, otherwise also set `SPRING_DATASOURCE_URL`. Tests need Docker: `mvn verify` starts PostGIS and Mosquitto with Testcontainers.
 
+The API documentation is generated from the code: Swagger UI at http://localhost:8080/swagger-ui.html and the OpenAPI document at http://localhost:8080/v3/api-docs.
+
+## Quality gate
+
+The `sonar` job analyses the backend on SonarCloud (organization `gilernesto`, project `GilErnesto_TQS_Project_Group43`) for every pull request and every push to `main`, and fails when the quality gate fails. A pull request is only merged with the gate green. The project is private: to open it on https://sonarcloud.io you must be a member of the organization.
+
+The job reads `SONAR_TOKEN` from the repository secrets, and `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` from the repository variables or secrets.
+
+## Tests in Xray
+
+On every push to `dev`, the `xray` job sends the test results to Xray, in the Jira project `SCRUM`:
+
+- The JUnit results of the unit and integration tests are imported into a new Test Execution.
+- The Gherkin features in `backend/src/test/resources/features` are imported as Cucumber Tests, and their results into another Test Execution. The first line of each `.feature` file is the tag of its story (for example `@SCRUM-41`), which links its scenarios to that story in Test Coverage.
+
+The Xray API key is in the repository secrets `XRAY_CLIENT_ID` and `XRAY_CLIENT_SECRET`. Each import also creates Test and Test Execution issues in `SCRUM`, which is why most issue keys are Tests: filter the board or searches with `issuetype not in (Test, "Test Execution")`.
+
 ## Infrastructure
 
-The team VM is `deti-tqs-20.ua.pt` (UA network or UA VPN, UA credentials). It runs SonarQube and the self-hosted GitHub runner. Setup, updates and the runner are described in [infra/sonarqube/README.md](infra/sonarqube/README.md).
-
-SonarQube only listens on the VM's localhost. To open its UI, create an SSH tunnel and browse to http://localhost:9000:
-
-```
-ssh -L 9000:localhost:9000 <ua-user>@deti-tqs-20.ua.pt
-```
+The team VM is `deti-tqs-20.ua.pt` (UA network or UA VPN, UA credentials). It runs the self-hosted GitHub runner used by the `deploy` job and the production stack. The runner setup is described in [infra/sonarqube/README.md](infra/sonarqube/README.md) (Self-hosted runner). The SonarQube server described there is no longer used by the CI, which now uses SonarCloud.
 
 ## Continuous delivery
 
