@@ -226,6 +226,20 @@ public final class Fixtures {
         return email;
     }
 
+    /** The email of an account made by {@link #user()}. */
+    public static String emailOf(String accountId) {
+        return accountId + "@rider.test";
+    }
+
+    /** An active payment method, as if registered in the sandbox (US4.1). */
+    public void paymentMethod(String accountId) {
+        jdbc.sql("""
+                INSERT INTO payment_method (id, account_id, type, gateway_reference, label)
+                VALUES (?, ?, 'CARD', ?, 'Card ending in 4242')""")
+                .params(UUID.randomUUID(), UUID.fromString(accountId), "sandbox-" + UUID.randomUUID())
+                .update();
+    }
+
     public void battery(String vehicleCode, int percent) {
         jdbc.sql("UPDATE vehicle SET battery_percent = ? WHERE code = ?").params(percent, vehicleCode).update();
     }

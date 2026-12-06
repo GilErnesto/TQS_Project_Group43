@@ -1,0 +1,378 @@
+package pt.ua.tqs.penedomove.booking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import pt.ua.tqs.penedomove.account.Account;
+import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.account.AccountStatus;
+import pt.ua.tqs.penedomove.account.Role;
+import pt.ua.tqs.penedomove.notification.NotificationRepository;
+import pt.ua.tqs.penedomove.payment.ChargeKind;
+import pt.ua.tqs.penedomove.payment.ChargeRepository;
+import pt.ua.tqs.penedomove.payment.NewCharge;
+import pt.ua.tqs.penedomove.payment.PaymentMethodService;
+import pt.ua.tqs.penedomove.resident.ResidentService;
+import pt.ua.tqs.penedomove.vehicle.RegisteredVehicle;
+import pt.ua.tqs.penedomove.vehicle.ReservationAtRisk;
+import pt.ua.tqs.penedomove.vehicle.UserProfile;
+import pt.ua.tqs.penedomove.vehicle.VehicleState;
+import pt.ua.tqs.penedomove.vehicle.VehicleType;
+import pt.ua.tqs.penedomove.vehicle.VehicleUse;
+
+class BookingServiceTest {
+
+    private static final Instant NOW= Instant.parse("2026-12-06T10:00:00.123456789Z");
+    private static final Instant NOW_MICROS= Instant.parse("2026-12-06T10:00:00.123456Z");
+    private static final String EMMA= "emma@example.com";
+    private static final Account ACCOUNT= new Account("a1", "Emma", EMMA, "hash", Role.USER, null, AccountStatus.ACTIVE);
+    private static final RuleSet RULES= new RuleSet("r1", "c1", 120, new BigDecimal("0.40"), new BigDecimal("4.00"));
+
+    private BookingRepository bookings;
+    private ResidentService residents;
+    private VehicleUse vehicles;
+    private PaymentMethodService paymentMethods;
+    private ChargeRepository charges;
+    private NotificationRepository notifications;
+    private BookingService service;
+
+    @BeforeEach
+    void setUp() {
+        bookings= mock(BookingRepository.class);
+        var accounts= mock(AccountRepository.class);
+        residents= mock(ResidentService.class);
+        vehicles= mock(VehicleUse.class);
+        paymentMethods= mock(PaymentMethodService.class);
+        charges= mock(ChargeRepository.class);
+        notifications= mock(NotificationRepository.class);
+        service= new BookingService(bookings, accounts, residents, vehicles, paymentMethods, charges, notifications,
+                Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(20), Duration.ofMinutes(30));
+        given(accounts.findByEmail(EMMA)).willReturn(Optional.of(ACCOUNT));
+        given(paymentMethods.hasValidPaymentMethod("a1")).willReturn(true);
+        given(bookings.activeOf("a1")).willReturn(Optional.empty());
+        given(bookings.currentRuleSet("c1")).willReturn(Optional.of(RULES));
+        given(bookings.ruleSet("r1")).willReturn(Optional.of(RULES));
+        given(vehicles.minimumBattery()).willReturn(20);
+        given(vehicles.permitted(any(), any())).willReturn(true);
+    }
+
+    private RegisteredVehicle vehicle(VehicleState state, int battery) {
+        var vehicle= new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", state, battery, NOW);
+        given(vehicles.lock("EB-001")).willReturn(Optional.of(vehicle));
+        return vehicle;
+    }
+
+    private static Booking booking(Instant holdUntil) {
+        return new Booking("b1", "a1", "EB-001", "HUB-01", "r1", UserProfile.TOURIST, BookingStatus.ACTIVE,
+                holdUntil.minus(Duration.ofMinutes(20)), holdUntil);
+    }
+
+    private static void refused(Runnable action, HttpStatus status, String message) {
+        assertThatThrownBy(action::run)
+                .isInstanceOf(BookingException.class)
+                .hasMessage(message)
+                .extracting(e -> ((BookingException) e).status())
+                .isEqualTo(status);
+    }
+
+    @Test
+    void bookingAnAvailableVehicleHoldsItFor20MinutesAndReservesIt() {
+        // Testa: reservar um veículo disponível (US8.1).
+        // Como: EB-001 AVAILABLE no HUB-01 com 80% de bateria; a Emma tem meio de pagamento e não tem reservas.
+        // Espera: reserva ACTIVE de turista feita agora (em microssegundos), guardada até 20 min depois, com o rule set atual; o veículo fica reservado.
+        var vehicle= vehicle(VehicleState.AVAILABLE, 80);
+
+        var booking= service.book(EMMA, " EB-001 ");
+
+        assertThat(booking.id()).isNotBlank();
+        assertThat(booking.accountId()).isEqualTo("a1");
+        assertThat(booking.vehicleCode()).isEqualTo("EB-001");
+        assertThat(booking.hubCode()).isEqualTo("HUB-01");
+        assertThat(booking.ruleSetId()).isEqualTo("r1");
+        assertThat(booking.profile()).isEqualTo(UserProfile.TOURIST);
+        assertThat(booking.status()).isEqualTo(BookingStatus.ACTIVE);
+        assertThat(booking.bookedAt()).isEqualTo(NOW_MICROS);
+        assertThat(booking.holdUntil()).isEqualTo(NOW_MICROS.plus(Duration.ofMinutes(20)));
+        verify(vehicles).reserve(vehicle, EMMA, NOW_MICROS);
+        verify(bookings).add(booking);
+    }
+
+    @Test
+    void anApprovedResidentBooksAsAResident() {
+        // Testa: o perfil guardado na reserva de um residente aprovado.
+        // Como: a Emma é residente aprovada do cliente c1, dono do veículo.
+        // Espera: a reserva tem o perfil RESIDENT e a permissão é verificada para residentes.
+        var vehicle= vehicle(VehicleState.AVAILABLE, 80);
+        given(residents.isApprovedResident("a1", "c1")).willReturn(true);
+
+        var booking= service.book(EMMA, "EB-001");
+
+        assertThat(booking.profile()).isEqualTo(UserProfile.RESIDENT);
+        verify(vehicles).permitted(vehicle, UserProfile.RESIDENT);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings= {"", "  "})
+    void theVehicleCodeIsRequired(String code) {
+        // Testa: pedido sem código de veículo.
+        // Como: código nulo, vazio ou só com espaços.
+        // Espera: 400 e nada é reservado.
+        refused(() -> service.book(EMMA, code), HttpStatus.BAD_REQUEST, "The vehicle code is required.");
+        verify(bookings, never()).add(any());
+    }
+
+    @Test
+    void aUserWhoOwesMoneyCannotBook() {
+        // Testa: BR8, quem tem um pagamento pendente não reserva.
+        // Como: a Emma tem uma charge por pagar.
+        // Espera: 409 com a mensagem do pagamento; o veículo nem é bloqueado.
+        given(charges.hasOpenCharges("a1")).willReturn(true);
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+                "You have a charge to pay. Pay it before booking or starting a trip.");
+        verify(vehicles, never()).lock(anyString());
+    }
+
+    @Test
+    void aUserWithoutAPaymentMethodCannotBook() {
+        // Testa: a reserva só é confirmada com meio de pagamento válido (Epic 4).
+        // Como: a Emma não tem meio de pagamento.
+        // Espera: 409 a pedir um meio de pagamento.
+        given(paymentMethods.hasValidPaymentMethod("a1")).willReturn(false);
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "Add a payment method before booking a vehicle.");
+        verify(bookings, never()).add(any());
+    }
+
+    @Test
+    void aUserWithABookingCannotBookAgain() {
+        // Testa: só uma reserva ou viagem ativa por utilizador.
+        // Como: a Emma já tem uma reserva ativa.
+        // Espera: 409 e nada é reservado.
+        given(bookings.activeOf("a1")).willReturn(Optional.of(booking(NOW.plusSeconds(60))));
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "You already have an active booking or trip.");
+        verify(vehicles, never()).lock(anyString());
+    }
+
+    @Test
+    void aUserOnATripCannotBook() {
+        // Testa: só uma reserva ou viagem ativa por utilizador.
+        // Como: a Emma está numa viagem.
+        // Espera: 409.
+        given(bookings.hasActiveTrip("a1")).willReturn(true);
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "You already have an active booking or trip.");
+    }
+
+    @Test
+    void anUnknownVehicleIsNotFound() {
+        // Testa: código de veículo que não existe.
+        // Como: nenhum veículo EB-999.
+        // Espera: 404.
+        given(vehicles.lock("EB-999")).willReturn(Optional.empty());
+
+        refused(() -> service.book(EMMA, "EB-999"), HttpStatus.NOT_FOUND, "Vehicle not found.");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value= VehicleState.class, names= "AVAILABLE", mode= EnumSource.Mode.EXCLUDE)
+    void onlyAnAvailableVehicleCanBeBooked(VehicleState state) {
+        // Testa: só veículos disponíveis podem ser reservados; o segundo de dois pedidos simultâneos vê o veículo reservado.
+        // Como: EB-001 em cada estado que não AVAILABLE.
+        // Espera: 409 com a mensagem clara e o veículo não é alterado.
+        vehicle(state, 80);
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+                "The vehicle is not available. Someone else may have just booked it.");
+        verify(vehicles, never()).reserve(any(), any(), any());
+    }
+
+    @Test
+    void aVehicleOutsideAHubCannotBeBooked() {
+        // Testa: só se reserva num hub.
+        // Como: EB-001 AVAILABLE mas sem hub.
+        // Espera: 409.
+        given(vehicles.lock("EB-001")).willReturn(Optional.of(
+                new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Bike", "c1", null, VehicleState.AVAILABLE, 80, NOW)));
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+                "The vehicle is not available. Someone else may have just booked it.");
+    }
+
+    @Test
+    void aVehicleBelowTheMinimumBatteryCannotBeBooked() {
+        // Testa: bateria mínima para reservar.
+        // Como: EB-001 AVAILABLE com 19%, mínimo 20%.
+        // Espera: 409 sobre a bateria.
+        vehicle(VehicleState.AVAILABLE, 19);
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "The vehicle's battery is too low to book it.");
+    }
+
+    @Test
+    void aVehicleAtTheMinimumBatteryCanBeBooked() {
+        // Testa: o limite da bateria mínima.
+        // Como: EB-001 AVAILABLE com exatamente 20%.
+        // Espera: a reserva é feita.
+        vehicle(VehicleState.AVAILABLE, 20);
+
+        assertThat(service.book(EMMA, "EB-001").status()).isEqualTo(BookingStatus.ACTIVE);
+    }
+
+    @Test
+    void aTypeTheProfileMayNotUseCannotBeBooked() {
+        // Testa: US8.6, o perfil só reserva os tipos que o cliente permite.
+        // Como: o cliente não deixa turistas usar e-bikes.
+        // Espera: 409.
+        var vehicle= vehicle(VehicleState.AVAILABLE, 80);
+        given(vehicles.permitted(vehicle, UserProfile.TOURIST)).willReturn(false);
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+                "Your profile cannot use this type of vehicle at this client.");
+    }
+
+    @Test
+    void aClientWithoutRulesOfUseCannotBeBooked() {
+        // Testa: cliente sem rule set em vigor.
+        // Como: c1 não tem rule set atual.
+        // Espera: 409.
+        vehicle(VehicleState.AVAILABLE, 80);
+        given(bookings.currentRuleSet("c1")).willReturn(Optional.empty());
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+                "The vehicle's client has not set its rules of use yet.");
+    }
+
+    @Test
+    void aBookingStoredAtTheSameTimeAsAnotherOfTheUserIsRefused() {
+        // Testa: dois pedidos simultâneos do mesmo utilizador.
+        // Como: a base de dados recusa a segunda reserva ativa (índice único).
+        // Espera: 409 em vez de erro 500.
+        vehicle(VehicleState.AVAILABLE, 80);
+        willThrow(new DuplicateKeyException("booking_active_account_idx")).given(bookings).add(any());
+
+        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "You already have an active booking or trip.");
+    }
+
+    @Test
+    void currentReturnsTheActiveBooking() {
+        // Testa: consultar a reserva ativa.
+        // Como: a Emma tem a reserva b1.
+        // Espera: devolve b1.
+        var booking= booking(NOW.plusSeconds(60));
+        given(bookings.activeOf("a1")).willReturn(Optional.of(booking));
+
+        assertThat(service.current(EMMA)).contains(booking);
+    }
+
+    @Test
+    void anEndedHoldExpiresTheBookingReleasesTheVehicleAndChargesTheNoShowFee() {
+        // Testa: BR4, a reserva expira 20 min depois sem viagem.
+        // Como: b1 guardada até agora; EB-001 RESERVED.
+        // Espera: b1 EXPIRED, veículo libertado, charge NO_SHOW de 4.00 € a pagar em 30 min e notificação ao utilizador.
+        var due= booking(NOW_MICROS);
+        var vehicle= vehicle(VehicleState.RESERVED, 80);
+        given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(due));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(due));
+
+        assertThat(service.expireEndedHolds()).isEqualTo(1);
+
+        verify(bookings).close("b1", BookingStatus.EXPIRED, NOW_MICROS);
+        verify(vehicles).release(vehicle, NOW_MICROS);
+        var charge= ArgumentCaptor.forClass(NewCharge.class);
+        verify(charges).add(charge.capture());
+        assertThat(charge.getValue()).isEqualTo(new NewCharge("a1", ChargeKind.NO_SHOW, null, "b1",
+                new BigDecimal("4.00"), NOW_MICROS, NOW_MICROS.plus(Duration.ofMinutes(30))));
+        var message= ArgumentCaptor.forClass(String.class);
+        verify(notifications).add(eq("a1"), eq(BookingService.NO_SHOW), message.capture(), eq(NOW_MICROS));
+        assertThat(message.getValue()).contains("EB-001", "4.00 €");
+    }
+
+    @Test
+    void aBookingStartedSinceItWasReadDoesNotExpire() {
+        // Testa: a expiração e o início da viagem ao mesmo tempo.
+        // Como: b1 aparece na lista, mas já não está ativa quando é bloqueada.
+        // Espera: nada muda e nada é cobrado.
+        given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(booking(NOW_MICROS)));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.empty());
+        vehicle(VehicleState.IN_USE, 80);
+
+        assertThat(service.expireEndedHolds()).isZero();
+
+        verify(bookings, never()).close(any(), any(), any());
+        verify(charges, never()).add(any());
+        verify(vehicles, never()).release(any(), any());
+    }
+
+    @Test
+    void aFreeNoShowIsNotCharged() {
+        // Testa: cliente com taxa de não comparência 0.
+        // Como: rule set com no_show_fee 0.
+        // Espera: a reserva expira e o utilizador é avisado, mas nenhuma charge é criada.
+        var due= booking(NOW_MICROS);
+        vehicle(VehicleState.RESERVED, 80);
+        given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(due));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(due));
+        given(bookings.ruleSet("r1")).willReturn(Optional.of(new RuleSet("r1", "c1", 120, BigDecimal.ONE, BigDecimal.ZERO)));
+
+        assertThat(service.expireEndedHolds()).isEqualTo(1);
+
+        verify(charges, never()).add(any());
+        verify(notifications).add(eq("a1"), eq(BookingService.NO_SHOW), anyString(), eq(NOW_MICROS));
+    }
+
+    @Test
+    void aVehicleGoingIntoMaintenanceCancelsItsBookingWithoutAFee() {
+        // Testa: ReservationAtRisk, o veículo reservado entra em manutenção (avaria ou ticket).
+        // Como: b1 ativa para EB-001.
+        // Espera: b1 CANCELLED, utilizador notificado, nenhuma charge.
+        given(bookings.activeForVehicle("EB-001")).willReturn(Optional.of(booking(NOW.plusSeconds(600))));
+
+        service.on(new ReservationAtRisk("EB-001"));
+
+        verify(bookings).close("b1", BookingStatus.CANCELLED, NOW);
+        var message= ArgumentCaptor.forClass(String.class);
+        verify(notifications).add(eq("a1"), eq(BookingService.CANCELLED), message.capture(), eq(NOW));
+        assertThat(message.getValue()).contains("EB-001", "manutenção");
+        verify(charges, never()).add(any());
+    }
+
+    @Test
+    void aVehicleWithoutABookingIsIgnored() {
+        // Testa: ReservationAtRisk sem reserva ativa.
+        // Como: EB-001 não tem reserva ativa.
+        // Espera: nada muda.
+        given(bookings.activeForVehicle("EB-001")).willReturn(Optional.empty());
+
+        service.on(new ReservationAtRisk("EB-001"));
+
+        verify(bookings, never()).close(any(), any(), any());
+        verify(notifications, never()).add(any(), any(), any(), any());
+    }
+}
