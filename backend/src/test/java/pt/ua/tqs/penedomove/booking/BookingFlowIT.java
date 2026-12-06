@@ -18,6 +18,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import pt.ua.tqs.penedomove.telemetry.TelemetryHandler;
@@ -30,6 +32,7 @@ import pt.ua.tqs.penedomove.testdata.Fixtures;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class BookingFlowIT {
 
     @Autowired
@@ -43,6 +46,9 @@ class BookingFlowIT {
 
     @Autowired
     private TelemetryHandler telemetry;
+
+    @Autowired
+    private ApplicationEvents events;
 
     private Fixtures fixtures;
     private String client;
@@ -74,6 +80,11 @@ class BookingFlowIT {
 
     private String bookingStatus() {
         return jdbc.sql("SELECT b.status FROM booking b WHERE b.account_id = ?")
+                .params(UUID.fromString(accountId)).query(String.class).single();
+    }
+
+    private String bookingId() {
+        return jdbc.sql("SELECT id::text FROM booking WHERE account_id = ?")
                 .params(UUID.fromString(accountId)).query(String.class).single();
     }
 
@@ -144,7 +155,8 @@ class BookingFlowIT {
     void aBookingNotUsedIn20MinutesExpiresAndChargesTheNoShowFee() throws Exception {
         // Testa: AC6 da US8.1 (BR4), a reserva expira sem viagem.
         // Como: a reserva terminou há 1 minuto; corre a verificação das reservas.
-        // Espera: reserva EXPIRED, veículo AVAILABLE, charge NO_SHOW PENDING de 4.00 € (taxa por omissão) e notificação.
+        // Espera: reserva EXPIRED, veículo AVAILABLE, charge NO_SHOW PENDING de 4.00 € (taxa por omissão), evento
+        // NoShowCharged com essa charge e notificação.
         book(email, vehicle).andExpect(status().isCreated());
         holdEndedMinutesAgo(1);
 
@@ -155,6 +167,10 @@ class BookingFlowIT {
         var charge= jdbc.sql("SELECT kind || ' ' || status || ' ' || amount FROM charge WHERE account_id = ?")
                 .params(UUID.fromString(accountId)).query(String.class).single();
         assertThat(charge).isEqualTo("NO_SHOW PENDING 4.00");
+        var chargeId= jdbc.sql("SELECT id::text FROM charge WHERE account_id = ?")
+                .params(UUID.fromString(accountId)).query(String.class).single();
+        assertThat(events.stream(NoShowCharged.class))
+                .containsExactly(new NoShowCharged(bookingId(), accountId, chargeId, new BigDecimal("4.00")));
         var notification= jdbc.sql("SELECT type FROM notification WHERE account_id = ?")
                 .params(UUID.fromString(accountId)).query(String.class).single();
         assertThat(notification).isEqualTo(BookingService.NO_SHOW);

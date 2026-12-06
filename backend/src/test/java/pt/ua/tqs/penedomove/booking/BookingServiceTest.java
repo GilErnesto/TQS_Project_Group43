@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import pt.ua.tqs.penedomove.account.Account;
@@ -58,6 +59,7 @@ class BookingServiceTest {
     private PaymentMethodService paymentMethods;
     private ChargeRepository charges;
     private NotificationRepository notifications;
+    private ApplicationEventPublisher events;
     private BookingService service;
 
     @BeforeEach
@@ -69,7 +71,8 @@ class BookingServiceTest {
         paymentMethods= mock(PaymentMethodService.class);
         charges= mock(ChargeRepository.class);
         notifications= mock(NotificationRepository.class);
-        service= new BookingService(bookings, accounts, residents, vehicles, paymentMethods, charges, notifications,
+        events= mock(ApplicationEventPublisher.class);
+        service= new BookingService(bookings, accounts, residents, vehicles, paymentMethods, charges, notifications, events,
                 Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(20), Duration.ofMinutes(30));
         given(accounts.findByEmail(EMMA)).willReturn(Optional.of(ACCOUNT));
         given(paymentMethods.hasValidPaymentMethod("a1")).willReturn(true);
@@ -295,11 +298,13 @@ class BookingServiceTest {
     void anEndedHoldExpiresTheBookingReleasesTheVehicleAndChargesTheNoShowFee() {
         // Testa: BR4, a reserva expira 20 min depois sem viagem.
         // Como: b1 guardada até agora; EB-001 RESERVED.
-        // Espera: b1 EXPIRED, veículo libertado, charge NO_SHOW de 4.00 € a pagar em 30 min e notificação ao utilizador.
+        // Espera: b1 EXPIRED, veículo libertado, charge NO_SHOW de 4.00 € a pagar em 30 min, evento NoShowCharged
+        // para os pagamentos e notificação ao utilizador.
         var due= booking(NOW_MICROS);
         var vehicle= vehicle(VehicleState.RESERVED, 80);
         given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(due));
         given(bookings.lockIfActive("b1")).willReturn(Optional.of(due));
+        given(charges.add(any())).willReturn("ch1");
 
         assertThat(service.expireEndedHolds()).isEqualTo(1);
 
@@ -312,6 +317,7 @@ class BookingServiceTest {
         var message= ArgumentCaptor.forClass(String.class);
         verify(notifications).add(eq("a1"), eq(BookingService.NO_SHOW), message.capture(), eq(NOW_MICROS));
         assertThat(message.getValue()).contains("EB-001", "4.00 €");
+        verify(events).publishEvent(new NoShowCharged("b1", "a1", "ch1", new BigDecimal("4.00")));
     }
 
     @Test
@@ -334,7 +340,7 @@ class BookingServiceTest {
     void aFreeNoShowIsNotCharged() {
         // Testa: cliente com taxa de não comparência 0.
         // Como: rule set com no_show_fee 0.
-        // Espera: a reserva expira e o utilizador é avisado, mas nenhuma charge é criada.
+        // Espera: a reserva expira e o utilizador é avisado, mas nenhuma charge é criada nem há evento para os pagamentos.
         var due= booking(NOW_MICROS);
         vehicle(VehicleState.RESERVED, 80);
         given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(due));
@@ -344,6 +350,7 @@ class BookingServiceTest {
         assertThat(service.expireEndedHolds()).isEqualTo(1);
 
         verify(charges, never()).add(any());
+        verify(events, never()).publishEvent(any(Object.class));
         verify(notifications).add(eq("a1"), eq(BookingService.NO_SHOW), anyString(), eq(NOW_MICROS));
     }
 

@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,7 @@ public class BookingService {
     private final PaymentMethodService paymentMethods;
     private final ChargeRepository charges;
     private final NotificationRepository notifications;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final Duration hold;
     private final Duration paymentTime;
@@ -59,6 +61,7 @@ public class BookingService {
             PaymentMethodService paymentMethods,
             ChargeRepository charges,
             NotificationRepository notifications,
+            ApplicationEventPublisher events,
             Clock clock,
             @Value("${penedomove.booking.hold:20m}") Duration hold,
             @Value("${penedomove.payment.time-to-pay:30m}") Duration paymentTime) {
@@ -69,6 +72,7 @@ public class BookingService {
         this.paymentMethods= paymentMethods;
         this.charges= charges;
         this.notifications= notifications;
+        this.events= events;
         this.clock= clock;
         this.hold= hold;
         this.paymentTime= paymentTime;
@@ -118,7 +122,7 @@ public class BookingService {
 
     /**
      * Expires every active booking whose hold has ended: the vehicle is offered again, the no-show fee of the
-     * booking's rule set is charged and the user is told. Run every few seconds by {@link BookingScheduler}.
+     * booking's rule set is left as a pending charge, {@link NoShowCharged} is published and the user is told. Run every few seconds by {@link BookingScheduler}.
      *
      * @return how many bookings expired
      */
@@ -162,8 +166,9 @@ public class BookingService {
         vehicle.ifPresent(v -> vehicles.release(v, now));
         var fee= bookings.ruleSet(due.ruleSetId()).map(RuleSet::noShowFee).orElse(BigDecimal.ZERO);
         if (fee.signum() > 0) {
-            charges.add(new NewCharge(due.accountId(), ChargeKind.NO_SHOW, null, due.id(), fee, now,
+            var chargeId= charges.add(new NewCharge(due.accountId(), ChargeKind.NO_SHOW, null, due.id(), fee, now,
                     now.plus(paymentTime)));
+            events.publishEvent(new NoShowCharged(due.id(), due.accountId(), chargeId, fee));
             notifications.add(due.accountId(), NO_SHOW,
                     "A sua reserva do veículo %s expirou sem a viagem ter começado. Foi cobrada a taxa de não comparência de %s €."
                             .formatted(due.vehicleCode(), fee.toPlainString()),
