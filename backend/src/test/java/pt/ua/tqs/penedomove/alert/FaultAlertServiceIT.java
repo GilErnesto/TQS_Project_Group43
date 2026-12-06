@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import pt.ua.tqs.penedomove.testdata.Fixtures;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.penedomove.maintenance.Severity;
 import pt.ua.tqs.penedomove.vehicle.VehicleFaulted;
 
 @SpringBootTest
@@ -22,6 +23,8 @@ import pt.ua.tqs.penedomove.vehicle.VehicleFaulted;
 class FaultAlertServiceIT {
 
     private static final java.util.Set<String> TEST_VEHICLES= java.util.Set.of("EB-001", "EB-002");
+
+    private static final String SOFIA= "sofia@penedomove.pt";
 
     private static final Instant T1= Instant.parse("2026-11-28T10:00:00Z");
     private static final Instant T2= Instant.parse("2026-11-28T10:05:00Z");
@@ -40,8 +43,8 @@ class FaultAlertServiceIT {
     @BeforeEach
     void setUp() {
         ticketRequests= new ArrayList<>();
-        opener= alert -> {
-            ticketRequests.add(alert.id());
+        opener= (alert, severity, openedBy) -> {
+            ticketRequests.add(alert.id() + " " + severity + " " + openedBy);
             var ticket= new Fixtures(jdbc).ticket(alert.vehicleId());
             openedTickets.add(ticket);
             return ticket;
@@ -92,15 +95,15 @@ class FaultAlertServiceIT {
     void openingTicketMarksAlertTicketedAndStoresTicketId() {
         // Testa: que abrir ticket marca o alerta como TICKETED e guarda o id do ticket criado.
         // Como: regista falha de EB-001 e abre o ticket com um TicketOpener de teste que grava um ticket na BD.
-        // Espera: estado TICKETED, ticketId igual ao criado e o opener chamado uma vez com o id do alerta.
+        // Espera: estado TICKETED, ticketId igual ao criado e o opener chamado uma vez com o id do alerta, a severidade e o técnico.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         var id= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
 
-        var updated= service.openTicket(id);
+        var updated= service.openTicket(id, Severity.MINOR, SOFIA);
 
         assertThat(updated.status()).isEqualTo(AlertStatus.TICKETED);
         assertThat(updated.ticketId()).isEqualTo(openedTickets.get(0));
-        assertThat(ticketRequests).containsExactly(id);
+        assertThat(ticketRequests).containsExactly(id + " MINOR " + SOFIA);
     }
 
     @Test
@@ -112,7 +115,7 @@ class FaultAlertServiceIT {
         service.onVehicleFaulted(new VehicleFaulted("EB-002", "HUB-01", "BRAKE", T2));
         var first= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(1).id();
 
-        service.openTicket(first);
+        service.openTicket(first, Severity.MINOR, SOFIA);
 
         assertThat(service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).extracting(FaultAlert::vehicleId).containsExactly("EB-002");
     }
@@ -120,9 +123,9 @@ class FaultAlertServiceIT {
     @Test
     void openingTicketForUnknownAlertFails() {
         // Testa: que abrir ticket para um id desconhecido falha sem chamar o TicketOpener.
-        // Como: chama openTicket("nope") sem alertas criados e confere a lista de pedidos do opener.
+        // Como: chama openTicket("nope", Severity.MINOR, SOFIA) sem alertas criados e confere a lista de pedidos do opener.
         // Espera: AlertNotFoundException e nenhum pedido de ticket registado.
-        assertThatThrownBy(() -> service.openTicket("nope")).isInstanceOf(AlertNotFoundException.class);
+        assertThatThrownBy(() -> service.openTicket("nope", Severity.MINOR, SOFIA)).isInstanceOf(AlertNotFoundException.class);
         assertThat(ticketRequests).isEmpty();
     }
 
@@ -133,9 +136,9 @@ class FaultAlertServiceIT {
         // Espera: AlertAlreadyTicketedException na segunda chamada e o opener chamado uma só vez.
         service.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         var id= service.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
-        service.openTicket(id);
+        service.openTicket(id, Severity.MINOR, SOFIA);
 
-        assertThatThrownBy(() -> service.openTicket(id)).isInstanceOf(AlertAlreadyTicketedException.class);
+        assertThatThrownBy(() -> service.openTicket(id, Severity.MINOR, SOFIA)).isInstanceOf(AlertAlreadyTicketedException.class);
         assertThat(ticketRequests).hasSize(1);
     }
 
@@ -148,7 +151,7 @@ class FaultAlertServiceIT {
         withoutOpener.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         var id= withoutOpener.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
 
-        assertThatThrownBy(() -> withoutOpener.openTicket(id)).isInstanceOf(TicketingUnavailableException.class);
+        assertThatThrownBy(() -> withoutOpener.openTicket(id, Severity.MINOR, SOFIA)).isInstanceOf(TicketingUnavailableException.class);
         assertThat(withoutOpener.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).hasSize(1);
     }
 
@@ -157,13 +160,13 @@ class FaultAlertServiceIT {
         // Testa: que uma falha do sistema de tickets deixa o alerta aberto e propaga o erro.
         // Como: TicketOpener de teste lança IllegalStateException ao abrir ticket de uma falha de EB-001.
         // Espera: IllegalStateException e o alerta continua na lista de abertos.
-        var failing= new FaultAlertService(repository, provider(alert -> {
+        var failing= new FaultAlertService(repository, provider((alert, severity, openedBy) -> {
             throw new IllegalStateException("ticket system down");
         }));
         failing.onVehicleFaulted(new VehicleFaulted("EB-001", "HUB-01", "MOTOR", T1));
         var id= failing.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList().get(0).id();
 
-        assertThatThrownBy(() -> failing.openTicket(id)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> failing.openTicket(id, Severity.MINOR, SOFIA)).isInstanceOf(IllegalStateException.class);
         assertThat(failing.openAlerts().stream().filter(alert -> TEST_VEHICLES.contains(alert.vehicleId())).toList()).hasSize(1);
     }
 

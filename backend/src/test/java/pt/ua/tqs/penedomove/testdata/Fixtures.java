@@ -214,6 +214,18 @@ public final class Fixtures {
         return code;
     }
 
+    /** An active technician account; returns its email, the name a logged in technician has. */
+    public String technician() {
+        var id= UUID.randomUUID();
+        var email= "tech-" + id + "@penedomove.test";
+        jdbc.sql("""
+                INSERT INTO account (id, name, email, password_hash, role, status)
+                VALUES (?, 'Technician', ?, 'hash', 'TECHNICIAN', 'ACTIVE')""")
+                .params(id, email)
+                .update();
+        return email;
+    }
+
     public void battery(String vehicleCode, int percent) {
         jdbc.sql("UPDATE vehicle SET battery_percent = ? WHERE code = ?").params(percent, vehicleCode).update();
     }

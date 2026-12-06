@@ -25,12 +25,14 @@ class VehicleOperationsServiceTest {
     private static final String ADMIN= "rui@penedomove.pt";
 
     private VehicleRegistry registry;
+    private OpenTickets openTickets;
     private VehicleOperationsService service;
 
     @BeforeEach
     void setUp() {
         registry= mock(VehicleRegistry.class);
-        service= new VehicleOperationsService(registry, Clock.fixed(NOW, ZoneOffset.UTC), 20);
+        openTickets= mock(OpenTickets.class);
+        service= new VehicleOperationsService(registry, openTickets, Clock.fixed(NOW, ZoneOffset.UTC), 20);
     }
 
     private static RegisteredVehicle vehicle(VehicleState state, int battery) {
@@ -79,6 +81,47 @@ class VehicleOperationsServiceTest {
                 .isInstanceOf(TransitionNotAllowedException.class);
         verify(registry, never()).changeState(any(), any(), any());
         verify(registry, never()).recordManualChange(any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value= VehicleState.class, names= {"AVAILABLE", "RETIRED"})
+    void vehicleWithAnOpenTicketCannotLeaveMaintenance(VehicleState target) {
+        // Testa: AC4 da US10.1, enquanto há ticket aberto nenhuma operação manual tira o veículo de MAINTENANCE.
+        // Como: EB-001 em MAINTENANCE com bateria 80 e ticket aberto; o admin pede AVAILABLE e depois RETIRED.
+        // Espera: VehicleUnderRepairException e nada gravado nem no estado nem no histórico.
+        current(VehicleState.MAINTENANCE, 80);
+        given(openTickets.hasOpenTicket("EB-001")).willReturn(true);
+
+        assertThatThrownBy(() -> service.changeState(ADMIN, "EB-001", target))
+                .isInstanceOf(VehicleUnderRepairException.class)
+                .hasMessage("The vehicle has an open maintenance ticket and stays in maintenance until the ticket is closed.");
+        verify(registry, never()).changeState(any(), any(), any());
+        verify(registry, never()).recordManualChange(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void vehicleWithAnOpenTicketCannotBeRetired() {
+        // Testa: que o atalho retire também respeita o ticket aberto.
+        // Como: EB-001 em MAINTENANCE com ticket aberto; o admin chama retire.
+        // Espera: VehicleUnderRepairException e nada gravado.
+        current(VehicleState.MAINTENANCE, 80);
+        given(openTickets.hasOpenTicket("EB-001")).willReturn(true);
+
+        assertThatThrownBy(() -> service.retire(ADMIN, "EB-001")).isInstanceOf(VehicleUnderRepairException.class);
+        verify(registry, never()).changeState(any(), any(), any());
+    }
+
+    @Test
+    void vehicleInMaintenanceWithoutTicketCanStillLeaveByHand() {
+        // Testa: que o bloqueio só existe com ticket aberto (o comportamento anterior mantém-se sem ticket).
+        // Como: EB-001 em MAINTENANCE com bateria 80 e sem ticket aberto; o admin pede AVAILABLE.
+        // Espera: changeState grava AVAILABLE.
+        current(VehicleState.MAINTENANCE, 80);
+        given(openTickets.hasOpenTicket("EB-001")).willReturn(false);
+
+        service.changeState(ADMIN, "EB-001", VehicleState.AVAILABLE);
+
+        verify(registry).changeState("EB-001", VehicleState.AVAILABLE, NOW);
     }
 
     @Test
