@@ -54,8 +54,8 @@ class JdbcBookingRepository implements BookingRepository {
     public void add(Booking booking) {
         jdbc.sql("""
                         INSERT INTO booking (id, account_id, vehicle_id, hub_id, rule_set_id, user_profile, status, start_at,
-                                             hold_until, created_at)
-                        SELECT :id, :account, v.id, h.id, :rules, :profile, :status, :bookedAt, :holdUntil, :bookedAt
+                                             hold_until)
+                        SELECT :id, :account, v.id, h.id, :rules, :profile, :status, :startAt, :holdUntil
                         FROM vehicle v, hub h
                         WHERE v.code = :vehicle AND h.code = :hub""")
                 .param("id", UUID.fromString(booking.id()))
@@ -63,7 +63,7 @@ class JdbcBookingRepository implements BookingRepository {
                 .param("rules", UUID.fromString(booking.ruleSetId()))
                 .param("profile", booking.profile().name())
                 .param("status", booking.status().name())
-                .param("bookedAt", booking.bookedAt().atOffset(ZoneOffset.UTC))
+                .param("startAt", booking.startAt().atOffset(ZoneOffset.UTC))
                 .param("holdUntil", booking.holdUntil().atOffset(ZoneOffset.UTC))
                 .param("vehicle", booking.vehicleCode())
                 .param("hub", booking.hubCode())

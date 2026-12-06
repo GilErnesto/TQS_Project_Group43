@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The logged in user's trip (US8.2). */
+/** The logged in user's trip (US8.2, US8.3). */
 @Tag(name= "User: trips")
 @RestController
 @RequestMapping("/api/user/trips")
@@ -23,11 +23,11 @@ class TripController {
         this.service= service;
     }
 
-    @Operation(summary= "Start the trip of my booking at the hub where the vehicle is")
+    @Operation(summary= "Start the trip of my booking at the hub where the vehicle is, or, without a booking, use an available vehicle now")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     TripResponse start(@RequestBody TripRequest request, Authentication user) {
-        return TripResponse.of(service.start(user.getName(), request.hubCode()));
+        return TripResponse.of(service.start(user.getName(), request.hubCode(), request.vehicleCode()));
     }
 
     @Operation(summary= "Show my trip in progress")

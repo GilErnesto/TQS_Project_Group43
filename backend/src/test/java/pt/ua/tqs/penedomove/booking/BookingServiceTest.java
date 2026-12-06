@@ -73,7 +73,7 @@ class BookingServiceTest {
         notifications= mock(NotificationRepository.class);
         events= mock(ApplicationEventPublisher.class);
         service= new BookingService(bookings, accounts, residents, vehicles, paymentMethods, charges, notifications, events,
-                Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(20), Duration.ofMinutes(30));
+                Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(20), Duration.ofMinutes(30), Duration.ofHours(24), Duration.ofMinutes(15));
         given(accounts.findByEmail(EMMA)).willReturn(Optional.of(ACCOUNT));
         given(paymentMethods.hasValidPaymentMethod("a1")).willReturn(true);
         given(bookings.activeOf("a1")).willReturn(Optional.empty());
@@ -118,10 +118,149 @@ class BookingServiceTest {
         assertThat(booking.ruleSetId()).isEqualTo("r1");
         assertThat(booking.profile()).isEqualTo(UserProfile.TOURIST);
         assertThat(booking.status()).isEqualTo(BookingStatus.ACTIVE);
-        assertThat(booking.bookedAt()).isEqualTo(NOW_MICROS);
+        assertThat(booking.startAt()).isEqualTo(NOW_MICROS);
         assertThat(booking.holdUntil()).isEqualTo(NOW_MICROS.plus(Duration.ofMinutes(20)));
         verify(vehicles).reserve(vehicle, EMMA, NOW_MICROS);
         verify(bookings).add(booking);
+    }
+
+    @Test
+    void aVehicleCanBeBookedForLaterAndIsReservedAtOnce() {
+        // Testa: AC1 da US8.3 (BR6), reserva antecipada.
+        // Como: a Emma reserva EB-001 para daqui a 8 horas.
+        // Espera: a reserva começa daí a 8 h e é guardada até 20 min depois disso; o veículo fica reservado já.
+        var vehicle= vehicle(VehicleState.AVAILABLE, 80);
+        var start= NOW_MICROS.plus(Duration.ofHours(8));
+
+        var booking= service.book(EMMA, "EB-001", start);
+
+        assertThat(booking.startAt()).isEqualTo(start);
+        assertThat(booking.holdUntil()).isEqualTo(start.plus(Duration.ofMinutes(20)));
+        verify(vehicles).reserve(vehicle, EMMA, NOW_MICROS);
+    }
+
+    @Test
+    void aBookingCanStartExactly24HoursAhead() {
+        // Testa: BR6, limite das 24 h aceite.
+        // Como: início exatamente daqui a 24 h.
+        // Espera: a reserva é feita.
+        vehicle(VehicleState.AVAILABLE, 80);
+        var start= NOW_MICROS.plus(Duration.ofHours(24));
+
+        assertThat(service.book(EMMA, "EB-001", start).startAt()).isEqualTo(start);
+    }
+
+    @Test
+    void aBookingCannotStartMoreThan24HoursAhead() {
+        // Testa: BR6, 24 h e 1 min é recusado.
+        // Como: início daqui a 24 h 01 min.
+        // Espera: 400 e nada é reservado.
+        vehicle(VehicleState.AVAILABLE, 80);
+
+        refused(() -> service.book(EMMA, "EB-001", NOW_MICROS.plus(Duration.ofHours(24).plusMinutes(1))),
+                HttpStatus.BAD_REQUEST, "A vehicle can be booked at most 24 hours in advance.");
+        verify(vehicles, never()).reserve(any(), any(), any());
+    }
+
+    @Test
+    void aBookingCannotStartInThePast() {
+        // Testa: BR6, início no passado recusado.
+        // Como: início há 1 minuto.
+        // Espera: 400.
+        refused(() -> service.book(EMMA, "EB-001", NOW_MICROS.minus(Duration.ofMinutes(1))),
+                HttpStatus.BAD_REQUEST, "The start time cannot be in the past.");
+    }
+
+    @Test
+    void cancellingAtLeast15MinutesBeforeTheStartIsFree() {
+        // Testa: AC3 da US8.3 (BR5), 15:00 antes do início é grátis.
+        // Como: a reserva b1 começa daqui a exatamente 15 minutos; a Emma cancela.
+        // Espera: reserva CANCELLED, veículo libertado, taxa 0 e nenhuma charge.
+        var start= NOW_MICROS.plus(Duration.ofMinutes(15));
+        var booked= new Booking("b1", "a1", "EB-001", "HUB-01", "r1", UserProfile.TOURIST, BookingStatus.ACTIVE, start,
+                start.plus(Duration.ofMinutes(20)));
+        var vehicle= vehicle(VehicleState.RESERVED, 80);
+        given(bookings.activeOf("a1")).willReturn(Optional.of(booked));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(booked));
+
+        var cancellation= service.cancel(EMMA);
+
+        assertThat(cancellation).isEqualTo(new Cancellation("b1", "EB-001", NOW_MICROS, BigDecimal.ZERO));
+        verify(bookings).close("b1", BookingStatus.CANCELLED, NOW_MICROS);
+        verify(vehicles).release(vehicle, NOW_MICROS);
+        verify(charges, never()).add(any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void cancellingLessThan15MinutesBeforeTheStartChargesTheNoShowFee() {
+        // Testa: BR5, 14:59 antes do início é cobrado.
+        // Como: a reserva b1 começa daqui a 14 min 59 s; a Emma cancela.
+        // Espera: reserva CANCELLED, veículo libertado, charge NO_SHOW de 4.00 € e evento NoShowCharged.
+        var start= NOW_MICROS.plus(Duration.ofMinutes(14).plusSeconds(59));
+        var booked= new Booking("b1", "a1", "EB-001", "HUB-01", "r1", UserProfile.TOURIST, BookingStatus.ACTIVE, start,
+                start.plus(Duration.ofMinutes(20)));
+        var vehicle= vehicle(VehicleState.RESERVED, 80);
+        given(bookings.activeOf("a1")).willReturn(Optional.of(booked));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(booked));
+        given(charges.add(any())).willReturn("ch1");
+
+        var cancellation= service.cancel(EMMA);
+
+        assertThat(cancellation.fee()).isEqualByComparingTo("4.00");
+        verify(bookings).close("b1", BookingStatus.CANCELLED, NOW_MICROS);
+        verify(vehicles).release(vehicle, NOW_MICROS);
+        verify(charges).add(new NewCharge("a1", ChargeKind.NO_SHOW, null, "b1", new BigDecimal("4.00"), NOW_MICROS,
+                NOW_MICROS.plus(Duration.ofMinutes(30))));
+        verify(events).publishEvent(new NoShowCharged("b1", "a1", "ch1", new BigDecimal("4.00")));
+    }
+
+    @Test
+    void cancellingAnImmediateBookingChargesTheNoShowFee() {
+        // Testa: BR5 numa reserva para agora, cujo início já passou.
+        // Como: a reserva b1 começou há 5 minutos; a Emma cancela.
+        // Espera: taxa de não comparência cobrada.
+        var booked= booking(NOW_MICROS.plus(Duration.ofMinutes(15)));
+        vehicle(VehicleState.RESERVED, 80);
+        given(bookings.activeOf("a1")).willReturn(Optional.of(booked));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(booked));
+
+        assertThat(service.cancel(EMMA).fee()).isEqualByComparingTo("4.00");
+    }
+
+    @Test
+    void cancellingWithoutABookingIsNotFound() {
+        // Testa: cancelar sem reserva ativa.
+        // Como: a Emma não tem reserva.
+        // Espera: 404.
+        refused(() -> service.cancel(EMMA), HttpStatus.NOT_FOUND, "You have no active booking.");
+    }
+
+    @Test
+    void aBookingThatEndedWhileCancellingIsNotFound() {
+        // Testa: a reserva expirou ou a viagem começou entre a leitura e o bloqueio.
+        // Como: b1 já não está ativa ao bloquear.
+        // Espera: 404 e nada é cobrado.
+        given(bookings.activeOf("a1")).willReturn(Optional.of(booking(NOW_MICROS.plus(Duration.ofMinutes(10)))));
+        vehicle(VehicleState.RESERVED, 80);
+
+        refused(() -> service.cancel(EMMA), HttpStatus.NOT_FOUND, "You have no active booking.");
+        verify(charges, never()).add(any());
+    }
+
+    @Test
+    void aLateCancellationWithAFreeNoShowChargesNothing() {
+        // Testa: cliente com taxa de não comparência 0.
+        // Como: cancelamento tardio com no_show_fee 0.
+        // Espera: taxa 0, sem charge nem evento.
+        var booked= booking(NOW_MICROS.plus(Duration.ofMinutes(15)));
+        vehicle(VehicleState.RESERVED, 80);
+        given(bookings.activeOf("a1")).willReturn(Optional.of(booked));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(booked));
+        given(bookings.ruleSet("r1")).willReturn(Optional.of(new RuleSet("r1", "c1", 120, BigDecimal.ONE, BigDecimal.ZERO)));
+
+        assertThat(service.cancel(EMMA).fee()).isZero();
+        verify(charges, never()).add(any());
     }
 
     @Test

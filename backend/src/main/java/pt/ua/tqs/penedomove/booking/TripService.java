@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.account.AccountRepository;
@@ -31,6 +32,7 @@ public class TripService {
     static final String REMINDER= "TRIP_ENDING";
 
     private final BookingRepository bookings;
+    private final BookingService bookingRules;
     private final TripRepository trips;
     private final AccountRepository accounts;
     private final VehicleUse vehicles;
@@ -44,6 +46,7 @@ public class TripService {
 
     TripService(
             BookingRepository bookings,
+            BookingService bookingRules,
             TripRepository trips,
             AccountRepository accounts,
             VehicleUse vehicles,
@@ -55,6 +58,7 @@ public class TripService {
             @Value("${penedomove.trip.reminder-before:10m}") Duration reminderBefore,
             @Value("${penedomove.payment.time-to-pay:30m}") Duration paymentTime) {
         this.bookings= bookings;
+        this.bookingRules= bookingRules;
         this.trips= trips;
         this.accounts= accounts;
         this.vehicles= vehicles;
@@ -68,15 +72,36 @@ public class TripService {
     }
 
     /** Starts the trip of the user's booking at the given hub, the one where the user is. */
-    @Transactional
     public Trip start(String email, String hubCode) {
+        return start(email, hubCode, null);
+    }
+
+    /**
+     * Starts a trip at the given hub, the one where the user is. With a booking, it is the trip of the booking; the
+     * vehicle code, if given, must be the booked vehicle. Without one, it is an immediate use of the given vehicle,
+     * which must be available there and which the user could book (US8.3).
+     */
+    @Transactional
+    public Trip start(String email, String hubCode, String vehicleCode) {
         var hub= required(hubCode);
         var accountId= accountIdOf(email);
         if (charges.hasOpenCharges(accountId)) {
             throw BookingException.conflict("You have a charge to pay. Pay it before booking or starting a trip.");
         }
-        var booked= bookings.activeOf(accountId)
-                .orElseThrow(() -> BookingException.conflict("You have no active booking. Book a vehicle first."));
+        var chosen= vehicleCode == null || vehicleCode.isBlank() ? null : vehicleCode.strip();
+        var active= bookings.activeOf(accountId);
+        if (active.isEmpty()) {
+            if (chosen == null) {
+                throw BookingException.conflict(
+                        "You have no active booking. Book a vehicle, or choose an available vehicle to use now.");
+            }
+            return startWithoutBooking(email, hub, chosen);
+        }
+        var booked= active.get();
+        if (chosen != null && !chosen.equals(booked.vehicleCode())) {
+            throw BookingException.conflict("You have booked vehicle %s. Use it, or cancel the booking first."
+                    .formatted(booked.vehicleCode()));
+        }
         var vehicle= vehicles.lock(booked.vehicleCode()).orElseThrow();
         var booking= bookings.lockIfActive(booked.id())
                 .orElseThrow(() -> BookingException.conflict("You have no active booking. Book a vehicle first."));
@@ -95,6 +120,24 @@ public class TripService {
         bookings.close(booking.id(), BookingStatus.STARTED, now);
         vehicles.startTrip(vehicle, email, now);
         trips.add(trip);
+        return trip;
+    }
+
+    private Trip startWithoutBooking(String email, String hub, String vehicleCode) {
+        var eligible= bookingRules.eligible(email, vehicleCode);
+        var vehicle= eligible.vehicle();
+        if (!hub.equals(vehicle.hubCode())) {
+            throw BookingException.conflict("The vehicle is not at this hub. It is at %s.".formatted(vehicle.hubCode()));
+        }
+        var now= clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var trip= new Trip(UUID.randomUUID().toString(), eligible.account().id(), null, vehicle.code(),
+                eligible.rules().id(), eligible.profile(), vehicle.hubCode(), TripStatus.ACTIVE, now, null, null, null);
+        vehicles.startTrip(vehicle, email, now);
+        try {
+            trips.add(trip);
+        } catch (DuplicateKeyException e) {
+            throw BookingException.conflict("You already have an active booking or trip.");
+        }
         return trip;
     }
 

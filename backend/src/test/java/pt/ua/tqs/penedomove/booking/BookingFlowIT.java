@@ -3,13 +3,16 @@ package pt.ua.tqs.penedomove.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -202,6 +205,65 @@ class BookingFlowIT {
 
         assertThat(bookingStatus()).isEqualTo("ACTIVE");
         assertThat(state(vehicle)).isEqualTo("RESERVED");
+    }
+
+    @Test
+    void aBookingForLaterKeepsTheVehicleUntil20MinutesAfterItsStart() throws Exception {
+        // Testa: AC1 da US8.3 (BR6), reserva antecipada pela API e base de dados reais.
+        // Como: a utilizadora reserva para daqui a 3 horas.
+        // Espera: 201; reserva com início e fim guardados; o veículo fica RESERVED já; a verificação não a expira.
+        var start= Instant.now().plus(Duration.ofHours(3)).truncatedTo(ChronoUnit.SECONDS);
+
+        mvc.perform(post("/api/user/bookings").with(csrf()).with(user(email).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vehicleCode\":\"%s\",\"startAt\":\"%s\"}".formatted(vehicle, start)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.startAt").value(start.toString()));
+
+        assertThat(state(vehicle)).isEqualTo("RESERVED");
+        var stored= jdbc.sql("SELECT EXTRACT(EPOCH FROM start_at)::bigint || ' ' || EXTRACT(EPOCH FROM hold_until - start_at) FROM booking WHERE account_id = ?")
+                .params(UUID.fromString(accountId)).query(String.class).single();
+        assertThat(stored).isEqualTo(start.getEpochSecond() + " 1200.000000");
+        bookings.expireEndedHolds();
+        assertThat(bookingStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void cancellingInTimeIsFreeAndOffersTheVehicleAgain() throws Exception {
+        // Testa: AC3 da US8.3 (BR5), cancelamento grátis.
+        // Como: reserva para daqui a 1 hora; a utilizadora cancela.
+        // Espera: 200 com taxa 0; reserva CANCELLED; veículo AVAILABLE; nenhuma charge; pode reservar de novo.
+        var start= Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
+        mvc.perform(post("/api/user/bookings").with(csrf()).with(user(email).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vehicleCode\":\"%s\",\"startAt\":\"%s\"}".formatted(vehicle, start)))
+                .andExpect(status().isCreated());
+
+        mvc.perform(delete("/api/user/bookings/current").with(csrf()).with(user(email).roles("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fee").value(0));
+
+        assertThat(bookingStatus()).isEqualTo("CANCELLED");
+        assertThat(state(vehicle)).isEqualTo("AVAILABLE");
+        assertThat(jdbc.sql("SELECT count(*) FROM charge WHERE account_id = ?")
+                .params(UUID.fromString(accountId)).query(Integer.class).single()).isZero();
+        book(email, vehicle).andExpect(status().isCreated());
+    }
+
+    @Test
+    void cancellingAnImmediateBookingChargesTheNoShowFee() throws Exception {
+        // Testa: BR5 numa reserva para agora.
+        // Como: a utilizadora reserva para agora e cancela logo.
+        // Espera: 200 com taxa 4.00; charge NO_SHOW PENDING e evento NoShowCharged.
+        book(email, vehicle).andExpect(status().isCreated());
+
+        mvc.perform(delete("/api/user/bookings/current").with(csrf()).with(user(email).roles("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fee").value(4.00));
+
+        assertThat(jdbc.sql("SELECT kind || ' ' || status || ' ' || amount FROM charge WHERE account_id = ?")
+                .params(UUID.fromString(accountId)).query(String.class).single()).isEqualTo("NO_SHOW PENDING 4.00");
+        assertThat(events.stream(NoShowCharged.class)).hasSize(1);
     }
 
     @Test

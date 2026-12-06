@@ -122,11 +122,23 @@ class VehicleUseTest {
     }
 
     @Test
-    void onlyAReservedVehicleStartsATrip() {
-        // Testa: proteção contra iniciar a viagem num veículo não reservado.
-        // Como: EB-001 AVAILABLE.
+    void anAvailableVehicleStartsAnImmediateUse() {
+        // Testa: US8.3, uso imediato de um veículo disponível, sem reserva.
+        // Como: EB-001 AVAILABLE no HUB-01.
+        // Espera: IN_USE a partir de AVAILABLE, com causa TRIP, e o veículo deixa o hub.
+        use.startTrip(vehicle(VehicleState.AVAILABLE, 80), "emma@example.com", NOW);
+
+        verify(registry).recordChange("EB-001", VehicleState.AVAILABLE, VehicleState.IN_USE, "HUB-01",
+                "emma@example.com", StateChangeCause.TRIP, NOW);
+        verify(registry).leaveHub("EB-001");
+    }
+
+    @Test
+    void aVehicleInMaintenanceStartsNoTrip() {
+        // Testa: proteção contra iniciar a viagem num veículo que não está reservado nem disponível.
+        // Como: EB-001 MAINTENANCE.
         // Espera: erro e o veículo não sai do hub.
-        assertThatThrownBy(() -> use.startTrip(vehicle(VehicleState.AVAILABLE, 80), "emma@example.com", NOW))
+        assertThatThrownBy(() -> use.startTrip(vehicle(VehicleState.MAINTENANCE, 80), "emma@example.com", NOW))
                 .isInstanceOf(IllegalStateException.class);
         verify(registry, never()).leaveHub(any());
     }

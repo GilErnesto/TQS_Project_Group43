@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
@@ -53,6 +55,7 @@ class TripServiceTest {
             TripStatus.ACTIVE, NOW_MICROS.minus(Duration.ofMinutes(30)), null, null, null);
 
     private BookingRepository bookings;
+    private BookingService bookingRules;
     private TripRepository trips;
     private VehicleUse vehicles;
     private ChargeRepository charges;
@@ -63,13 +66,14 @@ class TripServiceTest {
     @BeforeEach
     void setUp() {
         bookings= mock(BookingRepository.class);
+        bookingRules= mock(BookingService.class);
         trips= mock(TripRepository.class);
         var accounts= mock(AccountRepository.class);
         vehicles= mock(VehicleUse.class);
         charges= mock(ChargeRepository.class);
         notifications= mock(NotificationRepository.class);
         events= mock(ApplicationEventPublisher.class);
-        service= new TripService(bookings, trips, accounts, vehicles, charges, notifications, events,
+        service= new TripService(bookings, bookingRules, trips, accounts, vehicles, charges, notifications, events,
                 Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(10), Duration.ofMinutes(10), Duration.ofMinutes(30));
         given(accounts.findByEmail(EMMA)).willReturn(Optional.of(ACCOUNT));
         given(bookings.activeOf("a1")).willReturn(Optional.of(BOOKING));
@@ -132,12 +136,101 @@ class TripServiceTest {
     @Test
     void withoutABookingNoTripStarts() {
         // Testa: AC1, só quem reservou inicia a viagem.
-        // Como: a Emma não tem reserva ativa.
-        // Espera: 409.
+        // Como: a Emma não tem reserva ativa nem escolhe um veículo.
+        // Espera: 409 a explicar as duas opções.
         given(bookings.activeOf("a1")).willReturn(Optional.empty());
 
-        refused(() -> service.start(EMMA, "HUB-01"), HttpStatus.CONFLICT, "You have no active booking. Book a vehicle first.");
+        refused(() -> service.start(EMMA, "HUB-01"), HttpStatus.CONFLICT,
+                "You have no active booking. Book a vehicle, or choose an available vehicle to use now.");
         verify(trips, never()).add(any());
+    }
+
+    @Test
+    void withoutABookingAnAvailableVehicleCanBeUsedNow() {
+        // Testa: AC2 da US8.3, uso imediato sem reserva.
+        // Como: a Emma não tem reserva; EB-001 AVAILABLE no HUB-01 passa as regras de reserva; ela está no HUB-01.
+        // Espera: viagem ACTIVE sem reserva, com o rule set em vigor e o perfil dela; o veículo entra em uso.
+        given(bookings.activeOf("a1")).willReturn(Optional.empty());
+        var vehicle= new RegisteredVehicle("EB-002", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", VehicleState.AVAILABLE, 80, NOW);
+        given(bookingRules.eligible(EMMA, "EB-002"))
+                .willReturn(new BookingService.Eligible(ACCOUNT, vehicle, UserProfile.RESIDENT, RULES));
+
+        var trip= service.start(EMMA, "HUB-01", " EB-002 ");
+
+        assertThat(trip.bookingId()).isNull();
+        assertThat(trip.vehicleCode()).isEqualTo("EB-002");
+        assertThat(trip.ruleSetId()).isEqualTo("r1");
+        assertThat(trip.profile()).isEqualTo(UserProfile.RESIDENT);
+        assertThat(trip.startedAt()).isEqualTo(NOW_MICROS);
+        verify(vehicles).startTrip(vehicle, EMMA, NOW_MICROS);
+        verify(trips).add(trip);
+        verify(bookings, never()).close(any(), any(), any());
+    }
+
+    @Test
+    void anImmediateUseStartsOnlyAtTheVehiclesHub() {
+        // Testa: uso imediato noutro hub.
+        // Como: EB-002 está no HUB-01; a Emma diz estar no HUB-02.
+        // Espera: 409 com o hub certo; o veículo não muda.
+        given(bookings.activeOf("a1")).willReturn(Optional.empty());
+        var vehicle= new RegisteredVehicle("EB-002", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", VehicleState.AVAILABLE, 80, NOW);
+        given(bookingRules.eligible(EMMA, "EB-002"))
+                .willReturn(new BookingService.Eligible(ACCOUNT, vehicle, UserProfile.TOURIST, RULES));
+
+        refused(() -> service.start(EMMA, "HUB-02", "EB-002"), HttpStatus.CONFLICT,
+                "The vehicle is not at this hub. It is at HUB-01.");
+        verify(vehicles, never()).startTrip(any(), any(), any());
+    }
+
+    @Test
+    void anImmediateUseFollowsTheBookingRules() {
+        // Testa: o uso imediato segue as regras da reserva (pagamento, perfil, bateria, BR7).
+        // Como: as regras de reserva recusam o veículo.
+        // Espera: a mesma recusa e nenhuma viagem.
+        given(bookings.activeOf("a1")).willReturn(Optional.empty());
+        given(bookingRules.eligible(EMMA, "EB-002"))
+                .willThrow(BookingException.conflict("The vehicle's battery is too low to book it."));
+
+        refused(() -> service.start(EMMA, "HUB-01", "EB-002"), HttpStatus.CONFLICT,
+                "The vehicle's battery is too low to book it.");
+        verify(trips, never()).add(any());
+    }
+
+    @Test
+    void anImmediateUseThatLosesTheRaceIsRefusedClearly() {
+        // Testa: dois usos imediatos do mesmo veículo ao mesmo tempo.
+        // Como: a base de dados recusa a segunda viagem ativa.
+        // Espera: 409 com mensagem clara.
+        given(bookings.activeOf("a1")).willReturn(Optional.empty());
+        var vehicle= new RegisteredVehicle("EB-002", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", VehicleState.AVAILABLE, 80, NOW);
+        given(bookingRules.eligible(EMMA, "EB-002"))
+                .willReturn(new BookingService.Eligible(ACCOUNT, vehicle, UserProfile.TOURIST, RULES));
+        willThrow(new DuplicateKeyException("trip_active_account_idx")).given(trips).add(any());
+
+        refused(() -> service.start(EMMA, "HUB-01", "EB-002"), HttpStatus.CONFLICT,
+                "You already have an active booking or trip.");
+    }
+
+    @Test
+    void withABookingOnlyTheBookedVehicleCanBeUsed() {
+        // Testa: BR7, com reserva não se usa outro veículo.
+        // Como: a Emma reservou EB-001 e pede EB-002.
+        // Espera: 409 a indicar o veículo reservado.
+        refused(() -> service.start(EMMA, "HUB-01", "EB-002"), HttpStatus.CONFLICT,
+                "You have booked vehicle EB-001. Use it, or cancel the booking first.");
+        verify(bookingRules, never()).eligible(any(), any());
+    }
+
+    @Test
+    void namingTheBookedVehicleStartsTheTripOfTheBooking() {
+        // Testa: o código do veículo reservado é aceite.
+        // Como: a Emma reservou EB-001 e pede EB-001.
+        // Espera: a viagem da reserva.
+        vehicle(VehicleState.RESERVED, "HUB-01");
+
+        var trip= service.start(EMMA, "HUB-01", "EB-001");
+
+        assertThat(trip.bookingId()).isEqualTo("b1");
     }
 
     @Test

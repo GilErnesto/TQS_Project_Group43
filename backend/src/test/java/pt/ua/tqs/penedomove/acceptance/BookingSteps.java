@@ -83,8 +83,8 @@ public class BookingSteps {
         assertThat(result.getResponse().getStatus()).isEqualTo(HttpStatus.CREATED.value());
         var body= body(result);
         assertThat((String) JsonPath.read(body, "$.status")).isEqualTo("ACTIVE");
-        var bookedAt= Instant.parse(JsonPath.read(body, "$.bookedAt"));
-        assertThat(Instant.parse((String) JsonPath.read(body, "$.holdUntil"))).isEqualTo(bookedAt.plus(Duration.ofMinutes(minutes)));
+        var startAt= Instant.parse(JsonPath.read(body, "$.startAt"));
+        assertThat(Instant.parse((String) JsonPath.read(body, "$.holdUntil"))).isEqualTo(startAt.plus(Duration.ofMinutes(minutes)));
     }
 
     @Then("the booking is refused with the message {string}")

@@ -41,7 +41,7 @@ class TripControllerTest {
         // Testa: POST /api/user/trips inicia a viagem no hub indicado.
         // Como: a Emma está no HUB-01; o service devolve a viagem t1.
         // Espera: 201 com o veículo, o hub e a hora de início, e sem valores ainda.
-        given(service.start(EMMA, "HUB-01")).willReturn(ACTIVE);
+        given(service.start(EMMA, "HUB-01", null)).willReturn(ACTIVE);
 
         mvc.perform(post("/api/user/trips").with(csrf()).with(user(EMMA).roles("USER"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"hubCode\":\"HUB-01\"}"))
@@ -52,6 +52,19 @@ class TripControllerTest {
                 .andExpect(jsonPath("$.startHubCode").value("HUB-01"))
                 .andExpect(jsonPath("$.startedAt").value("2026-12-06T10:00:00Z"))
                 .andExpect(jsonPath("$.finalAmount").isEmpty());
+    }
+
+    @Test
+    void anImmediateUseSendsTheVehicle() throws Exception {
+        // Testa: US8.3, uso imediato sem reserva pela API.
+        // Como: a Emma envia {hubCode, vehicleCode}.
+        // Espera: o service recebe o veículo; 201.
+        given(service.start(EMMA, "HUB-01", "EB-001")).willReturn(ACTIVE);
+
+        mvc.perform(post("/api/user/trips").with(csrf()).with(user(EMMA).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"hubCode\":\"HUB-01\",\"vehicleCode\":\"EB-001\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicleCode").value("EB-001"));
     }
 
     @Test

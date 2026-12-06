@@ -66,9 +66,12 @@ public class VehicleUse {
         return registry.lockHub(hubCode.toUpperCase(Locale.ROOT));
     }
 
-    /** The trip starts: the reserved vehicle is in use and leaves its hub, freeing its space. */
+    /**
+     * The trip starts: the vehicle, reserved for a booking or available for an immediate use, is in use and leaves its
+     * hub, freeing its space.
+     */
     public void startTrip(RegisteredVehicle vehicle, String riderEmail, Instant at) {
-        if (vehicle.state() != VehicleState.RESERVED) {
+        if (vehicle.state() != VehicleState.RESERVED && vehicle.state() != VehicleState.AVAILABLE) {
             throw new IllegalStateException("A %s vehicle cannot start a trip".formatted(vehicle.state()));
         }
         change(vehicle, VehicleState.IN_USE, riderEmail, StateChangeCause.TRIP, at);

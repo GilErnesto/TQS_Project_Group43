@@ -52,6 +52,8 @@ public class BookingService {
     private final Clock clock;
     private final Duration hold;
     private final Duration paymentTime;
+    private final Duration maxAdvance;
+    private final Duration freeCancellation;
 
     BookingService(
             BookingRepository bookings,
@@ -64,7 +66,9 @@ public class BookingService {
             ApplicationEventPublisher events,
             Clock clock,
             @Value("${penedomove.booking.hold:20m}") Duration hold,
-            @Value("${penedomove.payment.time-to-pay:30m}") Duration paymentTime) {
+            @Value("${penedomove.payment.time-to-pay:30m}") Duration paymentTime,
+            @Value("${penedomove.booking.max-advance:24h}") Duration maxAdvance,
+            @Value("${penedomove.booking.free-cancellation:15m}") Duration freeCancellation) {
         this.bookings= bookings;
         this.accounts= accounts;
         this.residents= residents;
@@ -76,15 +80,52 @@ public class BookingService {
         this.clock= clock;
         this.hold= hold;
         this.paymentTime= paymentTime;
+        this.maxAdvance= maxAdvance;
+        this.freeCancellation= freeCancellation;
+    }
+
+    /** Books the vehicle for the user from now (US8.1). */
+    public Booking book(String email, String vehicleCode) {
+        return book(email, vehicleCode, null);
     }
 
     /**
-     * Books the vehicle for the user. The user needs a payment method, must not owe money (BR8) and must not have
-     * another booking or trip; the vehicle must be available, with enough battery, and of a type the user's profile
-     * may use at its client.
+     * Books the vehicle for the user from the given start time, or from now if it is null. The start time can be at
+     * most 24 hours ahead and not in the past (BR6). The vehicle is reserved at once and held until the start time
+     * plus the hold time (BR4). The user needs a payment method, must not owe money (BR8) and must not have another
+     * booking or trip (BR7); the vehicle must be available, with enough battery, and of a type the user's profile may
+     * use at its client.
      */
     @Transactional
-    public Booking book(String email, String vehicleCode) {
+    public Booking book(String email, String vehicleCode, Instant startAt) {
+        // Postgres keeps microseconds: the answer must show the instants that are stored.
+        var now= clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var start= startAt == null ? now : startAt.truncatedTo(ChronoUnit.MICROS);
+        if (start.isBefore(now)) {
+            throw BookingException.invalid("The start time cannot be in the past.");
+        }
+        if (start.isAfter(now.plus(maxAdvance))) {
+            throw BookingException.invalid("A vehicle can be booked at most %d hours in advance."
+                    .formatted(maxAdvance.toHours()));
+        }
+        var eligible= eligible(email, vehicleCode);
+        var vehicle= eligible.vehicle();
+        var booking= new Booking(UUID.randomUUID().toString(), eligible.account().id(), vehicle.code(), vehicle.hubCode(),
+                eligible.rules().id(), eligible.profile(), BookingStatus.ACTIVE, start, start.plus(hold));
+        vehicles.reserve(vehicle, email, now);
+        try {
+            bookings.add(booking);
+        } catch (DuplicateKeyException e) {
+            throw BookingException.conflict("You already have an active booking or trip.");
+        }
+        return booking;
+    }
+
+    /**
+     * Checks that the user may take the vehicle now, by booking it or by starting an immediate use (US8.3), and
+     * locks the vehicle row until the end of the caller's transaction.
+     */
+    Eligible eligible(String email, String vehicleCode) {
         if (vehicleCode == null || vehicleCode.isBlank()) {
             throw BookingException.invalid("The vehicle code is required.");
         }
@@ -102,17 +143,36 @@ public class BookingService {
         requireBookable(vehicle, profile);
         var rules= bookings.currentRuleSet(vehicle.clientId())
                 .orElseThrow(() -> BookingException.conflict("The vehicle's client has not set its rules of use yet."));
-        // Postgres keeps microseconds: the answer must show the instants that are stored.
+        return new Eligible(account, vehicle, profile, rules);
+    }
+
+    /**
+     * Cancels the user's active booking and offers the vehicle again. Free up to 15 minutes before the start time; a
+     * later cancellation is charged the no-show fee (BR5), as a pending charge announced by {@link NoShowCharged}.
+     *
+     * @return the cancelled booking and the fee charged, zero if the cancellation was free
+     */
+    @Transactional
+    public Cancellation cancel(String email) {
+        var accountId= accountOf(email).id();
+        var active= bookings.activeOf(accountId)
+                .orElseThrow(() -> BookingException.notFound("You have no active booking."));
+        var vehicle= vehicles.lock(active.vehicleCode());
+        var booking= bookings.lockIfActive(active.id())
+                .orElseThrow(() -> BookingException.notFound("You have no active booking."));
         var now= clock.instant().truncatedTo(ChronoUnit.MICROS);
-        var booking= new Booking(UUID.randomUUID().toString(), account.id(), vehicle.code(), vehicle.hubCode(),
-                rules.id(), profile, BookingStatus.ACTIVE, now, now.plus(hold));
-        vehicles.reserve(vehicle, email, now);
-        try {
-            bookings.add(booking);
-        } catch (DuplicateKeyException e) {
-            throw BookingException.conflict("You already have an active booking or trip.");
+        bookings.close(booking.id(), BookingStatus.CANCELLED, now);
+        vehicle.ifPresent(v -> vehicles.release(v, now));
+        if (Duration.between(now, booking.startAt()).compareTo(freeCancellation) >= 0) {
+            return new Cancellation(booking.id(), booking.vehicleCode(), now, BigDecimal.ZERO);
         }
-        return booking;
+        var fee= bookings.ruleSet(booking.ruleSetId()).map(RuleSet::noShowFee).orElse(BigDecimal.ZERO);
+        if (fee.signum() > 0) {
+            var chargeId= charges.add(new NewCharge(accountId, ChargeKind.NO_SHOW, null, booking.id(), fee, now,
+                    now.plus(paymentTime)));
+            events.publishEvent(new NoShowCharged(booking.id(), accountId, chargeId, fee));
+        }
+        return new Cancellation(booking.id(), booking.vehicleCode(), now, fee);
     }
 
     @Transactional(readOnly= true)
@@ -196,6 +256,10 @@ public class BookingService {
         if (!vehicles.permitted(vehicle, profile)) {
             throw BookingException.conflict("Your profile cannot use this type of vehicle at this client.");
         }
+    }
+
+    /** What {@link #eligible} checked: who takes the vehicle, which one, as which profile and under which rules. */
+    record Eligible(Account account, RegisteredVehicle vehicle, UserProfile profile, RuleSet rules) {
     }
 
     UserProfile profileFor(Account account, RegisteredVehicle vehicle) {

@@ -118,6 +118,34 @@ class TripFlowIT {
     }
 
     @Test
+    void anAvailableVehicleCanBeUsedWithoutABooking() throws Exception {
+        // Testa: AC2 da US8.3, uso imediato de ponta a ponta.
+        // Como: outro veículo disponível no hub de partida; um segundo utilizador, com meio de pagamento e sem
+        // reserva, usa-o já e termina no hub de destino.
+        // Espera: 201, viagem sem reserva, veículo IN_USE fora do hub; ao terminar paga como uma viagem normal.
+        var other= fixtures.user();
+        fixtures.paymentMethod(other);
+        var otherEmail= Fixtures.emailOf(other);
+        var free= fixtures.vehicle(client, start, "E_SCOOTER", "AVAILABLE");
+
+        mvc.perform(post("/api/user/trips").with(csrf()).with(user(otherEmail).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"hubCode\":\"%s\",\"vehicleCode\":\"%s\"}".formatted(start, free)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vehicleCode").value(free));
+
+        var row= jdbc.sql("""
+                        SELECT coalesce(t.booking_id::text, '-') || ' ' || v.state || ' ' || coalesce(v.hub_id::text, '-')
+                        FROM trip t JOIN vehicle v ON v.id = t.vehicle_id WHERE t.account_id = ?""")
+                .params(UUID.fromString(other)).query(String.class).single();
+        assertThat(row).isEqualTo("- IN_USE -");
+        mvc.perform(post("/api/user/trips/current/end").with(csrf()).with(user(otherEmail).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"hubCode\":\"%s\"}".formatted(destination)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.billedMinutes").value(1));
+    }
+
+    @Test
     void overtimeBeyondTheGracePeriodIsChargedAtTheOvertimeRate() throws Exception {
         // Testa: AC5, BR2 com os valores do rule set (máximo 120 min, tolerância 10, 0.40 €/min extra).
         // Como: a viagem dura 135 minutos.
