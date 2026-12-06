@@ -24,6 +24,10 @@ public interface VehicleRegistry {
 
     void recordManualChange(String code, VehicleState from, VehicleState to, String hubCode, String changedBy, Instant at);
 
+    void recordChange(
+            String code, VehicleState from, VehicleState to, String hubCode, String changedBy, StateChangeCause cause,
+            Instant at);
+
     List<VehicleHistoryEntry> history(String code);
 
     record HubSlot(String hubCode, String clientId, int capacity, long vehicles) {

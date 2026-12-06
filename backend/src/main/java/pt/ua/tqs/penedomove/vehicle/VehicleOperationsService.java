@@ -14,14 +14,17 @@ class VehicleOperationsService {
     private static final Set<VehicleState> NOT_MOVABLE= Set.of(VehicleState.RESERVED, VehicleState.IN_USE, VehicleState.RETIRED);
 
     private final VehicleRegistry registry;
+    private final OpenTickets openTickets;
     private final Clock clock;
     private final int minimumBattery;
 
     VehicleOperationsService(
             VehicleRegistry registry,
+            OpenTickets openTickets,
             Clock clock,
             @Value("${penedomove.vehicle.minimum-battery-percent:20}") int minimumBattery) {
         this.registry= registry;
+        this.openTickets= openTickets;
         this.clock= clock;
         this.minimumBattery= minimumBattery;
     }
@@ -30,6 +33,9 @@ class VehicleOperationsService {
     RegisteredVehicle changeState(String adminEmail, String code, VehicleState target) {
         var vehicle= locked(code);
         var next= VehicleLifecycle.manualChange(vehicle.state(), target, vehicle.batteryPercent(), minimumBattery);
+        if (vehicle.state() == VehicleState.MAINTENANCE && openTickets.hasOpenTicket(vehicle.code())) {
+            throw new VehicleUnderRepairException();
+        }
         var now= clock.instant();
         registry.changeState(vehicle.code(), next, now);
         registry.recordManualChange(vehicle.code(), vehicle.state(), next, vehicle.hubCode(), adminEmail, now);
