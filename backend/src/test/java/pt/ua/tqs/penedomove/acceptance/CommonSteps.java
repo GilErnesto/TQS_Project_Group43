@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.cucumber.java.en.Given;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -47,10 +48,19 @@ public class CommonSteps {
 
     @Given("I am logged in as a user")
     public void iAmLoggedInAsAUser() throws Exception {
-        var email= "user-" + UUID.randomUUID() + "@acceptance.test";
+        logIn(Role.USER);
+    }
+
+    @Given("I am logged in as a technician")
+    public void iAmLoggedInAsATechnician() throws Exception {
+        logIn(Role.TECHNICIAN);
+    }
+
+    private void logIn(Role role) throws Exception {
+        var email= role.name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID() + "@acceptance.test";
         var accountId= UUID.randomUUID().toString();
-        accounts.add(new Account(accountId, "Acceptance User", email, encoder.encode(PASSWORD),
-                Role.USER, null, AccountStatus.ACTIVE));
+        accounts.add(new Account(accountId, "Acceptance " + role, email, encoder.encode(PASSWORD),
+                role, null, AccountStatus.ACTIVE));
         scenario.accountId(accountId);
         var result= mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, PASSWORD)))
@@ -88,6 +98,14 @@ public class CommonSteps {
         var hub= vehicle.hub();
         telemetry.handle(new TelemetryReading(
                 vehicle.code(), Instant.now(), battery, hub.lat(), hub.lon(), hub.code(), true, null));
+    }
+
+    @Given("the {vehicleType} at {string} reports the fault {string}")
+    public void theVehicleAtReportsTheFault(VehicleType type, String hubAlias, String faultCode) {
+        var vehicle= scenario.onlyVehicle(type, hubAlias);
+        var hub= vehicle.hub();
+        telemetry.handle(new TelemetryReading(
+                vehicle.code(), Instant.now(), 90, hub.lat(), hub.lon(), hub.code(), true, faultCode));
     }
 
     private void addHub(String alias, String clientId, double lat, double lon) {
