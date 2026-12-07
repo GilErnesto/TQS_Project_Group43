@@ -109,7 +109,7 @@ class BookingServiceTest {
         // Espera: reserva ACTIVE de turista feita agora (em microssegundos), guardada até 20 min depois, com o rule set atual; o veículo fica reservado.
         var vehicle= vehicle(VehicleState.AVAILABLE, 80);
 
-        var booking= service.book(EMMA, " EB-001 ");
+        var booking= service.book(EMMA, " EB-001 ", null);
 
         assertThat(booking.id()).isNotBlank();
         assertThat(booking.accountId()).isEqualTo("a1");
@@ -271,7 +271,7 @@ class BookingServiceTest {
         var vehicle= vehicle(VehicleState.AVAILABLE, 80);
         given(residents.isApprovedResident("a1", "c1")).willReturn(true);
 
-        var booking= service.book(EMMA, "EB-001");
+        var booking= service.book(EMMA, "EB-001", null);
 
         assertThat(booking.profile()).isEqualTo(UserProfile.RESIDENT);
         verify(vehicles).permitted(vehicle, UserProfile.RESIDENT);
@@ -284,7 +284,7 @@ class BookingServiceTest {
         // Testa: pedido sem código de veículo.
         // Como: código nulo, vazio ou só com espaços.
         // Espera: 400 e nada é reservado.
-        refused(() -> service.book(EMMA, code), HttpStatus.BAD_REQUEST, "The vehicle code is required.");
+        refused(() -> service.book(EMMA, code, null), HttpStatus.BAD_REQUEST, "The vehicle code is required.");
         verify(bookings, never()).add(any());
     }
 
@@ -295,7 +295,7 @@ class BookingServiceTest {
         // Espera: 409 com a mensagem do pagamento; o veículo nem é bloqueado.
         given(charges.hasOpenCharges("a1")).willReturn(true);
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
                 "You have a charge to pay. Pay it before booking or starting a trip.");
         verify(vehicles, never()).lock(anyString());
     }
@@ -307,7 +307,7 @@ class BookingServiceTest {
         // Espera: 409 a pedir um meio de pagamento.
         given(paymentMethods.hasValidPaymentMethod("a1")).willReturn(false);
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "Add a payment method before booking a vehicle.");
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT, "Add a payment method before booking a vehicle.");
         verify(bookings, never()).add(any());
     }
 
@@ -318,7 +318,7 @@ class BookingServiceTest {
         // Espera: 409 e nada é reservado.
         given(bookings.activeOf("a1")).willReturn(Optional.of(booking(NOW.plusSeconds(60))));
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "You already have an active booking or trip.");
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT, "You already have an active booking or trip.");
         verify(vehicles, never()).lock(anyString());
     }
 
@@ -329,7 +329,7 @@ class BookingServiceTest {
         // Espera: 409.
         given(bookings.hasActiveTrip("a1")).willReturn(true);
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "You already have an active booking or trip.");
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT, "You already have an active booking or trip.");
     }
 
     @Test
@@ -339,7 +339,7 @@ class BookingServiceTest {
         // Espera: 404.
         given(vehicles.lock("EB-999")).willReturn(Optional.empty());
 
-        refused(() -> service.book(EMMA, "EB-999"), HttpStatus.NOT_FOUND, "Vehicle not found.");
+        refused(() -> service.book(EMMA, "EB-999", null), HttpStatus.NOT_FOUND, "Vehicle not found.");
     }
 
     @ParameterizedTest
@@ -350,7 +350,7 @@ class BookingServiceTest {
         // Espera: 409 com a mensagem clara e o veículo não é alterado.
         vehicle(state, 80);
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
                 "The vehicle is not available. Someone else may have just booked it.");
         verify(vehicles, never()).reserve(any(), any(), any());
     }
@@ -363,7 +363,7 @@ class BookingServiceTest {
         given(vehicles.lock("EB-001")).willReturn(Optional.of(
                 new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Bike", "c1", null, VehicleState.AVAILABLE, 80, NOW)));
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
                 "The vehicle is not available. Someone else may have just booked it.");
     }
 
@@ -374,7 +374,7 @@ class BookingServiceTest {
         // Espera: 409 sobre a bateria.
         vehicle(VehicleState.AVAILABLE, 19);
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "The vehicle's battery is too low to book it.");
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT, "The vehicle's battery is too low to book it.");
     }
 
     @Test
@@ -384,7 +384,7 @@ class BookingServiceTest {
         // Espera: a reserva é feita.
         vehicle(VehicleState.AVAILABLE, 20);
 
-        assertThat(service.book(EMMA, "EB-001").status()).isEqualTo(BookingStatus.ACTIVE);
+        assertThat(service.book(EMMA, "EB-001", null).status()).isEqualTo(BookingStatus.ACTIVE);
     }
 
     @Test
@@ -395,7 +395,7 @@ class BookingServiceTest {
         var vehicle= vehicle(VehicleState.AVAILABLE, 80);
         given(vehicles.permitted(vehicle, UserProfile.TOURIST)).willReturn(false);
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
                 "Your profile cannot use this type of vehicle at this client.");
     }
 
@@ -407,7 +407,7 @@ class BookingServiceTest {
         vehicle(VehicleState.AVAILABLE, 80);
         given(bookings.currentRuleSet("c1")).willReturn(Optional.empty());
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT,
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
                 "The vehicle's client has not set its rules of use yet.");
     }
 
@@ -419,7 +419,7 @@ class BookingServiceTest {
         vehicle(VehicleState.AVAILABLE, 80);
         willThrow(new DuplicateKeyException("booking_active_account_idx")).given(bookings).add(any());
 
-        refused(() -> service.book(EMMA, "EB-001"), HttpStatus.CONFLICT, "You already have an active booking or trip.");
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT, "You already have an active booking or trip.");
     }
 
     @Test

@@ -49,7 +49,7 @@ public class BookingSteps {
     public void someoneElseHasBooked(VehicleType type, String hubAlias) {
         var other= scenario.fixtures().user();
         scenario.fixtures().paymentMethod(other);
-        bookings.book(Fixtures.emailOf(other), scenario.onlyVehicle(type, hubAlias).code());
+        bookings.book(Fixtures.emailOf(other), scenario.onlyVehicle(type, hubAlias).code(), null);
     }
 
     @Given("I have booked the {vehicleType} at {string}")

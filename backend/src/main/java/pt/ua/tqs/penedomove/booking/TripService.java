@@ -71,11 +71,6 @@ public class TripService {
         this.paymentTime= paymentTime;
     }
 
-    /** Starts the trip of the user's booking at the given hub, the one where the user is. */
-    public Trip start(String email, String hubCode) {
-        return start(email, hubCode, null);
-    }
-
     /**
      * Starts a trip at the given hub, the one where the user is. With a booking, it is the trip of the booking; the
      * vehicle code, if given, must be the booked vehicle. Without one, it is an immediate use of the given vehicle,
