@@ -84,11 +84,6 @@ public class BookingService {
         this.freeCancellation= freeCancellation;
     }
 
-    /** Books the vehicle for the user from now (US8.1). */
-    public Booking book(String email, String vehicleCode) {
-        return book(email, vehicleCode, null);
-    }
-
     /**
      * Books the vehicle for the user from the given start time, or from now if it is null. The start time can be at
      * most 24 hours ahead and not in the past (BR6). The vehicle is reserved at once and held until the start time

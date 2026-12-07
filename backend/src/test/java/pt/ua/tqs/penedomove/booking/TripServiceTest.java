@@ -107,7 +107,7 @@ class TripServiceTest {
         // Espera: viagem ACTIVE com a reserva, o rule set e o perfil dela, iniciada agora; reserva STARTED; veículo em uso.
         var vehicle= vehicle(VehicleState.RESERVED, "HUB-01");
 
-        var trip= service.start(EMMA, " hub-01 ");
+        var trip= service.start(EMMA, " hub-01 ", null);
 
         assertThat(trip.status()).isEqualTo(TripStatus.ACTIVE);
         assertThat(trip.accountId()).isEqualTo("a1");
@@ -129,7 +129,7 @@ class TripServiceTest {
         // Testa: pedido sem hub.
         // Como: hub nulo ou vazio, ao iniciar e ao terminar.
         // Espera: 400.
-        refused(() -> service.start(EMMA, hub), HttpStatus.BAD_REQUEST, "The hub code is required.");
+        refused(() -> service.start(EMMA, hub, null), HttpStatus.BAD_REQUEST, "The hub code is required.");
         refused(() -> service.end(EMMA, hub), HttpStatus.BAD_REQUEST, "The hub code is required.");
     }
 
@@ -140,7 +140,7 @@ class TripServiceTest {
         // Espera: 409 a explicar as duas opções.
         given(bookings.activeOf("a1")).willReturn(Optional.empty());
 
-        refused(() -> service.start(EMMA, "HUB-01"), HttpStatus.CONFLICT,
+        refused(() -> service.start(EMMA, "HUB-01", null), HttpStatus.CONFLICT,
                 "You have no active booking. Book a vehicle, or choose an available vehicle to use now.");
         verify(trips, never()).add(any());
     }
@@ -241,7 +241,7 @@ class TripServiceTest {
         vehicle(VehicleState.RESERVED, "HUB-01");
         given(bookings.lockIfActive("b1")).willReturn(Optional.empty());
 
-        refused(() -> service.start(EMMA, "HUB-01"), HttpStatus.CONFLICT, "You have no active booking. Book a vehicle first.");
+        refused(() -> service.start(EMMA, "HUB-01", null), HttpStatus.CONFLICT, "You have no active booking. Book a vehicle first.");
     }
 
     @Test
@@ -254,7 +254,7 @@ class TripServiceTest {
                 NOW_MICROS.minus(Duration.ofMinutes(20)), NOW_MICROS);
         given(bookings.lockIfActive("b1")).willReturn(Optional.of(ended));
 
-        refused(() -> service.start(EMMA, "HUB-01"), HttpStatus.CONFLICT, "Your booking has expired.");
+        refused(() -> service.start(EMMA, "HUB-01", null), HttpStatus.CONFLICT, "Your booking has expired.");
         verify(vehicles, never()).startTrip(any(), any(), any());
     }
 
@@ -265,7 +265,7 @@ class TripServiceTest {
         // Espera: 409 a dizer onde está o veículo.
         vehicle(VehicleState.RESERVED, "HUB-01");
 
-        refused(() -> service.start(EMMA, "HUB-02"), HttpStatus.CONFLICT, "The vehicle is not at this hub. It is at HUB-01.");
+        refused(() -> service.start(EMMA, "HUB-02", null), HttpStatus.CONFLICT, "The vehicle is not at this hub. It is at HUB-01.");
     }
 
     @Test
@@ -275,7 +275,7 @@ class TripServiceTest {
         // Espera: 409 a pedir outra reserva.
         vehicle(VehicleState.MAINTENANCE, "HUB-01");
 
-        refused(() -> service.start(EMMA, "HUB-01"), HttpStatus.CONFLICT,
+        refused(() -> service.start(EMMA, "HUB-01", null), HttpStatus.CONFLICT,
                 "The vehicle can no longer be used. Book another vehicle.");
     }
 
@@ -286,7 +286,7 @@ class TripServiceTest {
         // Espera: 409.
         given(charges.hasOpenCharges("a1")).willReturn(true);
 
-        refused(() -> service.start(EMMA, "HUB-01"), HttpStatus.CONFLICT,
+        refused(() -> service.start(EMMA, "HUB-01", null), HttpStatus.CONFLICT,
                 "You have a charge to pay. Pay it before booking or starting a trip.");
     }
 
