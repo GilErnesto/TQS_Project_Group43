@@ -58,6 +58,7 @@ jobs:
           path: |
             backend/target/surefire-reports/TEST-*.xml
             backend/target/failsafe-reports/TEST-*.xml
+            backend/target/cucumber-reports/cucumber.json
           retention-days: 1
 
       - uses: actions/upload-artifact@v7
@@ -130,6 +131,8 @@ jobs:
       XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
       XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Require Xray settings
         run: |
           if [ -z "$XRAY_CLIENT_ID" ] || [ -z "$XRAY_CLIENT_SECRET" ]; then
@@ -149,6 +152,8 @@ jobs:
           import glob, xml.etree.ElementTree as ET
           root = ET.Element('testsuites')
           for f in sorted(glob.glob('results/**/*.xml', recursive=True)):
+              if f.endswith('CucumberIT.xml'):
+                  continue  # sent as Cucumber results by the next step
               r = ET.parse(f).getroot()
               root.extend([r] if r.tag == 'testsuite' else r.findall('testsuite'))
           ET.ElementTree(root).write('junit.xml', encoding='utf-8', xml_declaration=True)
@@ -163,6 +168,15 @@ jobs:
           curl -sSf -H "Content-Type: text/xml" -H "Authorization: Bearer $token" \
             --data-binary @junit.xml \
             "https://xray.cloud.getxray.app/api/v2/import/execution/junit?projectKey=SCRUM"
+
+      - name: Import Gherkin features and Cucumber results into Xray
+        run: |
+          report=$(find results -name cucumber.json | head -1)
+          if [ -z "$report" ]; then
+            echo "::warning::No Cucumber report found, nothing sent"
+            exit 0
+          fi
+          python3 .github/scripts/xray_cucumber.py backend/src/test/resources/features "$report" SCRUM
 
   images:
     needs: [build, simulator]
