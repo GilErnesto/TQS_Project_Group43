@@ -3,13 +3,15 @@ package pt.ua.tqs.penedomove.acceptance;
 import io.cucumber.java.ParameterType;
 import java.util.Locale;
 import pt.ua.tqs.penedomove.maintenance.Severity;
+import pt.ua.tqs.penedomove.maintenance.Urgency;
 import pt.ua.tqs.penedomove.vehicle.UserProfile;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
 import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
 /**
  * Readable names for domain values in feature files: "e-bike" for E_BIKE, "in-use" for IN_USE, "tourist" for TOURIST,
- * "blocking" for BLOCKING. A typo in a feature file then fails as an undefined step instead of reaching the database.
+ * "blocking" for BLOCKING,
+ * "due soon" for DUE_SOON. A typo in a feature file then fails as an undefined step instead of reaching the database.
  */
 public class ParameterTypes {
 
@@ -31,6 +33,12 @@ public class ParameterTypes {
     @ParameterType("blocking|minor")
     public Severity severity(String name) {
         return Severity.valueOf(constantName(name));
+    }
+
+    /** The urgencies that are highlighted; a ticket that is not highlighted is ON_TRACK. */
+    @ParameterType("overdue|due soon")
+    public Urgency highlight(String name) {
+        return Urgency.valueOf(constantName(name.replace(' ', '-')));
     }
 
     static String readable(VehicleType type) {

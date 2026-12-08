@@ -1,5 +1,7 @@
 package pt.ua.tqs.penedomove.maintenance;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 interface TicketRepository {
@@ -11,4 +13,22 @@ interface TicketRepository {
     void add(MaintenanceTicket ticket, String openedBy);
 
     Optional<MaintenanceTicket> find(String id);
+
+    /** The OPEN and ASSIGNED tickets of every client, soonest deadline first. */
+    List<TicketSummary> openTickets();
+
+    /** The ticket with what the lists show about it, whatever its status. */
+    Optional<TicketSummary> summary(String id);
+
+    /** Locks the ticket row until the end of the transaction; empty if there is no such ticket. */
+    Optional<LockedTicket> lock(String id);
+
+    /**
+     * Makes the ticket ASSIGNED to {@code toTechnicianId} and records the change; {@code fromTechnicianId} is the
+     * previous technician or null, {@code author} the email of who made the change.
+     */
+    void assign(String ticketId, String fromTechnicianId, String toTechnicianId, String author, Instant at);
+
+    /** The changes of the ticket's technician, oldest first. */
+    List<TicketAssignment> assignments(String ticketId);
 }

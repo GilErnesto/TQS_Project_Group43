@@ -56,6 +56,11 @@ public class CommonSteps {
         logIn(Role.TECHNICIAN);
     }
 
+    @Given("I am logged in as an admin")
+    public void iAmLoggedInAsAnAdmin() throws Exception {
+        logIn(Role.ADMIN);
+    }
+
     private void logIn(Role role) throws Exception {
         var email= role.name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID() + "@acceptance.test";
         var accountId= UUID.randomUUID().toString();

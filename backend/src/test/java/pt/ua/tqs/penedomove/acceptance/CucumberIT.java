@@ -16,7 +16,7 @@ import org.junit.platform.suite.api.Suite;
 @IncludeEngines("cucumber")
 @SelectClasspathResource("features")
 @ConfigurationParameter(key= GLUE_PROPERTY_NAME, value= "pt.ua.tqs.penedomove.acceptance")
-@ConfigurationParameter(key= PLUGIN_PROPERTY_NAME, value= "summary")
+@ConfigurationParameter(key= PLUGIN_PROPERTY_NAME, value= "summary, json:target/cucumber-reports/cucumber.json")
 @ConfigurationParameter(key= JUNIT_PLATFORM_NAMING_STRATEGY_PROPERTY_NAME, value= "long")
 public class CucumberIT {
 }
