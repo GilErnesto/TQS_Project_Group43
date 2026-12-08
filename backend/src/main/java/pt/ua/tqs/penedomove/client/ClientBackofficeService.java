@@ -20,6 +20,10 @@ import pt.ua.tqs.penedomove.kpi.SlaReport;
 import pt.ua.tqs.penedomove.kpi.SlaService;
 import pt.ua.tqs.penedomove.kpi.UsageKpiService;
 import pt.ua.tqs.penedomove.kpi.UsageKpis;
+import pt.ua.tqs.penedomove.maintenance.ClientTicket;
+import pt.ua.tqs.penedomove.maintenance.ClientTicketDetail;
+import pt.ua.tqs.penedomove.maintenance.OrganisationTickets;
+import pt.ua.tqs.penedomove.maintenance.TicketStatus;
 import pt.ua.tqs.penedomove.resident.ResidentRequest;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.vehicle.FleetFilter;
@@ -37,6 +41,7 @@ class ClientBackofficeService {
     private final UsageKpiService kpis;
     private final SlaService sla;
     private final KpiExportService exports;
+    private final OrganisationTickets tickets;
 
     ClientBackofficeService(
             AccountRepository accounts,
@@ -45,7 +50,8 @@ class ClientBackofficeService {
             ResidentService residents,
             UsageKpiService kpis,
             SlaService sla,
-            KpiExportService exports) {
+            KpiExportService exports,
+            OrganisationTickets tickets) {
         this.accounts= accounts;
         this.vehicles= vehicles;
         this.hubs= hubs;
@@ -53,6 +59,15 @@ class ClientBackofficeService {
         this.kpis= kpis;
         this.sla= sla;
         this.exports= exports;
+        this.tickets= tickets;
+    }
+
+    List<ClientTicket> tickets(String managerEmail, Set<TicketStatus> only) {
+        return tickets.list(organisationOf(managerEmail), only);
+    }
+
+    ClientTicketDetail ticket(String managerEmail, String ticketId) {
+        return tickets.find(organisationOf(managerEmail), ticketId).orElseThrow(ResourceNotFoundException::new);
     }
 
     List<FleetRow> vehicles(String managerEmail) {

@@ -3,6 +3,7 @@ package pt.ua.tqs.penedomove.maintenance;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 interface TicketRepository {
 
@@ -37,4 +38,10 @@ interface TicketRepository {
 
     /** The changes of the ticket's technician, oldest first. */
     List<TicketAssignment> assignments(String ticketId);
+
+    /** The tickets of the client's vehicles, newest first; only those with one of {@code only}, unless it is empty. */
+    List<ClientTicket> clientTickets(String clientId, Set<TicketStatus> only);
+
+    /** The ticket, if its vehicle belongs to the client. */
+    Optional<ClientTicketDetail> clientTicket(String clientId, String ticketId);
 }

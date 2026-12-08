@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,6 +30,15 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
             JOIN client c ON c.id = v.client_id
             LEFT JOIN hub h ON h.id = t.hub_id
             LEFT JOIN account a ON a.id = t.assignee_id""";
+
+    private static final String CLIENT_TICKET= """
+            SELECT CAST(t.id AS text) AS id, v.code AS vehicle_code, h.code AS hub_code, t.fault_code, t.severity,
+                   t.status, t.opened_at, t.sla_deadline, t.closed_at, t.repair_notes, t.damage_cause,
+                   CASE WHEN t.closed_at IS NULL THEN NULL ELSE t.closed_at <= t.sla_deadline END AS within_sla
+            FROM maintenance_ticket t
+            JOIN vehicle v ON v.id = t.vehicle_id
+            LEFT JOIN hub h ON h.id = t.hub_id
+            WHERE v.client_id = :client""";
 
     private final JdbcClient jdbc;
 
@@ -210,6 +220,51 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
                         account(rs, "by_id", "by_name"),
                         rs.getObject("changed_at", OffsetDateTime.class).toInstant()))
                 .list()).orElse(List.of());
+    }
+
+    @Override
+    public List<ClientTicket> clientTickets(String clientId, Set<TicketStatus> only) {
+        return Uuids.parse(clientId).map(client -> {
+            var statuses= only.stream().map(TicketStatus::name).toList();
+            var query= CLIENT_TICKET + (statuses.isEmpty() ? "" : " AND t.status IN (:statuses)")
+                    + " ORDER BY t.opened_at DESC, t.id";
+            var statement= jdbc.sql(query).param("client", client);
+            if (!statuses.isEmpty()) {
+                statement= statement.param("statuses", statuses);
+            }
+            return statement.query((rs, row) -> clientTicket(rs)).list();
+        }).orElse(List.of());
+    }
+
+    @Override
+    public Optional<ClientTicketDetail> clientTicket(String clientId, String ticketId) {
+        return Uuids.parse(clientId).flatMap(client -> Uuids.parse(ticketId).flatMap(ticket -> jdbc
+                .sql(CLIENT_TICKET + " AND t.id = :id")
+                .param("client", client)
+                .param("id", ticket)
+                .query((rs, row) -> {
+                    var summary= clientTicket(rs);
+                    return new ClientTicketDetail(summary.id(), summary.vehicleCode(), summary.hubCode(),
+                            summary.faultCode(), summary.severity(), summary.status(), summary.openedAt(),
+                            summary.slaDeadline(), summary.closedAt(), summary.closedWithinSla(),
+                            rs.getString("repair_notes"), rs.getString("damage_cause"));
+                })
+                .optional()));
+    }
+
+    private static ClientTicket clientTicket(ResultSet rs) throws SQLException {
+        var closed= rs.getObject("closed_at", OffsetDateTime.class);
+        return new ClientTicket(
+                rs.getString("id"),
+                rs.getString("vehicle_code"),
+                rs.getString("hub_code"),
+                rs.getString("fault_code"),
+                Severity.valueOf(rs.getString("severity")),
+                TicketStatus.valueOf(rs.getString("status")),
+                rs.getObject("opened_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("sla_deadline", OffsetDateTime.class).toInstant(),
+                closed == null ? null : closed.toInstant(),
+                rs.getObject("within_sla", Boolean.class));
     }
 
     private TicketSummary summaryRow(ResultSet rs, int row) throws SQLException {
