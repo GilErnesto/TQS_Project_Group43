@@ -160,6 +160,9 @@ jobs:
           print(len(root), 'test suites merged')
           PY
 
+      - name: Link JUnit tests to their stories
+        run: python3 .github/scripts/xray_link_requirements.py junit.xml .github/xray-requirements.json
+
       - name: Import results into Xray
         run: |
           token=$(curl -sSf -H "Content-Type: application/json" -X POST \

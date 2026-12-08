@@ -1,0 +1,19 @@
+[
+  {"story": "SCRUM-156", "classes": ["telemetry\\.", "vehicle\\.VehicleStateIT$", "vehicle\\.VehicleStateServiceIT$"]},
+  {"story": "SCRUM-157", "classes": ["alert\\."]},
+  {"story": "SCRUM-158", "classes": ["account\\.RegistrationFlowIT$", "account\\.RegistrationServiceIT$", "account\\.AccountControllerTest$"]},
+  {"story": "SCRUM-159", "classes": ["resident\\.", "account\\.ProfileResidentControllerTest$", "vehicle\\.UserVehicle", "client\\.ClientBackoffice"]},
+  {"story": "SCRUM-160", "classes": ["client\\.ClientBackoffice"]},
+  {"story": "SCRUM-161", "classes": ["security\\.LoginFlowIT$", "security\\.AccessControlIT$", "account\\.RoleChange", "account\\.JpaRoleChangeRepositoryIT$", "account\\.AccountUserDetailsServiceIT$"]},
+  {"story": "SCRUM-162", "classes": ["account\\.AccountAdminControllerTest$", "account\\.AccountAdministrationServiceIT$", "account\\.PasswordSetup", "account\\.JpaPasswordSetupTokenRepositoryIT$", "account\\.TokenHashTest$", "security\\.StaffAccountFlowIT$", "mail\\."]},
+  {"story": "SCRUM-44", "classes": ["kpi\\.UsageKpiServiceTest$", "kpi\\.JdbcUsageKpiRepositoryIT$", "kpi\\.KpiPeriodTest$", "client\\.ClientKpiControllerTest$", "client\\.ClientKpiFlowIT$"]},
+  {"story": "SCRUM-45", "classes": ["kpi\\.SlaServiceTest$", "kpi\\.JdbcSlaRepositoryIT$", "kpi\\.KpiPeriodTest$", "client\\.ClientSlaControllerTest$", "client\\.ClientSlaFlowIT$"]},
+  {"story": "SCRUM-46", "classes": ["kpi\\.KpiExportServiceTest$", "kpi\\.CsvKpiWriterTest$", "kpi\\.PdfKpiWriterTest$", "kpi\\.KpiPeriodTest$", "client\\.ClientKpiExportFlowIT$"]},
+  {"story": "SCRUM-170", "classes": ["organisation\\.", "account\\.ClientRemovedListenerTest$"]},
+  {"story": "SCRUM-171", "classes": ["vehicle\\.VehicleRegistration", "vehicle\\.VehicleAdminControllerTest$", "vehicle\\.JdbcVehicleRegistryIT$"]},
+  {"story": "SCRUM-172", "classes": ["hub\\."]},
+  {"story": "SCRUM-173", "classes": ["vehicle\\.Fleet"]},
+  {"story": "SCRUM-174", "classes": ["vehicle\\.VehicleOperations", "vehicle\\.VehicleLifecycleTest$", "vehicle\\.VehicleOptimisticLockIT$"]},
+  {"story": "SCRUM-175", "classes": ["zone\\.", "notification\\."]},
+  {"story": "SCRUM-176", "classes": ["client\\.ClientHubControllerTest$", "client\\.ClientFleetFlowIT$"]}
+]
