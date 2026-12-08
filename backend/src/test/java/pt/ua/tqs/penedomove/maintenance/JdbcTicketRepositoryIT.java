@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -151,5 +152,131 @@ class JdbcTicketRepositoryIT {
         repository.add(ticket, fixtures.technician());
 
         assertThat(repository.openTicketOf(vehicle)).contains(ticket.id());
+    }
+
+    private String admin() {
+        return fixtures.staff("Rui", "ADMIN", "ACTIVE").email();
+    }
+
+    private List<TicketSummary> openOnlyAmong(String... ids) {
+        var mine= List.of(ids);
+        return repository.openTickets().stream().filter(t -> mine.contains(t.id())).toList();
+    }
+
+    @Test
+    void openTicketsOfEveryClientAreOrderedByDeadlineWithoutClosedOnes() {
+        // Testa: US10.2 AC1 na BD, a lista de tickets abertos de todos os clientes por prazo.
+        // Como: dois clientes com um hub cada; tickets BLOCKING com prazo a -1 h (cliente B) e +3 h (A, atribuído), um MINOR a +10 h (B) aberto antes dos outros, e um CLOSED de A com o prazo mais cedo de todos.
+        // Espera: só os três abertos, por prazo ascendente (não pela abertura, que poria o MINOR primeiro), com o nome do cliente, o hub e o técnico do atribuído; o CLOSED não aparece.
+        var now= Instant.now();
+        var clientA= fixtures.client("Penedo " + UUID.randomUUID());
+        var clientB= fixtures.client("Sintra " + UUID.randomUUID());
+        var hubA= fixtures.hub(clientA, 10);
+        var hubB= fixtures.hub(clientB, 10);
+        var closedVehicle= fixtures.vehicle(clientA, hubA, "E_BIKE", "AVAILABLE");
+        fixtures.ticket(closedVehicle, now.minus(Duration.ofDays(30)), now.minus(Duration.ofDays(31)));
+        var tenHours= fixtures.openTicket(fixtures.vehicle(clientB, hubB, "E_SCOOTER", "MAINTENANCE"), "MINOR", now.plus(Duration.ofHours(10)));
+        var threeHoursVehicle= fixtures.vehicle(clientA, hubA, "E_SCOOTER", "MAINTENANCE");
+        var threeHours= fixtures.openTicket(threeHoursVehicle, "BLOCKING", now.plus(Duration.ofHours(3)));
+        var overdue= fixtures.openTicket(fixtures.vehicle(clientB, hubB, "E_BIKE", "MAINTENANCE"), "BLOCKING", now.minus(Duration.ofHours(1)));
+        var ana= fixtures.staff("Ana", "TECHNICIAN", "ACTIVE");
+        repository.assign(threeHours, null, ana.id(), admin(), now);
+        var closed= jdbc.sql("SELECT CAST(t.id AS text) FROM maintenance_ticket t JOIN vehicle v ON v.id = t.vehicle_id WHERE v.code = ?")
+                .params(closedVehicle).query(String.class).single();
+
+        var listed= openOnlyAmong(overdue, threeHours, tenHours, closed);
+
+        assertThat(listed).extracting(TicketSummary::id).containsExactly(overdue, threeHours, tenHours);
+        assertThat(listed).extracting(TicketSummary::clientName)
+                .containsExactly(clientName(clientB), clientName(clientA), clientName(clientB));
+        var assigned= listed.get(1);
+        assertThat(assigned.vehicleCode()).isEqualTo(threeHoursVehicle);
+        assertThat(assigned.hubCode()).isEqualTo(hubA);
+        assertThat(assigned.status()).isEqualTo(TicketStatus.ASSIGNED);
+        assertThat(assigned.assignee()).isEqualTo(new AccountRef(ana.id(), "Ana"));
+        assertThat(listed.get(0).assignee()).isNull();
+        assertThat(listed.get(0).status()).isEqualTo(TicketStatus.OPEN);
+    }
+
+    private String clientName(String clientId) {
+        return jdbc.sql("SELECT name FROM client WHERE id = CAST(? AS uuid)").params(clientId).query(String.class).single();
+    }
+
+    @Test
+    void ticketsWithTheSameDeadlineAreOrderedById() {
+        // Testa: a ordem é estável quando dois tickets têm o mesmo prazo.
+        // Como: dois tickets com o mesmo prazo.
+        // Espera: ordenados pelo id.
+        var deadline= Instant.parse("2031-01-01T00:00:00Z");
+        var first= fixtures.openTicket(fixtures.vehicle(), "BLOCKING", deadline);
+        var second= fixtures.openTicket(fixtures.vehicle(), "BLOCKING", deadline);
+
+        assertThat(openOnlyAmong(first, second)).extracting(TicketSummary::id)
+                .containsExactlyElementsOf(List.of(first, second).stream().sorted().toList());
+    }
+
+    @Test
+    void summaryShowsATicketWhateverItsStatusAndUnknownIdsAreEmpty() {
+        // Testa: summary lê um ticket pelo id, incluindo o deadline, e não falha com ids desconhecidos ou malformados.
+        // Como: um ticket aberto no HUB-01 com prazo conhecido.
+        // Espera: o summary com o veículo, o hub e o prazo; vazio para um UUID novo e para "x".
+        var deadline= Instant.parse("2031-02-01T10:00:00.123456Z");
+        var vehicle= fixtures.vehicle();
+        var id= fixtures.openTicket(vehicle, "BLOCKING", deadline);
+
+        assertThat(repository.summary(id)).get()
+                .extracting(TicketSummary::vehicleCode, TicketSummary::hubCode, TicketSummary::slaDeadline)
+                .containsExactly(vehicle, Fixtures.DEMO_HUB, deadline);
+        assertThat(repository.summary(UUID.randomUUID().toString())).isEmpty();
+        assertThat(repository.summary("x")).isEmpty();
+    }
+
+    @Test
+    void lockReadsTheStatusAndTheAssignee() {
+        // Testa: lock devolve o que a atribuição precisa de saber.
+        // Como: um ticket OPEN, depois atribuído à Ana.
+        // Espera: OPEN sem técnico; depois ASSIGNED com a Ana; vazio para ids desconhecidos ou malformados.
+        var id= fixtures.openTicket(fixtures.vehicle(), "BLOCKING", Instant.parse("2031-01-01T00:00:00Z"));
+        assertThat(repository.lock(id)).contains(new LockedTicket(id, TicketStatus.OPEN, null));
+
+        var ana= fixtures.staff("Ana", "TECHNICIAN", "ACTIVE");
+        repository.assign(id, null, ana.id(), admin(), Instant.now());
+
+        assertThat(repository.lock(id)).contains(new LockedTicket(id, TicketStatus.ASSIGNED, ana.id()));
+        assertThat(repository.lock(UUID.randomUUID().toString())).isEmpty();
+        assertThat(repository.lock("x")).isEmpty();
+    }
+
+    @Test
+    void everyAssignmentIsRecordedWithTheAuthorAndTheTimeInOrder() {
+        // Testa: US10.2 AC3 na BD, cada mudança fica em ticket_assignment com o autor e a hora.
+        // Como: o admin Rui atribui o ticket à Ana e depois passa-o ao Bruno, com horas conhecidas em microssegundos.
+        // Espera: o ticket fica ASSIGNED ao Bruno; o histórico tem as duas mudanças por ordem, de ninguém para a Ana e da Ana para o Bruno, ambas pelo Rui, às horas dadas.
+        var id= fixtures.openTicket(fixtures.vehicle(), "BLOCKING", Instant.parse("2031-01-01T00:00:00Z"));
+        var rui= fixtures.staff("Rui", "ADMIN", "ACTIVE");
+        var ana= fixtures.staff("Ana", "TECHNICIAN", "ACTIVE");
+        var bruno= fixtures.staff("Bruno", "TECHNICIAN", "ACTIVE");
+        var first= Instant.parse("2026-12-06T09:00:00.000001Z");
+        var second= Instant.parse("2026-12-06T09:30:00.123456Z");
+
+        repository.assign(id, null, ana.id(), rui.email(), first);
+        repository.assign(id, ana.id(), bruno.id(), rui.email(), second);
+
+        var ruiRef= new AccountRef(rui.id(), "Rui");
+        var anaRef= new AccountRef(ana.id(), "Ana");
+        assertThat(repository.assignments(id)).containsExactly(
+                new TicketAssignment(null, anaRef, ruiRef, first),
+                new TicketAssignment(anaRef, new AccountRef(bruno.id(), "Bruno"), ruiRef, second));
+        assertThat(repository.lock(id)).contains(new LockedTicket(id, TicketStatus.ASSIGNED, bruno.id()));
+    }
+
+    @Test
+    void ticketWithoutChangesHasAnEmptyHistory() {
+        // Testa: um ticket nunca atribuído não tem histórico.
+        // Como: um ticket OPEN novo.
+        // Espera: lista vazia.
+        var id= fixtures.openTicket(fixtures.vehicle(), "BLOCKING", Instant.parse("2031-01-01T00:00:00Z"));
+
+        assertThat(repository.assignments(id)).isEmpty();
     }
 }
