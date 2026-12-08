@@ -15,6 +15,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class VehicleMaintenanceTest {
@@ -30,11 +31,43 @@ class VehicleMaintenanceTest {
     void setUp() {
         registry= mock(VehicleRegistry.class);
         events= new ArrayList<>();
-        maintenance= new VehicleMaintenance(registry, events::add);
+        maintenance= new VehicleMaintenance(registry, events::add, 20);
     }
 
     private static RegisteredVehicle vehicle(VehicleState state) {
-        return new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Riese 3", "c1", "HUB-01", state, 80, NOW);
+        return vehicle(state, 80);
+    }
+
+    private static RegisteredVehicle vehicle(VehicleState state, int battery) {
+        return new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Riese 3", "c1", "HUB-01", state, battery, NOW);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"20, AVAILABLE", "80, AVAILABLE", "19, UNAVAILABLE", "0, UNAVAILABLE"})
+    void repairedVehicleReturnsToServiceByItsBattery(int battery, VehicleState expected) {
+        // Testa: US10.4 AC2 e BR14, ao fechar o ticket o veículo volta a AVAILABLE, salvo bateria abaixo do mínimo (20%).
+        // Como: EB-001 em MAINTENANCE com 20, 80, 19 e 0% de bateria.
+        // Espera: devolve o estado novo, grava-o e regista MAINTENANCE para esse estado, no HUB-01, causa TICKET, pela Sofia.
+        var next= maintenance.returnToService(vehicle(VehicleState.MAINTENANCE, battery), SOFIA, NOW);
+
+        assertThat(next).isEqualTo(expected);
+        verify(registry).changeState("EB-001", expected, NOW);
+        verify(registry).recordChange(
+                "EB-001", VehicleState.MAINTENANCE, expected, "HUB-01", SOFIA, StateChangeCause.TICKET, NOW);
+        assertThat(events).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value= VehicleState.class, names= {"AVAILABLE", "UNAVAILABLE", "RESERVED", "IN_USE", "RETIRED"})
+    void vehicleNotInMaintenanceIsLeftAsItIsWhenTheTicketCloses(VehicleState state) {
+        // Testa: um veículo que já saiu de MAINTENANCE (por exemplo retirado pelo admin) não muda ao fechar o ticket.
+        // Como: EB-001 em cada um dos outros estados.
+        // Espera: devolve o estado em que está; nenhuma chamada a changeState nem a recordChange.
+        var next= maintenance.returnToService(vehicle(state), SOFIA, NOW);
+
+        assertThat(next).isEqualTo(state);
+        verify(registry, never()).changeState(any(), any(), any());
+        verify(registry, never()).recordChange(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

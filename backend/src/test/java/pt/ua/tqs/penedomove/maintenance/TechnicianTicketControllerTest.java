@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.maintenance;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
@@ -20,9 +21,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import pt.ua.tqs.penedomove.security.SecurityConfig;
+import pt.ua.tqs.penedomove.vehicle.VehicleState;
 
 @WebMvcTest(TechnicianTicketController.class)
 @Import(SecurityConfig.class)
@@ -45,6 +49,67 @@ class TechnicianTicketControllerTest {
 
     @MockitoBean
     private TicketAssignmentService assignments;
+
+    @MockitoBean
+    private TicketClosingService closing;
+
+    private static MockHttpServletRequestBuilder close(String id, String body) {
+        return post("/api/technician/tickets/%s/close".formatted(id)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static MockHttpServletRequestBuilder asSofia(MockHttpServletRequestBuilder request) {
+        return request.with(user(SOFIA).roles("TECHNICIAN"));
+    }
+
+    @Test
+    void closingATicketAnswersWhatWasRecordedAndTheStateOfTheVehicle() throws Exception {
+        // Testa: US10.4, POST /api/technician/tickets/{id}/close.
+        // Como: a técnica Sofia fecha t1 com o que reparou e a causa; o service devolve o ticket fechado.
+        // Espera: 200 com id, estado CLOSED, hora, prazo, closedWithinSla, textos e vehicleState; o service recebe t1, o email dela e o pedido.
+        var closed= new ClosedTicket("t1", "EB-001", TicketStatus.CLOSED, Instant.parse("2026-12-06T09:00:00Z"),
+                Instant.parse("2026-12-06T10:00:00Z"), true, "Replaced the brake pads", "Worn out by use",
+                VehicleState.AVAILABLE);
+        var request= new CloseTicketRequest("Replaced the brake pads", "Worn out by use");
+        given(closing.close("t1", SOFIA, request)).willReturn(closed);
+
+        mvc.perform(asSofia(close("t1", """
+                        {"repairNotes": "Replaced the brake pads", "damageCause": "Worn out by use"}""")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("t1"))
+                .andExpect(jsonPath("$.vehicleCode").value("EB-001"))
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.closedAt").value("2026-12-06T09:00:00Z"))
+                .andExpect(jsonPath("$.slaDeadline").value("2026-12-06T10:00:00Z"))
+                .andExpect(jsonPath("$.closedWithinSla").value(true))
+                .andExpect(jsonPath("$.repairNotes").value("Replaced the brake pads"))
+                .andExpect(jsonPath("$.damageCause").value("Worn out by use"))
+                .andExpect(jsonPath("$.vehicleState").value("AVAILABLE"));
+    }
+
+    @Test
+    void refusedClosingKeepsItsStatusAndMessage() throws Exception {
+        // Testa: um fecho recusado pelo service, aqui um ticket de outro técnico.
+        // Como: o service lança TicketConflictException.
+        // Espera: 409 com {"message"}.
+        given(closing.close(any(), any(), any()))
+                .willThrow(new TicketConflictException("The ticket is assigned to another technician."));
+
+        mvc.perform(asSofia(close("t1", """
+                        {"repairNotes": "x", "damageCause": "y"}""")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The ticket is assigned to another technician."));
+    }
+
+    @Test
+    void closingWithoutABodyIs400() throws Exception {
+        // Testa: um pedido de fecho sem corpo.
+        // Como: POST sem conteúdo.
+        // Espera: 400 e o service não é chamado.
+        mvc.perform(asSofia(post("/api/technician/tickets/t1/close").with(csrf())))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(closing);
+    }
 
     @Test
     void listShowsEveryFieldOfEachTicketInTheServiceOrder() throws Exception {
@@ -103,21 +168,24 @@ class TechnicianTicketControllerTest {
     void otherRolesAreForbiddenOnBothEndpoints(String role) throws Exception {
         // Testa: a área /api/technician/** só deixa entrar técnicos.
         // Como: GET e POST com os outros papéis.
-        // Espera: 403 nos dois e nenhum service é chamado.
+        // Espera: 403 nos três e nenhum service é chamado.
         mvc.perform(get("/api/technician/tickets").with(user("x@penedomove.pt").roles(role)))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/technician/tickets/t1/assign-to-me").with(csrf()).with(user("x@penedomove.pt").roles(role)))
                 .andExpect(status().isForbidden());
-        verifyNoInteractions(board, assignments);
+        mvc.perform(close("t1", "{\"repairNotes\": \"x\", \"damageCause\": \"y\"}").with(user("x@penedomove.pt").roles(role)))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(board, assignments, closing);
     }
 
     @Test
     void withoutASessionBothEndpointsAre401() throws Exception {
         // Testa: pedidos sem sessão.
         // Como: GET e POST anónimos.
-        // Espera: 401 nos dois e nenhum service é chamado.
+        // Espera: 401 nos três e nenhum service é chamado.
         mvc.perform(get("/api/technician/tickets")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/technician/tickets/t1/assign-to-me").with(csrf())).andExpect(status().isUnauthorized());
-        verifyNoInteractions(board, assignments);
+        mvc.perform(close("t1", "{\"repairNotes\": \"x\", \"damageCause\": \"y\"}")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(board, assignments, closing);
     }
 }
