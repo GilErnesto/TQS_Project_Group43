@@ -10,6 +10,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -147,8 +148,7 @@ public class RecurringBookingService {
     public int createDueBookings() {
         var made= 0;
         for (var id : recurring.activeIds()) {
-            Integer count= transactions.execute(status -> createDueBookings(id));
-            made+= count == null ? 0 : count;
+            made+= Objects.requireNonNullElse(transactions.execute(status -> createDueBookings(id)), 0);
         }
         return made;
     }
