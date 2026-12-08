@@ -2,6 +2,7 @@ package pt.ua.tqs.penedomove.acceptance;
 
 import io.cucumber.java.ParameterType;
 import java.util.Locale;
+import pt.ua.tqs.penedomove.maintenance.Billing;
 import pt.ua.tqs.penedomove.maintenance.Severity;
 import pt.ua.tqs.penedomove.maintenance.Urgency;
 import pt.ua.tqs.penedomove.vehicle.UserProfile;
@@ -33,6 +34,11 @@ public class ParameterTypes {
     @ParameterType("blocking|minor")
     public Severity severity(String name) {
         return Severity.valueOf(constantName(name));
+    }
+
+    @ParameterType("free|charged")
+    public Billing billing(String name) {
+        return Billing.valueOf(constantName(name));
     }
 
     /** The urgencies that are highlighted; a ticket that is not highlighted is ON_TRACK. */
