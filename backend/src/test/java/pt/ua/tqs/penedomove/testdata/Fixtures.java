@@ -283,4 +283,45 @@ public final class Fixtures {
     public void battery(String vehicleCode, int percent) {
         jdbc.sql("UPDATE vehicle SET battery_percent = ? WHERE code = ?").params(percent, vehicleCode).update();
     }
+
+    /** An ended trip of the account, with its receipt; the rule set is a past one of the vehicle's client. */
+    public String endedTrip(String accountId, String vehicleCode, String startHubCode, String endHubCode,
+            Instant startedAt, int minutes, String finalAmount) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO trip (id, account_id, vehicle_id, rule_set_id, user_profile, start_hub_id, end_hub_id,
+                                  status, started_at, ended_at, billed_minutes, overtime_minutes, normal_amount,
+                                  overtime_amount, final_amount)
+                SELECT ?, ?, v.id, ?, 'TOURIST', s.id, e.id, 'ENDED', ?, ?, ?, 0, CAST(? AS numeric), 0,
+                       CAST(? AS numeric)
+                FROM vehicle v JOIN hub s ON s.code = ? JOIN hub e ON e.code = ?
+                WHERE v.code = ?""")
+                .params(id, UUID.fromString(accountId), pastRuleSetOf(vehicleCode), Timestamp.from(startedAt),
+                        Timestamp.from(startedAt.plusSeconds(minutes * 60L)), minutes, finalAmount, finalAmount,
+                        startHubCode, endHubCode, vehicleCode)
+                .update();
+        return id.toString();
+    }
+
+    /** An expired booking of the account and its NO_SHOW charge, created at the given time. */
+    public String noShowFee(String accountId, String vehicleCode, String hubCode, Instant chargedAt, String amount,
+            String chargeStatus) {
+        var booking= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO booking (id, account_id, vehicle_id, hub_id, rule_set_id, user_profile, status, start_at,
+                                     hold_until)
+                SELECT ?, ?, v.id, h.id, ?, 'TOURIST', 'EXPIRED', ?, ?
+                FROM vehicle v JOIN hub h ON h.code = ?
+                WHERE v.code = ?""")
+                .params(booking, UUID.fromString(accountId), pastRuleSetOf(vehicleCode),
+                        Timestamp.from(chargedAt.minusSeconds(20 * 60L)), Timestamp.from(chargedAt), hubCode, vehicleCode)
+                .update();
+        jdbc.sql("""
+                INSERT INTO charge (id, account_id, kind, booking_id, amount, status, created_at, due_at)
+                VALUES (?, ?, 'NO_SHOW', ?, CAST(? AS numeric), ?, ?, ?)""")
+                .params(UUID.randomUUID(), UUID.fromString(accountId), booking, amount, chargeStatus,
+                        Timestamp.from(chargedAt), Timestamp.from(chargedAt.plusSeconds(30 * 60L)))
+                .update();
+        return booking.toString();
+    }
 }
