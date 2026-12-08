@@ -142,6 +142,21 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
     }
 
     @Override
+    public void close(String ticketId, String repairNotes, String damageCause, Instant at, boolean withinSla) {
+        jdbc.sql("""
+                        UPDATE maintenance_ticket
+                        SET status = 'CLOSED', closed_at = :at, repair_notes = :notes, damage_cause = :cause,
+                            billing = 'FREE', closed_within_sla = :within, version = version + 1
+                        WHERE id = :id""")
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .param("notes", repairNotes)
+                .param("cause", damageCause)
+                .param("within", withinSla)
+                .param("id", UUID.fromString(ticketId))
+                .update();
+    }
+
+    @Override
     public List<TicketAssignment> assignments(String ticketId) {
         return Uuids.parse(ticketId).map(uuid -> jdbc.sql("""
                         SELECT CAST(f.id AS text) AS from_id, f.name AS from_name,

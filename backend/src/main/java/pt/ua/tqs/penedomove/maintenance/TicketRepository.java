@@ -29,6 +29,8 @@ interface TicketRepository {
      */
     void assign(String ticketId, String fromTechnicianId, String toTechnicianId, String author, Instant at);
 
+    void close(String ticketId, String repairNotes, String damageCause, Instant at, boolean withinSla);
+
     /** The changes of the ticket's technician, oldest first. */
     List<TicketAssignment> assignments(String ticketId);
 }
