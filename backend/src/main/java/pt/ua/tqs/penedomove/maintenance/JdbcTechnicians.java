@@ -28,6 +28,17 @@ class JdbcTechnicians implements Technicians {
     }
 
     @Override
+    public Optional<StaffMember> findByEmail(String email) {
+        return jdbc.sql("""
+                        SELECT CAST(id AS text) AS id, name, role = 'TECHNICIAN' AS technician, status = 'ACTIVE' AS active
+                        FROM account WHERE lower(email) = lower(:email)""")
+                .param("email", email)
+                .query((rs, row) -> new StaffMember(
+                        rs.getString("id"), rs.getString("name"), rs.getBoolean("technician"), rs.getBoolean("active")))
+                .optional();
+    }
+
+    @Override
     public List<AccountRef> active() {
         return jdbc.sql("""
                         SELECT CAST(id AS text) AS id, name FROM account

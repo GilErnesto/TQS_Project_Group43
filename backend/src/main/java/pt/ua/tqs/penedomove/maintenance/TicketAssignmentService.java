@@ -51,6 +51,20 @@ class TicketAssignmentService {
         tickets.assign(ticket.id(), ticket.assigneeId(), technician.id(), author, now);
     }
 
+    @Transactional
+    void take(String ticketId, String technicianEmail) {
+        var ticket= tickets.lock(ticketId).orElseThrow(() -> new TicketNotFoundException("Ticket not found"));
+        if (ticket.status() == TicketStatus.CLOSED) {
+            throw new TicketConflictException("A closed ticket cannot be taken.");
+        }
+        if (ticket.status() == TicketStatus.ASSIGNED) {
+            throw new TicketConflictException("The ticket is already assigned.");
+        }
+        var technician= technicians.findByEmail(technicianEmail)
+                .orElseThrow(() -> new InvalidTicketException("Technician not found."));
+        assign(ticket.id(), technician.id(), technicianEmail);
+    }
+
     List<TicketAssignment> history(String ticketId) {
         var ticket= tickets.find(ticketId).orElseThrow(() -> new TicketNotFoundException("Ticket not found"));
         return tickets.assignments(ticket.id());
