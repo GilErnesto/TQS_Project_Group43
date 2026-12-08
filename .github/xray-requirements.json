@@ -15,5 +15,6 @@
   {"story": "SCRUM-173", "classes": ["vehicle\\.Fleet"]},
   {"story": "SCRUM-174", "classes": ["vehicle\\.VehicleOperations", "vehicle\\.VehicleLifecycleTest$", "vehicle\\.VehicleOptimisticLockIT$"]},
   {"story": "SCRUM-175", "classes": ["zone\\.", "notification\\."]},
-  {"story": "SCRUM-176", "classes": ["client\\.ClientHubControllerTest$", "client\\.ClientFleetFlowIT$"]}
+  {"story": "SCRUM-176", "classes": ["client\\.ClientHubControllerTest$", "client\\.ClientFleetFlowIT$"]},
+  {"story": "SCRUM-179", "classes": ["maintenance\\.TechnicianTicket", "maintenance\\.TicketTakingTest$"]}
 ]
