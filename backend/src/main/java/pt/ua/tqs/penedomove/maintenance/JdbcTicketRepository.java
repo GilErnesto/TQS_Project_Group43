@@ -157,6 +157,41 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
     }
 
     @Override
+    public Optional<ChargedTrip> lastTripBefore(String vehicleCode, Instant before) {
+        return jdbc.sql("""
+                        SELECT CAST(t.id AS text) AS id, CAST(a.id AS text) AS user_id, a.name AS user_name,
+                               t.started_at, t.ended_at
+                        FROM trip t
+                        JOIN vehicle v ON v.id = t.vehicle_id
+                        JOIN account a ON a.id = t.account_id
+                        WHERE v.code = :code AND t.started_at <= :before
+                        ORDER BY t.started_at DESC, t.id
+                        LIMIT 1""")
+                .param("code", vehicleCode)
+                .param("before", before.atOffset(ZoneOffset.UTC))
+                .query((rs, row) -> {
+                    var ended= rs.getObject("ended_at", OffsetDateTime.class);
+                    return new ChargedTrip(
+                            rs.getString("id"),
+                            new AccountRef(rs.getString("user_id"), rs.getString("user_name")),
+                            rs.getObject("started_at", OffsetDateTime.class).toInstant(),
+                            ended == null ? null : ended.toInstant());
+                })
+                .optional();
+    }
+
+    @Override
+    public void markBilling(String ticketId, Billing billing, String chargedTripId) {
+        jdbc.sql("""
+                        UPDATE maintenance_ticket SET billing = :billing, charged_trip_id = :trip, version = version + 1
+                        WHERE id = :id""")
+                .param("billing", billing.name())
+                .param("trip", Uuids.orNull(chargedTripId), Types.OTHER)
+                .param("id", UUID.fromString(ticketId))
+                .update();
+    }
+
+    @Override
     public List<TicketAssignment> assignments(String ticketId) {
         return Uuids.parse(ticketId).map(uuid -> jdbc.sql("""
                         SELECT CAST(f.id AS text) AS from_id, f.name AS from_name,

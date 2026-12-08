@@ -31,6 +31,10 @@ interface TicketRepository {
 
     void close(String ticketId, String repairNotes, String damageCause, Instant at, boolean withinSla);
 
+    Optional<ChargedTrip> lastTripBefore(String vehicleCode, Instant before);
+
+    void markBilling(String ticketId, Billing billing, String chargedTripId);
+
     /** The changes of the ticket's technician, oldest first. */
     List<TicketAssignment> assignments(String ticketId);
 }
