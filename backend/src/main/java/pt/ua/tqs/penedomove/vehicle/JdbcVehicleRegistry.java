@@ -158,6 +158,11 @@ class JdbcVehicleRegistry implements VehicleRegistry {
     }
 
     @Override
+    public void leaveHub(String code) {
+        jdbc.sql("UPDATE vehicle SET hub_id = NULL, version = version + 1 WHERE code = :code").param("code", code).update();
+    }
+
+    @Override
     public void recordManualChange(
             String code, VehicleState from, VehicleState to, String hubCode, String changedBy, Instant at) {
         recordChange(code, from, to, hubCode, changedBy, StateChangeCause.MANUAL, at);

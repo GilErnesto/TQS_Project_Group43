@@ -41,6 +41,13 @@ public final class Fixtures {
                     .params(ruleSet, parts[0], parts[1])
                     .update();
         }
+        // like the demo data: every type costs 0.15 € per minute for every profile
+        jdbc.sql("""
+                INSERT INTO tariff (rule_set_id, vehicle_type, user_profile, price_per_min)
+                SELECT ?, t, p, 0.15
+                FROM unnest(ARRAY['E_BIKE', 'E_SCOOTER']) AS t, unnest(ARRAY['TOURIST', 'RESIDENT']) AS p""")
+                .params(ruleSet)
+                .update();
     }
 
     /**
