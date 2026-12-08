@@ -418,4 +418,116 @@ class JdbcTicketRepositoryIT {
                 .params(ticket).query().singleRow();
         assertThat(free).containsEntry("billing", "FREE").containsEntry("no_trip", true);
     }
+
+    private record Organisation(String clientId, String open, String closedInTime, String closedLate, String other) {
+    }
+
+    private Organisation organisationWithTickets() {
+        var client= fixtures.client("Client tickets " + UUID.randomUUID());
+        var hub= fixtures.hub(client, 10);
+        var otherClient= fixtures.client("Client tickets other " + UUID.randomUUID());
+        var otherHub= fixtures.hub(otherClient, 10);
+        var open= fixtures.vehicle(client, hub, "E_BIKE", "MAINTENANCE");
+        var inTime= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
+        var late= fixtures.vehicle(client, hub, "E_SCOOTER", "AVAILABLE");
+        var other= fixtures.vehicle(otherClient, otherHub, "E_BIKE", "MAINTENANCE");
+        fixtures.openTicket(open, "BLOCKING", Instant.parse("2031-01-01T00:00:00Z"));
+        fixtures.ticket(inTime, Instant.parse("2026-11-05T09:00:00Z"), Instant.parse("2026-11-05T08:00:00Z"));
+        fixtures.ticket(late, Instant.parse("2026-11-10T09:00:00Z"), Instant.parse("2026-11-10T10:00:00Z"));
+        fixtures.openTicket(other, "BLOCKING", Instant.parse("2031-01-01T00:00:00Z"));
+        return new Organisation(client, open, inTime, late, other);
+    }
+
+    private String ticketOf(String vehicle) {
+        return jdbc.sql("""
+                        SELECT CAST(t.id AS text) FROM maintenance_ticket t JOIN vehicle v ON v.id = t.vehicle_id
+                        WHERE v.code = ?""")
+                .params(vehicle).query(String.class).single();
+    }
+
+    @Test
+    void clientTicketsAreOnlyThoseOfTheClientsVehiclesNewestFirstWithTheSlaResult() {
+        // Testa: US10.6, a lista de tickets de uma organização, com estado, prazo e resultado do SLA.
+        // Como: o cliente tem um ticket aberto, um fechado antes do prazo e outro depois; outro cliente tem um ticket aberto.
+        // Espera: só os três do cliente, do aberto mais recentemente para trás; closedWithinSla é nulo, verdadeiro e falso; hub e prazo nos campos certos.
+        var organisation= organisationWithTickets();
+
+        var tickets= repository.clientTickets(organisation.clientId(), java.util.Set.of());
+
+        assertThat(tickets).extracting(ClientTicket::vehicleCode)
+                .containsExactly(organisation.open(), organisation.closedLate(), organisation.closedInTime());
+        assertThat(tickets).extracting(ClientTicket::status)
+                .containsExactly(TicketStatus.OPEN, TicketStatus.CLOSED, TicketStatus.CLOSED);
+        assertThat(tickets).extracting(ClientTicket::closedWithinSla).containsExactly(null, false, true);
+        assertThat(tickets.get(0).hubCode()).isNotNull();
+        assertThat(tickets.get(0).closedAt()).isNull();
+        assertThat(tickets.get(0).slaDeadline()).isEqualTo(Instant.parse("2031-01-01T00:00:00Z"));
+        assertThat(tickets.get(0).faultCode()).isEqualTo("BRAKE");
+        assertThat(tickets.get(0).severity()).isEqualTo(Severity.BLOCKING);
+        assertThat(tickets.get(2).closedAt()).isEqualTo(Instant.parse("2026-11-05T08:00:00Z"));
+    }
+
+    @Test
+    void clientTicketsCanBeFilteredByStatus() {
+        // Testa: o filtro por estado da lista.
+        // Como: os mesmos três tickets, pedidos só OPEN, só CLOSED, e ASSIGNED.
+        // Espera: OPEN dá o aberto, CLOSED dá os dois fechados, ASSIGNED dá nada.
+        var organisation= organisationWithTickets();
+
+        assertThat(repository.clientTickets(organisation.clientId(), java.util.Set.of(TicketStatus.OPEN)))
+                .extracting(ClientTicket::vehicleCode).containsExactly(organisation.open());
+        assertThat(repository.clientTickets(organisation.clientId(), java.util.Set.of(TicketStatus.CLOSED)))
+                .extracting(ClientTicket::vehicleCode).containsExactly(organisation.closedLate(), organisation.closedInTime());
+        assertThat(repository.clientTickets(organisation.clientId(), java.util.Set.of(TicketStatus.ASSIGNED))).isEmpty();
+    }
+
+    @Test
+    void clientWithoutTicketsGetsAnEmptyList() {
+        // Testa: um cliente cujos veículos nunca tiveram ticket.
+        // Como: um cliente novo, sem veículos.
+        // Espera: lista vazia.
+        assertThat(repository.clientTickets(fixtures.client("Client no tickets " + UUID.randomUUID()), java.util.Set.of()))
+                .isEmpty();
+    }
+
+    @Test
+    void clientTicketDetailAddsTheRepairAndTheCauseAndIsScopedToTheClient() {
+        // Testa: o detalhe de um ticket da organização, com as notas e a causa, e o escopo por cliente.
+        // Como: o ticket fechado a tempo recebe notas e causa; pede-se com o cliente certo, com o outro cliente e com ids inválidos.
+        // Espera: o cliente certo recebe o detalhe com notas e causa; o outro cliente, um UUID novo e "x" recebem vazio.
+        var organisation= organisationWithTickets();
+        var ticket= ticketOf(organisation.closedInTime());
+        jdbc.sql("UPDATE maintenance_ticket SET repair_notes = 'Replaced the pads', damage_cause = 'Worn out by use' WHERE id = CAST(? AS uuid)")
+                .params(ticket).update();
+
+        var detail= repository.clientTicket(organisation.clientId(), ticket).orElseThrow();
+
+        assertThat(detail.id()).isEqualTo(ticket);
+        assertThat(detail.vehicleCode()).isEqualTo(organisation.closedInTime());
+        assertThat(detail.status()).isEqualTo(TicketStatus.CLOSED);
+        assertThat(detail.closedWithinSla()).isTrue();
+        assertThat(detail.repairNotes()).isEqualTo("Replaced the pads");
+        assertThat(detail.damageCause()).isEqualTo("Worn out by use");
+        var otherClient= jdbc.sql("""
+                        SELECT CAST(v.client_id AS text) FROM vehicle v WHERE v.code = ?""")
+                .params(organisation.other()).query(String.class).single();
+        assertThat(repository.clientTicket(otherClient, ticket)).isEmpty();
+        assertThat(repository.clientTicket(organisation.clientId(), UUID.randomUUID().toString())).isEmpty();
+        assertThat(repository.clientTicket(organisation.clientId(), "x")).isEmpty();
+    }
+
+    @Test
+    void ticketOfAnOpenRepairHasNoNotesYet() {
+        // Testa: um ticket ainda aberto não tem notas nem causa.
+        // Como: detalhe do ticket aberto do cliente.
+        // Espera: estado OPEN, closedWithinSla e notas nulos.
+        var organisation= organisationWithTickets();
+
+        var detail= repository.clientTicket(organisation.clientId(), ticketOf(organisation.open())).orElseThrow();
+
+        assertThat(detail.status()).isEqualTo(TicketStatus.OPEN);
+        assertThat(detail.closedWithinSla()).isNull();
+        assertThat(detail.repairNotes()).isNull();
+        assertThat(detail.damageCause()).isNull();
+    }
 }
