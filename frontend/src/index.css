@@ -1128,3 +1128,257 @@ a {
     min-height: 24rem;
   }
 }
+
+.stack {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.panel {
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-panel);
+  background: var(--branco);
+}
+
+.panel .panel {
+  padding: 0;
+}
+
+.stack > .button {
+  justify-self: start;
+}
+
+.page-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.manager-main h2 {
+  font-size: 1.5rem;
+}
+
+.back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.client-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.client-box {
+  display: grid;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 1.25rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-panel);
+  background: var(--branco);
+  color: var(--granito);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.client-box:hover {
+  border-color: var(--granito);
+}
+
+.client-name {
+  font-size: var(--text-l);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin: 0.75rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(43, 58, 66, 0.12);
+}
+
+.terms.wide {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.terms dt {
+  color: var(--xisto);
+  font-size: var(--text-s);
+}
+
+.terms dd {
+  margin: 0;
+  font-size: var(--text-l);
+  font-weight: 700;
+}
+
+.rows.panel {
+  padding-block: 0.25rem;
+}
+
+.link-rows {
+  display: grid;
+  margin: 0;
+  list-style: none;
+}
+
+.link-rows:not(.panel) {
+  padding: 0;
+}
+
+.link-rows li + li {
+  border-top: 1px solid rgba(43, 58, 66, 0.12);
+}
+
+.link-rows a {
+  display: grid;
+  gap: 0.125rem;
+  min-height: var(--tap);
+  padding: 0.75rem 0;
+  color: var(--granito);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.link-rows a > :first-child {
+  font-weight: 700;
+}
+
+.link-rows a:hover .num:first-child,
+.link-rows a:hover > .row-main {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.row-actions select {
+  min-height: var(--tap);
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--xisto);
+  border-radius: var(--radius-control);
+  background: var(--branco);
+  color: var(--granito);
+  font: inherit;
+}
+
+.rows details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--xisto);
+  cursor: pointer;
+}
+
+.plain {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.confirm {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--limite);
+  border-radius: var(--radius-control);
+  background: #FAF0F1;
+}
+
+.filters {
+  display: grid;
+  gap: 1rem;
+}
+
+.filters .field {
+  max-width: 24rem;
+}
+
+.map.pick-map {
+  position: relative;
+  height: 16rem;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.zones {
+  display: grid;
+  gap: 1rem;
+}
+
+.map.zone-map {
+  position: relative;
+  height: 20rem;
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+
+.map.zone-map.drawing {
+  cursor: crosshair;
+  outline: 3px solid var(--giesta);
+}
+
+.zone-map .leaflet-top,
+.pick-map .leaflet-top {
+  top: 0;
+}
+
+@media (min-width: 900px) {
+  .detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+
+  .zones {
+    grid-template-columns: minmax(0, 1.3fr) minmax(22rem, 1fr);
+    align-items: start;
+  }
+
+  .map.zone-map {
+    position: sticky;
+    top: 1rem;
+    height: calc(100dvh - 12rem);
+    min-height: 26rem;
+  }
+}
+
+@media (max-width: 899px) {
+  .detail-grid {
+    display: grid;
+    gap: 1rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .manager-nav a {
+    padding: 0 0.4rem;
+  }
+}

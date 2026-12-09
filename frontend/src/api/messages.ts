@@ -55,6 +55,45 @@ const exact: Record<string, string>= {
   'The ticket is already closed.': 'Este ticket já foi fechado.',
   'The ticket must be taken before it is closed.': 'Fique com o ticket antes de o fechar.',
   'The ticket is assigned to another technician.': 'Este ticket está com outro técnico.',
+  'A client with this name already exists': 'Já existe um cliente com este nome.',
+  'Client not found': 'Este cliente já não existe.',
+  'The client still has hubs, vehicles or active bookings':
+    'O cliente ainda tem hubs, veículos ou reservas ativas. Retire-os primeiro.',
+  'Unknown client': 'Este cliente já não existe.',
+  'A hub with this code already exists': 'Já houve um hub com este código. Escolha outro.',
+  'Hub not found': 'Este hub já não existe.',
+  'The capacity cannot be lower than the vehicles at the hub':
+    'A capacidade não pode ficar abaixo dos veículos que estão no hub.',
+  'The hub still has vehicles or active bookings': 'O hub ainda tem veículos ou reservas ativas.',
+  'Unknown hub': 'Este hub já não existe.',
+  'The hub belongs to another client': 'O hub pertence a outro cliente.',
+  'A vehicle with this identifier already exists': 'Já existe um veículo com este código.',
+  'The hub has no free space': 'O hub está cheio.',
+  'The vehicle has an open maintenance ticket and stays in maintenance until the ticket is closed.':
+    'O veículo tem um ticket aberto e fica em manutenção até o ticket fechar.',
+  'The vehicle is already at this hub': 'O veículo já está neste hub.',
+  'Zone not found': 'Esta zona já não existe.',
+  'The area must be a valid GeoJSON Polygon or MultiPolygon':
+    'A área não é válida. Marque pelo menos três pontos, sem as linhas se cruzarem.',
+  'Alert not found': 'Este alerta já não existe.',
+  'The alert is already closed': 'Este alerta já foi fechado.',
+  'Only client manager and technician accounts can be created here':
+    'Aqui só se criam contas de gestor de cliente e de técnico.',
+  'A client manager must be linked to a client': 'Um gestor de cliente precisa de um cliente.',
+  'A technician cannot belong to a client': 'Um técnico não pertence a nenhum cliente.',
+  'An admin cannot deactivate their own account': 'Não pode desativar a sua própria conta.',
+  'The technician is required.': 'Escolha um técnico.',
+  'Technician not found.': 'Este técnico já não existe.',
+  'The account is not a technician.': 'Esta conta não é de técnico.',
+}
+
+const stateWord: Record<string, string>= {
+  AVAILABLE: 'disponível',
+  RESERVED: 'reservado',
+  IN_USE: 'em viagem',
+  UNAVAILABLE: 'com bateria baixa',
+  MAINTENANCE: 'em manutenção',
+  RETIRED: 'fora da frota',
 }
 
 const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
@@ -65,6 +104,12 @@ const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
   [/^The vehicle is not at this hub\. It is at (.+)\.$/,
     m => `O veículo não está neste hub. Está em ${m[1]}.`],
   [/^The vehicle already has an open ticket: .+$/, () => 'Este veículo já tem um ticket aberto.'],
+  [/^A vehicle cannot go from (\w+) to (\w+) by hand$/,
+    m => `Um veículo ${stateWord[m[1]] ?? m[1]} não pode passar a ${stateWord[m[2]] ?? m[2]} à mão.`],
+  [/^A (\w+) vehicle cannot be moved$/, m => `Um veículo ${stateWord[m[1]] ?? m[1]} não pode mudar de hub.`],
+  [/^Unknown client: .+$/, () => 'Este cliente já não existe.'],
+  [/^The email (.+) is already registered$/, m => `O email ${m[1]} já tem conta.`],
+  [/^Account not found: .+$/, () => 'Esta conta já não existe.'],
 ]
 
 export function inPortuguese(message: string): string {

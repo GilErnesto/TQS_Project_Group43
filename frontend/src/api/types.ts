@@ -260,3 +260,110 @@ export interface ResidentRequestView {
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
   requestedAt: string
 }
+
+export type ClientType= 'MUNICIPALITY' | 'PARISH_COUNCIL' | 'TOURISM_COMPANY'
+
+export interface ClientTerms {
+  name: string
+  type: ClientType
+  slaAvailabilityTargetPct: number
+  slaTicketTargetPct: number
+  commissionPct: number
+}
+
+export interface ClientDetails extends ClientTerms {
+  id: string
+}
+
+export type ChangeAction= 'CREATED' | 'UPDATED' | 'REMOVED'
+
+export interface ClientChange {
+  clientId: string
+  action: ChangeAction
+  before: ClientTerms | null
+  after: ClientTerms | null
+  changedBy: string
+  changedAt: string
+}
+
+export interface HubTerms {
+  name: string
+  location: { lat: number; lon: number }
+  capacity: number
+}
+
+export interface AdminHub extends HubTerms {
+  code: string
+  clientId: string
+  vehicles: number
+}
+
+export interface FleetVehicle {
+  code: string
+  type: VehicleType
+  model: string
+  state: VehicleState
+  batteryPercent: number
+  hubCode: string | null
+  clientId: string
+  clientName: string
+  lastReadingAt: string | null
+  telemetryOverdue: boolean
+}
+
+export interface RegisteredVehicle {
+  code: string
+  type: VehicleType
+  model: string
+  clientId: string
+  hubCode: string | null
+  state: VehicleState
+  batteryPercent: number
+  lastReadingAt: string | null
+}
+
+export type StateChangeCause= 'TELEMETRY' | 'BOOKING' | 'TRIP' | 'TICKET' | 'MANUAL'
+
+export interface VehicleHistoryEntry {
+  from: VehicleState
+  to: VehicleState
+  hubCode: string | null
+  cause: StateChangeCause
+  changedBy: string | null
+  changedAt: string
+}
+
+export interface ZoneAlertView {
+  id: string
+  vehicleCode: string
+  userName: string
+  userEmail: string
+  zoneName: string
+  position: { lat: number; lon: number }
+  readingAt: string
+  raisedAt: string
+  status: 'OPEN' | 'CLOSED'
+  closedAt: string | null
+  closeReason: 'RETURNED' | 'ADMIN' | null
+  closedBy: string | null
+}
+
+export interface RoleChange {
+  accountId: string
+  from: Role
+  to: Role
+  author: string
+  at: string
+}
+
+export interface AccountRef {
+  id: string
+  name: string
+}
+
+export interface TicketAssignment {
+  from: AccountRef | null
+  to: AccountRef
+  changedBy: AccountRef
+  changedAt: string
+}

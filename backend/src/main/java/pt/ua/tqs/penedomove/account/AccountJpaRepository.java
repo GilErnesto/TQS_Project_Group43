@@ -12,4 +12,6 @@ interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID> {
     List<AccountEntity> findByClientIdOrderByEmail(UUID clientId);
 
     boolean existsByEmail(String email);
+
+    List<AccountEntity> findAllByOrderByNameAscEmailAsc();
 }
