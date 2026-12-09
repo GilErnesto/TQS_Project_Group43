@@ -118,3 +118,12 @@ def test_unknown_scenario_is_rejected():
 def test_vehicle_count_must_be_positive():
     with pytest.raises(ValueError):
         Fleet(count=0, seed=1, scenario="normal")
+
+
+def test_parked_vehicles_report_the_demo_hub_inside_the_vila_pouca_de_aguiar_zone():
+    readings= Fleet(4, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
+    parked= [r for r in readings if r["hubId"] == "HUB-01"]
+    assert parked
+    for reading in parked:
+        assert 41.40 < reading["position"]["lat"] < 41.60
+        assert -7.78 < reading["position"]["lon"] < -7.50
