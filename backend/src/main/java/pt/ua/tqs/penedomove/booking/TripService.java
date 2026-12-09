@@ -15,6 +15,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.account.AccountRepository;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.notification.NotificationRepository;
 import pt.ua.tqs.penedomove.payment.ChargeKind;
 import pt.ua.tqs.penedomove.payment.ChargeRepository;
@@ -143,6 +144,11 @@ public class TripService {
     @Transactional(readOnly= true)
     public Optional<Trip> current(String email) {
         return trips.activeOf(accountIdOf(email));
+    }
+
+    @Transactional(readOnly= true)
+    public Optional<Location> vehiclePosition(Trip trip) {
+        return vehicles.position(trip.vehicleCode());
     }
 
     @Transactional(readOnly= true)

@@ -1,6 +1,7 @@
 package pt.ua.tqs.penedomove.vehicle;
 
 import java.time.Instant;
+import pt.ua.tqs.penedomove.hub.Location;
 
 public record FleetRow(
         String code,
@@ -11,5 +12,6 @@ public record FleetRow(
         String hubCode,
         String clientId,
         String clientName,
-        Instant lastReadingAt) {
+        Instant lastReadingAt,
+        Location position) {
 }

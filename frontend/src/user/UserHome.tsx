@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api, messageOf } from '../api/client'
 import type { Booking, Cancellation, HubOnMap, Trip, Zone } from '../api/types'
+import { LIVE_EVERY_MS, usePolling } from '../api/usePolling'
 import { useAuth } from '../auth/session'
 import { Drawer, type DrawerSection } from './Drawer'
 import { euros } from './format'
@@ -66,6 +67,11 @@ export function UserHome() {
     }, 60_000)
     return () => clearInterval(timer)
   }, [loadHubs, loadStatus])
+
+  const refreshTrip= useCallback(() => {
+    orNull(api.get<Trip>('/api/user/trips/current')).then(setTrip).catch(() => undefined)
+  }, [])
+  usePolling(refreshTrip, trip ? LIVE_EVERY_MS : null)
 
   const locate= useCallback((center: boolean) => {
     if (!navigator.geolocation) {
@@ -166,19 +172,17 @@ export function UserHome() {
   )
 
   const sections: DrawerSection[]= account ? [
-    { id: 'profile', title: 'Perfil', hint: 'Conta e residência', content: <ProfilePanel account={account} /> },
+    { id: 'profile', title: 'Perfil', content: <ProfilePanel account={account} /> },
     {
       id: 'bookings',
       title: 'Reservas',
-      hint: booking ? 'Uma reserva ativa' : 'Nenhuma ativa',
       content: bookingCard ?? <p className="section">Não tem reservas ativas. Toque num hub no mapa para reservar um veículo.</p>,
     },
-    { id: 'history', title: 'Histórico', hint: 'Viagens por mês', content: <HistoryPanel /> },
-    { id: 'payments', title: 'Pagamentos', hint: 'Cartão ou MB WAY', content: <PaymentPanel /> },
+    { id: 'history', title: 'Histórico', content: <HistoryPanel /> },
+    { id: 'payments', title: 'Pagamentos', content: <PaymentPanel /> },
     {
       id: 'settings',
       title: 'Definições',
-      hint: 'Localização, avisos e sessão',
       content: <SettingsPanel locateOnOpen={locateOnOpen} onLocateOnOpen={changeLocateOnOpen} onLogout={leave} />,
     },
   ] : []
@@ -187,6 +191,7 @@ export function UserHome() {
     <main className="user-home">
       <h1 className="visually-hidden">Mapa de hubs</h1>
       <HubMap hubs={hubList} zones={zones} selected={selected} me={me} focus={focus} showZones={showZones}
+              vehicle={trip?.vehiclePosition ? { code: trip.vehicleCode, position: trip.vehiclePosition } : null}
               onSelect={select} onZoom={setZoom} />
       <div className="top-bar">
         <button ref={menuRef} className="button" type="button" aria-haspopup="dialog"

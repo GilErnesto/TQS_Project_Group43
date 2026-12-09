@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 export interface DrawerSection {
   id: string
   title: string
-  hint: string
   content: ReactNode
 }
 
@@ -49,8 +48,7 @@ export function Drawer({ sections, initial, onClose }: Props) {
               {sections.map(s => (
                 <li key={s.id}>
                   <button type="button" onClick={() => setOpen(s.id)}>
-                    <span>{s.title}</span>
-                    <small>{s.hint}</small>
+                    {s.title}
                   </button>
                 </li>
               ))}

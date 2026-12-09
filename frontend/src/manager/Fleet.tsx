@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, messageOf } from '../api/client'
+import { usePolling } from '../api/usePolling'
+import { DotLegend } from '../map/DotLegend'
+import { withPosition } from '../map/withPosition'
 import type { ClientHub, ClientVehicle, VehicleState } from '../api/types'
 import { Battery } from '../user/Battery'
 import { vehicleName } from '../user/format'
@@ -36,10 +39,11 @@ export function Fleet() {
   const fetchAll= useCallback(() => {
     Promise.all([api.get<ClientHub[]>('/api/client/hubs'), api.get<ClientVehicle[]>('/api/client/vehicles')])
       .then(([hubs, vehicles]) => setLoad({ state: 'ready', hubs, vehicles }))
-      .catch(e => setLoad({ state: 'error', message: messageOf(e) }))
+      .catch(e => setLoad(current => current.state === 'ready' ? current : { state: 'error', message: messageOf(e) }))
   }, [])
 
   useEffect(fetchAll, [fetchAll])
+  usePolling(fetchAll)
 
   function retry() {
     setLoad({ state: 'loading' })
@@ -55,7 +59,8 @@ export function Fleet() {
 
   return (
     <div className="fleet">
-      <FleetMap hubs={hubs} selected={selected} onSelect={setSelected} />
+      <FleetMap hubs={hubs} selected={selected} onSelect={setSelected}
+                outside={withPosition(outside).map(vehicle => ({ code: vehicle.id, state: vehicle.state, position: vehicle.position }))} />
       <div className="fleet-panel">
         {load.state === 'loading' && <p className="muted" role="status">A carregar a frota…</p>}
         {load.state === 'error' && (
@@ -75,6 +80,7 @@ export function Fleet() {
                   ))}
                 </ul>
               )}
+            {outside.length > 0 && <DotLegend still="Parado fora de um hub" />}
             {hub ? (
               <section aria-label={`${hub.name} (${hub.code})`} className="section">
                 <div className="sheet-head">

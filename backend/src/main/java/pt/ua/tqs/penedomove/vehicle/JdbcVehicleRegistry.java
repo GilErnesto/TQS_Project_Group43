@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.persistence.Uuids;
 
 @Repository
@@ -103,7 +104,8 @@ class JdbcVehicleRegistry implements VehicleRegistry {
         var where= conditions.isEmpty() ? "" : "WHERE " + String.join(" AND ", conditions) + "\n";
         return jdbc.sql("""
                         SELECT v.code, v.type, v.model, v.state, v.battery_percent, h.code AS hub_code, v.client_id,
-                               c.name AS client_name, v.last_reading_at
+                               c.name AS client_name, v.last_reading_at,
+                               ST_Y(v.last_position) AS lat, ST_X(v.last_position) AS lon
                         FROM vehicle v
                         JOIN client c ON c.id = v.client_id
                         LEFT JOIN hub h ON h.id = v.hub_id
@@ -120,9 +122,26 @@ class JdbcVehicleRegistry implements VehicleRegistry {
                             rs.getString("hub_code"),
                             rs.getString("client_id"),
                             rs.getString("client_name"),
-                            lastReading == null ? null : lastReading.toInstant());
+                            lastReading == null ? null : lastReading.toInstant(),
+                            position(rs));
                 })
                 .list();
+    }
+
+    @Override
+    public Optional<Location> lastPosition(String code) {
+        return jdbc.sql("""
+                        SELECT ST_Y(last_position) AS lat, ST_X(last_position) AS lon
+                        FROM vehicle WHERE code = :code AND last_position IS NOT NULL""")
+                .param("code", code)
+                .query((rs, row) -> position(rs))
+                .optional();
+    }
+
+    private static Location position(ResultSet rs) throws SQLException {
+        var lat= rs.getObject("lat", Double.class);
+        var lon= rs.getObject("lon", Double.class);
+        return lat == null || lon == null ? null : new Location(lat, lon);
     }
 
     @Override

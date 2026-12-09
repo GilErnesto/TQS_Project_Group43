@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import pt.ua.tqs.penedomove.hub.Location;
 
 /**
  * What bookings and trips (Epic 8) may do to a vehicle. The caller locks the vehicle and decides whether the booking
@@ -29,6 +30,10 @@ public class VehicleUse {
     /** Locks the vehicle row until the end of the caller's transaction. */
     public Optional<RegisteredVehicle> lock(String code) {
         return registry.lock(code.toUpperCase(Locale.ROOT));
+    }
+
+    public Optional<Location> position(String code) {
+        return registry.lastPosition(code.toUpperCase(Locale.ROOT));
     }
 
     /** Below this battery level a vehicle cannot be booked. */
