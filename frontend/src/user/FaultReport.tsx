@@ -5,12 +5,11 @@ import { useAction } from '../api/useAction'
 import { FaultSelect } from '../technician/TicketFields'
 
 interface Props {
-  tripId: string
   vehicleCode: string
   onReported?: (ticket: TicketView) => void
 }
 
-export function FaultReport({ tripId, vehicleCode, onReported }: Props) {
+export function FaultReport({ vehicleCode, onReported }: Props) {
   const { sending, error, run }= useAction()
   const [open, setOpen]= useState(false)
   const [reported, setReported]= useState(false)
@@ -24,14 +23,14 @@ export function FaultReport({ tripId, vehicleCode, onReported }: Props) {
     if (!severity) {
       return
     }
-    run(() => api.post<TicketView>('/api/user/faults', { tripId, faultCode: fault, severity }), ticket => {
+    run(() => api.post<TicketView>('/api/user/faults', { faultCode: fault, severity }), ticket => {
       setReported(true)
       onReported?.(ticket)
     })
   }
 
   if (reported) {
-    return <p role="status">Avaria reportada. A manutenção já foi avisada e o {vehicleCode} fica fora de serviço até ser reparado.</p>
+    return <p role="status">Avaria reportada. A manutenção já foi avisada e o {vehicleCode} fica fora de serviço. Termine a viagem num hub quando puder.</p>
   }
   if (!open) {
     return <button className="button quiet" type="button" onClick={() => setOpen(true)}>Reportar avaria</button>

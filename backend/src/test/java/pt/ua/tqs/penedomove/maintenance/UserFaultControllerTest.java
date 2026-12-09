@@ -32,7 +32,7 @@ class UserFaultControllerTest {
             "t1", "EB-001", "HUB-01", "BRAKE", Severity.BLOCKING, TicketStatus.OPEN,
             Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-02T10:00:00Z"));
     private static final String BODY= """
-            {"tripId":"trip-1","faultCode":"BRAKE","severity":"BLOCKING"}""";
+            {"faultCode":"BRAKE","severity":"BLOCKING"}""";
 
     @Autowired
     private MockMvc mvc;
@@ -46,10 +46,10 @@ class UserFaultControllerTest {
 
     @Test
     void reportingAFaultAnswers201WithTheTicket() throws Exception {
-        // Testa: POST /api/user/faults abre o ticket do veículo da viagem do utilizador.
-        // Como: a Rita envia {tripId, faultCode, severity}; o service devolve o ticket t1.
+        // Testa: POST /api/user/faults abre o ticket do veículo da viagem em curso do utilizador.
+        // Como: a Rita envia {faultCode, severity}; o service devolve o ticket t1.
         // Espera: 201 com o ticket (id, veículo, hub, avaria, gravidade, estado, prazo); o service recebe o email da Rita e o pedido.
-        var request= new FaultReportRequest("trip-1", "BRAKE", Severity.BLOCKING);
+        var request= new FaultReportRequest("BRAKE", Severity.BLOCKING);
         given(service.report(RIDER, request)).willReturn(TICKET);
 
         mvc.perform(report(BODY).with(user(RIDER).roles("USER")))
@@ -64,15 +64,15 @@ class UserFaultControllerTest {
     }
 
     @Test
-    void aTripThatIsNotTheUsersIs404() throws Exception {
-        // Testa: reportar com a viagem de outra pessoa, ou uma que não terminou.
-        // Como: o service lança TicketNotFoundException("Trip not found").
-        // Espera: 404 e {"message": "Trip not found"}.
-        given(service.report(any(), any())).willThrow(new TicketNotFoundException("Trip not found"));
+    void withoutATripInProgressIs404() throws Exception {
+        // Testa: reportar sem ter uma viagem em curso.
+        // Como: o service lança TicketNotFoundException("You have no trip in progress.").
+        // Espera: 404 e {"message": "You have no trip in progress."}.
+        given(service.report(any(), any())).willThrow(new TicketNotFoundException("You have no trip in progress."));
 
         mvc.perform(report(BODY).with(user(RIDER).roles("USER")))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Trip not found"));
+                .andExpect(jsonPath("$.message").value("You have no trip in progress."));
     }
 
     @Test
@@ -94,14 +94,14 @@ class UserFaultControllerTest {
         // Espera: 400 e a mensagem do service.
         given(service.report(any(), any())).willThrow(new InvalidTicketException("The type of fault is required."));
 
-        mvc.perform(report("{\"tripId\":\"trip-1\",\"faultCode\":\"\",\"severity\":\"MINOR\"}")
+        mvc.perform(report("{\"faultCode\":\"\",\"severity\":\"MINOR\"}")
                         .with(user(RIDER).roles("USER")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("The type of fault is required."));
     }
 
     @ParameterizedTest
-    @ValueSource(strings= {"{\"tripId\":\"trip-1\",\"faultCode\":\"BRAKE\",\"severity\":\"HUGE\"}", "{not json", ""})
+    @ValueSource(strings= {"{\"faultCode\":\"BRAKE\",\"severity\":\"HUGE\"}", "{not json", ""})
     void unreadableBodyIs400WithoutCallingTheService(String body) throws Exception {
         // Testa: corpo ilegível (gravidade desconhecida, JSON inválido ou vazio).
         // Como: POST com esse corpo.

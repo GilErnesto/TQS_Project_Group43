@@ -264,6 +264,73 @@ describe('tickets', () => {
     expect(screen.getByText('Fechado fora do prazo')).toBeInTheDocument()
     expect(server.calls.at(-1)?.path).toBe('/api/client/tickets?status=CLOSED')
   })
+
+  const DETAIL= {
+    ...clientTicket({ status: 'CLOSED', closedAt: '2026-12-09T08:00:00Z', closedWithinSla: true }),
+    repairNotes: 'Troquei as pastilhas dos travões.',
+    damageCause: 'Desgaste normal de uso.',
+  }
+
+  function closedServer(detail: Record<string, unknown> | { status: number; body: unknown }= { body: DETAIL }) {
+    return fakeServer({
+      'GET /api/client/tickets': call => ({
+        body: call.path.endsWith('CLOSED') ? [clientTicket({ status: 'CLOSED', closedAt: '2026-12-09T08:00:00Z', closedWithinSla: true })] : [],
+      }),
+      'GET /api/client/tickets/t1': detail as { status?: number; body?: unknown },
+    })
+  }
+
+  test('a closed ticket opens a dialog with what the technician wrote', async () => {
+    const server= closedServer()
+    render(<Tickets now={NOW} />)
+    await screen.findByText('Não há tickets abertos.')
+    await userEvent.click(screen.getByLabelText('Fechados'))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver detalhes do EB-002' }))
+
+    const dialog= await screen.findByRole('dialog', { name: 'Ticket fechado do EB-002' })
+    expect(await within(dialog).findByText('Troquei as pastilhas dos travões.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Desgaste normal de uso.')).toBeInTheDocument()
+    expect(within(dialog).getByText('O que foi reparado')).toBeInTheDocument()
+    expect(within(dialog).getByText('Causa do dano')).toBeInTheDocument()
+    expect(within(dialog).getByText('Fechado dentro do prazo')).toBeInTheDocument()
+    expect(server.calls.at(-1)?.path).toBe('/api/client/tickets/t1')
+  })
+
+  test('Escape closes the dialog and focus goes back to the button', async () => {
+    closedServer()
+    render(<Tickets now={NOW} />)
+    await screen.findByText('Não há tickets abertos.')
+    await userEvent.click(screen.getByLabelText('Fechados'))
+    const button= await screen.findByRole('button', { name: 'Ver detalhes do EB-002' })
+    await userEvent.click(button)
+    await screen.findByRole('dialog', { name: 'Ticket fechado do EB-002' })
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+  })
+
+  test('the dialog says so when the details cannot be loaded', async () => {
+    closedServer({ status: 404, body: { message: 'Ticket not found' } })
+    render(<Tickets now={NOW} />)
+    await screen.findByText('Não há tickets abertos.')
+    await userEvent.click(screen.getByLabelText('Fechados'))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver detalhes do EB-002' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este ticket já não existe.')
+  })
+
+  test('open tickets have no details button', async () => {
+    fakeServer({ 'GET /api/client/tickets': { body: [clientTicket({})] } })
+    render(<Tickets now={NOW} />)
+
+    await screen.findByText('EB-002')
+
+    expect(screen.queryByRole('button', { name: /Ver detalhes/ })).not.toBeInTheDocument()
+  })
 })
 
 const PENDING: ResidentRequestView= {

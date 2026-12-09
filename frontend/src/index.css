@@ -724,6 +724,11 @@ a {
   }
 }
 
+.notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .drawer-head {
   display: flex;
   align-items: center;

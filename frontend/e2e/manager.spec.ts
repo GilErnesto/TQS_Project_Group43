@@ -38,6 +38,11 @@ const SLA= {
   tickets: { due: 4, withinSla: 3, withinSlaPct: 75, belowTarget: true },
 }
 
+const closedTicket= {
+  id: 't9', vehicleCode: 'EB-004', hubCode: 'HUB-02', faultCode: 'BRAKE', severity: 'BLOCKING', status: 'CLOSED',
+  openedAt: '2026-12-08T09:00:00Z', slaDeadline: '2026-12-09T09:00:00Z', closedAt: '2026-12-08T15:30:00Z', closedWithinSla: true,
+}
+
 async function fakeBackend(page: Page) {
   let decided= false
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
@@ -68,7 +73,11 @@ async function fakeBackend(page: Page) {
         { id: 'EB-002', type: 'E_BIKE', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01', lastReadingAt: null, position: null },
         { id: 'ES-003', type: 'E_SCOOTER', state: 'IN_USE', batteryPercent: 63, hubCode: null, lastReadingAt: null, position: { lat: 41.5040, lon: -7.6420 } },
       ])
-      case 'GET /api/client/tickets': return json(route, url.searchParams.get('status') === 'CLOSED' ? [] : [
+      case 'GET /api/client/tickets/t9': return json(route, {
+        ...closedTicket, repairNotes: 'Troquei as pastilhas dos travões e ajustei o cabo.\nTestei numa volta ao hub.',
+        damageCause: 'Desgaste normal de uso.',
+      })
+      case 'GET /api/client/tickets': return json(route, url.searchParams.get('status') === 'CLOSED' ? [closedTicket] : [
         {
           id: 't1', vehicleCode: 'EB-002', hubCode: 'HUB-01', faultCode: 'BRAKE', severity: 'BLOCKING', status: 'ASSIGNED',
           openedAt: new Date(Date.now() - 26 * 3_600_000).toISOString(),
@@ -138,4 +147,28 @@ test('a client manager reads the indicators, the fleet and the tickets, and appr
   await expect(page.getByRole('region', { name: 'Gestores' }).getByText('Carlos Antunes')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-m5-users.png`, fullPage: true })
   await noSidewaysScroll(page)
+})
+
+test('a closed ticket opens a dialog with what the technician wrote', async ({ page }, info) => {
+  await fakeBackend(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Email').fill('carlos@example.com')
+  await page.getByLabel('Palavra-passe').fill('correct-horse')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  await page.getByRole('link', { name: 'Tickets' }).click()
+  await page.getByLabel('Fechados').check()
+
+  const open= page.getByRole('button', { name: 'Ver detalhes do EB-004' })
+  await open.click()
+
+  const dialog= page.getByRole('dialog', { name: 'Ticket fechado do EB-004' })
+  await expect(dialog.getByText('Troquei as pastilhas dos travões e ajustei o cabo.')).toBeVisible()
+  await expect(dialog.getByText('Desgaste normal de uso.')).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-m6-ticket-detail.png` })
+  await noSidewaysScroll(page)
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(open).toBeFocused()
 })
