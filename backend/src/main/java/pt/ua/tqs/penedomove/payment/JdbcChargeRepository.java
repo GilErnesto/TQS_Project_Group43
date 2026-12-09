@@ -74,6 +74,35 @@ class JdbcChargeRepository implements ChargeRepository {
     }
 
     @Override
+    public List<OpenCharge> open(String accountId) {
+        return jdbc.sql("""
+                        SELECT id, kind, trip_id, booking_id, amount, status, created_at, due_at FROM charge
+                        WHERE account_id = :account AND status IN ('PENDING', 'UNPAID')
+                        ORDER BY created_at, id""")
+                .param("account", UUID.fromString(accountId))
+                .query((rs, row) -> new OpenCharge(
+                        rs.getString("id"),
+                        ChargeKind.valueOf(rs.getString("kind")),
+                        rs.getString("trip_id"),
+                        rs.getString("booking_id"),
+                        rs.getBigDecimal("amount"),
+                        ChargeStatus.valueOf(rs.getString("status")),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("due_at", OffsetDateTime.class).toInstant()))
+                .list();
+    }
+
+    @Override
+    public void settle(String chargeId, Instant at) {
+        jdbc.sql("""
+                        UPDATE charge SET status = 'PAID', paid_at = :at
+                        WHERE id = :id AND status IN ('PENDING', 'UNPAID')""")
+                .param("id", UUID.fromString(chargeId))
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
+    @Override
     public List<String> pendingWithoutAttempt(Instant now) {
         return jdbc.sql("""
                         SELECT c.id::text FROM charge c

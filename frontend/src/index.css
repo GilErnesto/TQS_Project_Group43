@@ -653,6 +653,34 @@ a {
   box-shadow: 4px 0 18px rgba(43, 58, 66, 0.2);
 }
 
+.drawer.right {
+  inset: 0 0 0 auto;
+  box-shadow: -4px 0 18px rgba(43, 58, 66, 0.2);
+}
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  margin-left: 0.5rem;
+  padding: 0 0.25rem;
+  border: 2px solid var(--granito);
+  border-radius: 50%;
+  background: var(--giesta);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.charge {
+  gap: 0.75rem;
+}
+
+.pay {
+  display: grid;
+  gap: 0.5rem;
+}
+
 .modal {
   position: fixed;
   inset: auto 0 0 0;
@@ -911,6 +939,17 @@ a {
 
   .drawer {
     animation: drawer-in 180ms ease-out;
+  }
+
+  .drawer.right {
+    animation-name: drawer-in-right;
+  }
+}
+
+@keyframes drawer-in-right {
+  from {
+    transform: translateX(1.5rem);
+    opacity: 0;
   }
 }
 
