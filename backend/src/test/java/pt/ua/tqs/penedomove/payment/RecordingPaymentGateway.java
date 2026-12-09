@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.payment;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.BrokenBarrierException;
@@ -22,7 +23,9 @@ public class RecordingPaymentGateway implements PaymentGateway {
     private final List<String> registered= new CopyOnWriteArrayList<>();
     private final List<String> removed= new CopyOnWriteArrayList<>();
     private volatile CyclicBarrier registrations;
+    private final List<BigDecimal> charged= new CopyOnWriteArrayList<>();
     private volatile boolean failRemovals;
+    private volatile boolean declineCharges;
 
     public RecordingPaymentGateway(PaymentGateway sandbox) {
         this.sandbox= sandbox;
@@ -45,6 +48,23 @@ public class RecordingPaymentGateway implements PaymentGateway {
         }
         sandbox.remove(reference);
         removed.add(reference);
+    }
+
+    @Override
+    public GatewayCharge charge(String reference, BigDecimal amount) {
+        var charge= declineCharges ? new GatewayCharge.Declined() : sandbox.charge(reference, amount);
+        charged.add(amount);
+        return charge;
+    }
+
+    /** Amounts the gateway was asked to charge, in order. */
+    public List<BigDecimal> charged() {
+        return List.copyOf(charged);
+    }
+
+    /** Makes every charge come back declined, as a provider does for a card without funds. */
+    public void declineCharges() {
+        declineCharges= true;
     }
 
     /** References the sandbox accepted, in order. */
@@ -72,8 +92,10 @@ public class RecordingPaymentGateway implements PaymentGateway {
     public void reset() {
         registered.clear();
         removed.clear();
+        charged.clear();
         registrations= null;
         failRemovals= false;
+        declineCharges= false;
     }
 
     private void awaitOtherRegistrations() {

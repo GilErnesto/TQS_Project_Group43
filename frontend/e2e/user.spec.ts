@@ -31,6 +31,8 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
   let booking: unknown= null
   let paymentMethod= !options.noPaymentMethod
   let tripReads= 0
+  let tripEnded= false
+  const charges: Record<string, unknown>[]= []
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request= route.request()
     const path= new URL(request.url()).pathname
@@ -44,7 +46,7 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
       case 'GET /api/user/hubs/map': return json(route, HUBS)
       case 'GET /api/user/zones': return json(route, [ZONE])
       case 'GET /api/user/trips/current': {
-        if (!options.onTrip) {
+        if (!options.onTrip || tripEnded) {
           return json(route, { message: 'You have no trip in progress.' }, 404)
         }
         tripReads+= 1
@@ -55,6 +57,29 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
           normalAmount: null, overtimeAmount: null, finalAmount: null,
           vehiclePosition: { lat: 40.6418 + tripReads * 0.0004, lon: -8.6490 },
         })
+      }
+      case 'POST /api/user/trips/current/end': {
+        tripEnded= true
+        const now= Date.now()
+        charges.push({
+          id: 'c1', kind: 'TRIP', tripId: 't1', bookingId: null, amount: 1.8, status: 'PENDING',
+          createdAt: new Date(now).toISOString(), dueAt: new Date(now + 30 * 60_000).toISOString(),
+        })
+        return json(route, {
+          id: 't1', vehicleCode: 'EB-014', status: 'ENDED', startHubCode: 'HUB-01', endHubCode: request.postDataJSON().hubCode,
+          startedAt: new Date(now - 12 * 60_000).toISOString(), endedAt: new Date(now).toISOString(),
+          billedMinutes: 12, overtimeMinutes: 0, pricePerMinute: 0.15, overtimeRatePerMinute: 0.4,
+          normalAmount: 1.8, overtimeAmount: 0, finalAmount: 1.8,
+        })
+      }
+      case 'GET /api/user/notifications': return json(route, [{
+        id: 'n1', type: 'ZONE_EXIT', message: 'Saiu da zona permitida com o veículo EB-014.',
+        createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), readAt: null,
+      }])
+      case 'GET /api/user/charges': return json(route, charges)
+      case 'POST /api/user/charges/c1/pay': {
+        const paid= charges.splice(0, charges.length)[0]
+        return json(route, { ...paid, status: 'PAID' })
       }
       case 'GET /api/user/payment-method':
         return paymentMethod
@@ -240,4 +265,58 @@ test('during a trip the map shows the rider\'s own vehicle moving', async ({ pag
   expect(after!.y).not.toBe(before!.y)
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-9-own-vehicle.png` })
   await noSidewaysScroll(page)
+})
+
+test('ending a trip offers to pay now, and paying settles the charge', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await expect(page.getByRole('button', { name: 'Centrar em mim' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Terminar viagem' }).click()
+  await page.getByRole('button', { name: 'Terminar aqui' }).click()
+
+  await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-a-receipt-pay.png` })
+  await noSidewaysScroll(page)
+  await page.getByRole('button', { name: /Pagar\s1,80\s€/ }).click()
+
+  await expect(page.getByText('Pagamento feito. Já pode reservar outra vez.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Avisos' })).toBeVisible()
+  await page.getByRole('button', { name: 'Fechar' }).click()
+  await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeHidden()
+})
+
+test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await page.getByRole('button', { name: 'Terminar viagem' }).click()
+  await page.getByRole('button', { name: 'Terminar aqui' }).click()
+  await page.getByRole('button', { name: 'Pagar mais tarde' }).click()
+
+  await expect(page.getByText('Pode pagar mais tarde em Avisos.')).toBeVisible()
+  const notices= page.getByRole('button', { name: 'Avisos, 1 por pagar' })
+  await expect(notices).toBeVisible()
+  const bar= await page.locator('.top-bar').boundingBox()
+  const button= await notices.boundingBox()
+  expect(button!.x + button!.width).toBeGreaterThan(bar!.x + bar!.width - 24)
+
+  await notices.click()
+  const panel= page.getByRole('dialog', { name: 'Avisos' })
+  await expect(panel.getByRole('heading', { name: 'Por pagar' })).toBeVisible()
+  await expect(panel.getByText('Viagem terminada')).toBeVisible()
+  await expect(panel.getByText(/Até pagar, não pode reservar/)).toBeVisible()
+  const drawer= await panel.boundingBox()
+  const viewport= page.viewportSize()!
+  expect(drawer!.x + drawer!.width).toBeGreaterThanOrEqual(viewport.width - 1)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-b-notices-owed.png` })
+  await noSidewaysScroll(page)
+
+  await panel.getByRole('button', { name: /Pagar\s1,80\s€/ }).click()
+  await expect(panel.getByText('Não tem pagamentos em falta.')).toBeVisible()
+
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Avisos', exact: true })).toBeFocused()
 })

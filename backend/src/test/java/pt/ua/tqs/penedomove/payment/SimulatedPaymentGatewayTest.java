@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -118,6 +119,31 @@ class SimulatedPaymentGatewayTest {
     @ValueSource(strings= {"pm_1Q2w3E4r5T6y", "SIM_PM_1", "sim_pm"})
     void referenceThatDoesNotComeFromTheSandboxIsRejected(String reference) {
         assertThatThrownBy(() -> gateway.remove(reference))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Not a payment sandbox reference.");
+    }
+
+    @Test
+    void chargingASandboxMethodIsPaidWithAReferenceThatSaysNothingAboutTheMethod() {
+        // Testa: cobrar um método registado no sandbox.
+        // Como: regista um cartão e cobra 4.50 € à referência devolvida.
+        // Espera: Paid com uma referência "sim_ch_" que não repete a referência do método.
+        var accepted= (Accepted) gateway.register(card("4242424242424242"));
+
+        var charge= gateway.charge(accepted.reference(), new BigDecimal("4.50"));
+
+        assertThat(charge).isInstanceOfSatisfying(GatewayCharge.Paid.class, paid ->
+                assertThat(paid.reference()).startsWith("sim_ch_").doesNotContain(accepted.reference()));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings= {"pm_1Q2w3E4r5T6y", "sim_ch_1"})
+    void chargingAReferenceThatIsNotAMethodOfTheSandboxIsRejected(String reference) {
+        // Testa: cobrar uma referência que não é de um método do sandbox.
+        // Como: cobra nulo, vazio, uma referência de outro fornecedor e uma referência de cobrança.
+        // Espera: IllegalArgumentException.
+        assertThatThrownBy(() -> gateway.charge(reference, BigDecimal.ONE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Not a payment sandbox reference.");
     }
