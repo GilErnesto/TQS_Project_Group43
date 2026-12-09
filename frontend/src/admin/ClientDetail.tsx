@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { api, messageOf } from '../api/client'
-import type { AdminHub, ClientChange, ClientDetails, ClientTerms, FleetVehicle, HubTerms } from '../api/types'
+import type { AdminHub, ClientChange, ClientDetails, ClientTerms, FleetVehicle, HubChange, HubTerms } from '../api/types'
 import { stateName } from '../manager/labels'
 import { dayAndTime, vehicleName } from '../user/format'
 import { ClientForm } from './ClientForm'
@@ -34,6 +34,52 @@ function differences(change: ClientChange): string[] {
   }
   return TERM_NAMES.filter(([key]) => before[key] !== after[key])
     .map(([key, label]) => `${label}: ${termText(before, key)} para ${termText(after, key)}`)
+}
+
+function hubDifferences(change: HubChange): string[] {
+  const { before, after }= change
+  if (!before || !after) {
+    return []
+  }
+  const lines: string[]= []
+  if (before.name !== after.name) {
+    lines.push(`Nome: ${before.name} para ${after.name}`)
+  }
+  if (before.capacity !== after.capacity) {
+    lines.push(`Lugares: ${before.capacity} para ${after.capacity}`)
+  }
+  if (before.location.lat !== after.location.lat || before.location.lon !== after.location.lon) {
+    lines.push('Mudou de sítio no mapa')
+  }
+  return lines
+}
+
+function HubHistory({ code }: { code: string }) {
+  const { resource, reload }= useResource<HubChange[]>(`/api/admin/hub-changes?hubCode=${encodeURIComponent(code)}`)
+  return (
+    <Loading resource={resource} what="o histórico" onRetry={reload}>
+      {resource.state === 'ready' && (
+        <ul className="plain">
+          {resource.data.map(change => (
+            <li key={change.changedAt + change.action}>
+              <span>{actionName[change.action]}</span>, <span className="num">{dayAndTime(change.changedAt)}</span>, por {change.changedBy}
+              {hubDifferences(change).map(line => <span key={line} className="change-line">{line}</span>)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Loading>
+  )
+}
+
+function HubRowHistory({ code }: { code: string }) {
+  const [open, setOpen]= useState(false)
+  return (
+    <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>Histórico de {code}</summary>
+      {open && <HubHistory code={code} />}
+    </details>
+  )
 }
 
 function Hubs({ clientId }: { clientId: string }) {
@@ -95,6 +141,7 @@ function Hubs({ clientId }: { clientId: string }) {
                            warning="Um hub só sai quando não tem veículos nem reservas ativas. O histórico fica."
                            onConfirm={() => remove(hub)} />
                 </div>
+                <HubRowHistory code={hub.code} />
               </li>
             ))}
           </ul>

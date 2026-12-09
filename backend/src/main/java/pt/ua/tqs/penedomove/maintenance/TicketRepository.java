@@ -36,6 +36,9 @@ interface TicketRepository {
 
     void markBilling(String ticketId, Billing billing, String chargedTripId);
 
+    /** The CLOSED tickets of every client, most recently closed first, with the billing decision. */
+    List<ClosedTicketView> closedTickets();
+
     /** The changes of the ticket's technician, oldest first. */
     List<TicketAssignment> assignments(String ticketId);
 

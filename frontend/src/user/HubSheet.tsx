@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
 import { api, messageOf } from '../api/client'
 import type { AvailableVehicle, Booking, HubAvailability, HubOnMap, Trip } from '../api/types'
 import { Battery } from './Battery'
-import { plural, vehicleName, vehicleNamePlural } from './format'
+import { distanceText, plural, vehicleName, vehicleNamePlural } from './format'
 
 interface Props {
   hub: HubOnMap
@@ -10,13 +10,14 @@ interface Props {
   onBooked: (booking: Booking) => void
   onStarted: (trip: Trip) => void
   onClose: () => void
+  onChoose: (code: string) => void
 }
 
 type Load= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; vehicles: AvailableVehicle[] }
 
 const MAX_ADVANCE_MS= 24 * 60 * 60 * 1000
 
-export function HubSheet({ hub, busy, onBooked, onStarted, onClose }: Props) {
+export function HubSheet({ hub, busy, onBooked, onStarted, onClose, onChoose }: Props) {
   const [load, setLoad]= useState<Load>({ state: 'loading' })
 
   const fetchVehicles= useCallback(() => {
@@ -56,7 +57,10 @@ export function HubSheet({ hub, busy, onBooked, onStarted, onClose }: Props) {
         </div>
       )}
       {load.state === 'ready' && load.vehicles.length === 0 && (
-        <p className="section">Não há veículos disponíveis neste hub agora.</p>
+        <div className="section">
+          <p>Não há veículos disponíveis neste hub agora.</p>
+          <Nearby hubCode={hub.code} onChoose={onChoose} />
+        </div>
       )}
       {load.state === 'ready' && load.vehicles.length > 0 && (
         <>
@@ -70,6 +74,41 @@ export function HubSheet({ hub, busy, onBooked, onStarted, onClose }: Props) {
         </>
       )}
     </section>
+  )
+}
+
+function Nearby({ hubCode, onChoose }: { hubCode: string; onChoose: (code: string) => void }) {
+  const [hubs, setHubs]= useState<HubAvailability[] | null>(null)
+
+  useEffect(() => {
+    api.get<HubAvailability[]>(`/api/user/vehicles/suggestions?hubCode=${encodeURIComponent(hubCode)}`)
+      .then(results => setHubs(results.filter(result => result.vehicles.length > 0)))
+      .catch(() => setHubs([]))
+  }, [hubCode])
+
+  if (hubs === null) {
+    return <p className="muted" role="status">A procurar outros hubs perto…</p>
+  }
+  if (hubs.length === 0) {
+    return <p className="muted">Também não há veículos noutros hubs agora.</p>
+  }
+  return (
+    <>
+      <h3>Hubs perto com veículos</h3>
+      <ul className="nearby">
+        {hubs.map(other => (
+          <li key={other.hubCode}>
+            <button className="nearby-hub" type="button" onClick={() => onChoose(other.hubCode)}>
+              <strong>{other.hubName}</strong>
+              <span className="muted num">
+                {other.distanceMetres !== null && `${distanceText(other.distanceMetres)}, `}
+                {plural(other.vehicles.length, 'veículo', 'veículos')}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 

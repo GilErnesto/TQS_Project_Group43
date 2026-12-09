@@ -367,3 +367,51 @@ export interface TicketAssignment {
   changedBy: AccountRef
   changedAt: string
 }
+
+export interface HubChange {
+  hubCode: string
+  action: ChangeAction
+  before: HubTerms | null
+  after: HubTerms | null
+  changedBy: string
+  changedAt: string
+}
+
+export interface OrganisationUser {
+  id: string
+  name: string
+  email: string
+  role: Role
+}
+
+export type Billing= 'FREE' | 'CHARGED'
+
+export interface ChargedTrip {
+  id: string
+  user: AccountRef
+  startedAt: string
+  endedAt: string | null
+}
+
+export interface AdminClosedTicket {
+  id: string
+  vehicleCode: string
+  hubCode: string | null
+  clientName: string
+  faultCode: string
+  severity: Severity
+  openedAt: string
+  closedAt: string
+  closedWithinSla: boolean
+  repairNotes: string | null
+  damageCause: string | null
+  billing: Billing
+  chargedTrip: ChargedTrip | null
+}
+
+export interface TicketBilling {
+  ticketId: string
+  vehicleCode: string
+  billing: Billing
+  chargedTrip: ChargedTrip | null
+}

@@ -38,6 +38,9 @@ const exact: Record<string, string>= {
   'The MB WAY number was declined by the payment sandbox.': 'O número MB WAY foi recusado.',
   'The request body is not valid JSON.': 'O pedido não é válido.',
   'The type of fault is required.': 'Escolha o tipo de avaria.',
+  'The vehicle has no trip before this ticket, so the repair cannot be charged.':
+    'Este veículo não teve viagens antes do ticket, por isso a reparação não pode ser cobrada.',
+  'Only a closed ticket can be marked free or charged.': 'Só um ticket fechado pode ser cobrado ou gratuito.',
   'The type of fault has at most 64 characters.': 'O tipo de avaria tem no máximo 64 caracteres.',
   'The severity is required.': 'Escolha a gravidade.',
   'Vehicle not found': 'Não há nenhum veículo com esse código.',

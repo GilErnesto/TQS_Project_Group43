@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type {
-  Account, AdminHub, ClientDetails, FleetVehicle, RoleChange, TicketView, VehicleHistoryEntry, Zone, ZoneAlertView,
+  Account, AdminClosedTicket, AdminHub, ChargedTrip, ClientDetails, FleetVehicle, HubChange, RoleChange, TicketView,
+  VehicleHistoryEntry, Zone, ZoneAlertView,
 } from '../api/types'
 import { inPortuguese } from '../api/messages'
 import { fakeServer } from '../test/http'
@@ -154,6 +155,27 @@ describe('one client', () => {
     expect(within(hubs).getByText('Cheio')).toBeInTheDocument()
     const vehicles= screen.getByRole('region', { name: 'Veículos' })
     expect(await within(vehicles).findByRole('link', { name: /EB-002/ })).toHaveAttribute('href', '/admin/frota/EB-002')
+  })
+
+  test('each hub shows its own change log when opened', async () => {
+    const user= userEvent.setup()
+    const place= { lat: 41.5006, lon: -7.6447 }
+    const changes: HubChange[]= [
+      { hubCode: 'HUB-01', action: 'UPDATED', before: { name: 'Praça', location: place, capacity: 40 },
+        after: { name: 'Praça', location: place, capacity: 60 }, changedBy: 'rui@penedomove.test', changedAt: '2026-12-08T10:00:00Z' },
+      { hubCode: 'HUB-01', action: 'CREATED', before: null, after: { name: 'Praça', location: place, capacity: 40 },
+        changedBy: 'rui@penedomove.test', changedAt: '2026-12-01T10:00:00Z' },
+    ]
+    const { calls }= clientServer({ 'GET /api/admin/hub-changes': { body: changes } })
+    show('/admin/clientes/c1')
+
+    const hubs= await screen.findByRole('region', { name: 'Hubs' })
+    expect(calls.some(call => call.path.startsWith('/api/admin/hub-changes'))).toBe(false)
+    await user.click(await within(hubs).findByText('Histórico de HUB-01'))
+
+    expect(await within(hubs).findByText('Lugares: 40 para 60')).toBeInTheDocument()
+    expect(within(hubs).getByText('Criado')).toBeInTheDocument()
+    expect(calls.some(call => call.path === '/api/admin/hub-changes?hubCode=HUB-01')).toBe(true)
   })
 
   test('the terms are edited and saved in full', async () => {
@@ -424,6 +446,82 @@ describe('tickets', () => {
 
     await user.click(screen.getByLabelText('Atrasados'))
     expect(calls.at(-1)?.path).toBe('/api/admin/tickets?urgency=OVERDUE')
+  })
+
+  const MARIA_TRIP: ChargedTrip= {
+    id: 'trip1', user: { id: 'u1', name: 'Maria Silva' }, startedAt: '2026-12-05T08:00:00Z', endedAt: '2026-12-05T08:40:00Z',
+  }
+  const CLOSED: AdminClosedTicket= {
+    id: 't9', vehicleCode: 'EB-005', hubCode: 'HUB-01', clientName: 'Demo Municipality', faultCode: 'BRAKE', severity: 'BLOCKING',
+    openedAt: '2026-12-05T09:00:00Z', closedAt: '2026-12-05T20:00:00Z', closedWithinSla: true,
+    repairNotes: 'Pastilhas trocadas', damageCause: 'Queda na rua', billing: 'FREE', chargedTrip: null,
+  }
+
+  function closedServer(billing: () => { status?: number; body?: unknown }) {
+    let charged= false
+    return fakeServer({
+      'GET /api/admin/tickets': { body: TICKETS },
+      'GET /api/admin/technicians': { body: [] },
+      'GET /api/admin/closed-tickets': () => ({ body: [charged ? { ...CLOSED, billing: 'CHARGED', chargedTrip: MARIA_TRIP } : CLOSED] }),
+      'PUT /api/admin/tickets/t9/billing': () => {
+        const reply= billing()
+        charged= reply.status === undefined
+        return reply
+      },
+    })
+  }
+
+  test('a closed repair is charged to the rider of the last trip after confirming', async () => {
+    const user= userEvent.setup()
+    const { calls }= closedServer(() => ({ body: { ticketId: 't9', vehicleCode: 'EB-005', billing: 'CHARGED', chargedTrip: MARIA_TRIP } }))
+    show('/admin/tickets')
+
+    await user.click(await screen.findByLabelText('Fechados'))
+    const row= await screen.findByRole('listitem', { name: 'EB-005' })
+    expect(row).toHaveTextContent('Fechado no prazo')
+    expect(row).toHaveTextContent('Queda na rua')
+    expect(row).toHaveTextContent('Pastilhas trocadas')
+    expect(row).toHaveTextContent('Reparação gratuita')
+    expect(screen.queryByLabelText('Atrasados')).toBeNull()
+
+    await user.click(within(row).getByRole('button', { name: 'Cobrar ao último utilizador' }))
+    await user.click(within(row).getByRole('button', { name: 'Sim, cobrar a reparação' }))
+
+    expect(await screen.findByText('Reparação de EB-005 cobrada a Maria Silva.')).toBeInTheDocument()
+    expect(calls.find(call => call.method === 'PUT')?.body).toEqual({ billing: 'CHARGED' })
+    expect(await screen.findByText('Cobrada a Maria Silva')).toBeInTheDocument()
+  })
+
+  test('a charge the vehicle history cannot support is explained', async () => {
+    const user= userEvent.setup()
+    closedServer(() => ({ status: 409, body: { message: 'The vehicle has no trip before this ticket, so the repair cannot be charged.' } }))
+    show('/admin/tickets')
+
+    await user.click(await screen.findByLabelText('Fechados'))
+    const row= await screen.findByRole('listitem', { name: 'EB-005' })
+    await user.click(within(row).getByRole('button', { name: 'Cobrar ao último utilizador' }))
+    await user.click(within(row).getByRole('button', { name: 'Sim, cobrar a reparação' }))
+
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Este veículo não teve viagens antes do ticket')
+    expect(row).toHaveTextContent('Reparação gratuita')
+  })
+
+  test('a charged repair can be made free again', async () => {
+    const user= userEvent.setup()
+    const { calls }= fakeServer({
+      'GET /api/admin/tickets': { body: TICKETS },
+      'GET /api/admin/technicians': { body: [] },
+      'GET /api/admin/closed-tickets': { body: [{ ...CLOSED, billing: 'CHARGED', chargedTrip: MARIA_TRIP }] },
+      'PUT /api/admin/tickets/t9/billing': { body: { ticketId: 't9', vehicleCode: 'EB-005', billing: 'FREE', chargedTrip: null } },
+    })
+    show('/admin/tickets')
+
+    await user.click(await screen.findByLabelText('Fechados'))
+    const row= await screen.findByRole('listitem', { name: 'EB-005' })
+    await user.click(within(row).getByRole('button', { name: 'Tornar gratuita' }))
+
+    expect(await screen.findByText('Reparação de EB-005 fica gratuita.')).toBeInTheDocument()
+    expect(calls.find(call => call.method === 'PUT')?.body).toEqual({ billing: 'FREE' })
   })
 })
 

@@ -7,6 +7,7 @@ import { Fleet } from './Fleet'
 import { Indicators } from './Indicators'
 import { Residents } from './Residents'
 import { Tickets } from './Tickets'
+import { Users } from './Users'
 
 export function ManagerHome() {
   const { account, logout }= useAuth()
@@ -48,6 +49,7 @@ export function ManagerHome() {
           <NavLink to="/gestor/residentes" aria-label={pending > 0 ? `Residentes, ${pending} à espera` : undefined}>
             Residentes{pending > 0 && <span className="count num" aria-hidden="true">{pending}</span>}
           </NavLink>
+          <NavLink to="/gestor/utilizadores">Utilizadores</NavLink>
         </nav>
       </header>
       <main className="manager-main">
@@ -56,6 +58,7 @@ export function ManagerHome() {
           <Route path="frota" element={<Fleet />} />
           <Route path="tickets" element={<Tickets />} />
           <Route path="residentes" element={<Residents onDecided={countPending} />} />
+          <Route path="utilizadores" element={<Users />} />
           <Route path="*" element={<Navigate to="/gestor" replace />} />
         </Routes>
       </main>

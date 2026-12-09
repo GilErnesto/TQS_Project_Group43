@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { api } from '../api/client'
-import type { AccountRef, TicketAssignment, TicketView, Urgency } from '../api/types'
+import type { AccountRef, AdminClosedTicket, Billing, TicketAssignment, TicketBilling, TicketView, Urgency } from '../api/types'
 import { useAction } from '../api/useAction'
 import { faultName, severityName, timeLeftText } from '../technician/labels'
 import { dayAndTime } from '../user/format'
 import { urgencyName } from './labels'
-import { Done, Loading } from './parts'
+import { Confirm, Done, Loading } from './parts'
 import { useResource } from './useResource'
 
 const FILTERS: [Urgency | '', string][]= [
@@ -79,7 +79,76 @@ function TicketRow({ ticket, technicians, onAssigned }: {
   )
 }
 
-export function Tickets() {
+function ClosedRow({ ticket, onChanged }: { ticket: AdminClosedTicket; onChanged: (billing: TicketBilling) => void }) {
+  const { sending, error, run }= useAction()
+  const charged= ticket.billing === 'CHARGED'
+
+  function mark(billing: Billing) {
+    run(() => api.put<TicketBilling>(`/api/admin/tickets/${ticket.id}/billing`, { billing }), onChanged)
+  }
+
+  return (
+    <li aria-label={ticket.vehicleCode}>
+      <div className="row-main">
+        <span className="num">{ticket.vehicleCode}</span>
+        <span className={ticket.closedWithinSla ? undefined : 'below'}>
+          {ticket.closedWithinSla ? 'Fechado no prazo' : 'Fechado fora do prazo'}
+        </span>
+      </div>
+      <div className="row-line">
+        <span>{faultName(ticket.faultCode)}, {severityName[ticket.severity].toLowerCase()}</span>
+        <span className="muted num">Fechado {dayAndTime(ticket.closedAt)}</span>
+      </div>
+      <span className="muted">{ticket.clientName}, {ticket.hubCode ?? 'fora de um hub'}</span>
+      {ticket.repairNotes && <span>Reparação: {ticket.repairNotes}</span>}
+      {ticket.damageCause && <span>Causa do dano: {ticket.damageCause}</span>}
+      <div className="row-line">
+        <strong>{charged && ticket.chargedTrip ? `Cobrada a ${ticket.chargedTrip.user.name}` : 'Reparação gratuita'}</strong>
+        {charged && ticket.chargedTrip && <span className="muted num">Viagem de {dayAndTime(ticket.chargedTrip.startedAt)}</span>}
+      </div>
+      <div className="row-actions">
+        {charged ? (
+          <button className="button" type="button" disabled={sending} onClick={() => mark('FREE')}>Tornar gratuita</button>
+        ) : (
+          <Confirm label="Cobrar ao último utilizador" confirm="Sim, cobrar a reparação" disabled={sending}
+                   warning="A reparação passa para a pessoa que fez a última viagem antes de o ticket abrir."
+                   onConfirm={() => mark('CHARGED')} />
+        )}
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </li>
+  )
+}
+
+function ClosedTickets() {
+  const [done, setDone]= useState<string | null>(null)
+  const { resource, reload }= useResource<AdminClosedTicket[]>('/api/admin/closed-tickets')
+  const list= resource.state === 'ready' ? resource.data : []
+
+  return (
+    <>
+      <p className="muted">Todos os clientes, do fecho mais recente para o mais antigo. A reparação começa gratuita.</p>
+      <Done text={done} />
+      <Loading resource={resource} what="os tickets fechados" onRetry={reload}>
+        {list.length === 0 ? <p className="panel">Ainda não há tickets fechados.</p> : (
+          <ul className="rows panel">
+            {list.map(ticket => (
+              <ClosedRow key={`${ticket.id}-${ticket.billing}`} ticket={ticket}
+                         onChanged={billing => {
+                           setDone(billing.billing === 'CHARGED' && billing.chargedTrip
+                             ? `Reparação de ${billing.vehicleCode} cobrada a ${billing.chargedTrip.user.name}.`
+                             : `Reparação de ${billing.vehicleCode} fica gratuita.`)
+                           reload()
+                         }} />
+            ))}
+          </ul>
+        )}
+      </Loading>
+    </>
+  )
+}
+
+function OpenTickets() {
   const [filter, setFilter]= useState<Urgency | ''>('')
   const [done, setDone]= useState<string | null>(null)
   const tickets= useResource<TicketView[]>(filter ? `/api/admin/tickets?urgency=${filter}` : '/api/admin/tickets')
@@ -87,11 +156,10 @@ export function Tickets() {
   const list= tickets.resource.state === 'ready' ? tickets.resource.data : []
 
   return (
-    <div className="stack">
-      <h2>Tickets abertos</h2>
+    <>
       <p className="muted">Todos os clientes, com o prazo mais próximo primeiro.</p>
       <fieldset className="choice">
-        <legend>Mostrar</legend>
+        <legend>Prazo</legend>
         {FILTERS.map(([value, label]) => (
           <label key={label}>
             <input type="radio" name="ticket-filter" checked={filter === value} onChange={() => setFilter(value)} />
@@ -114,6 +182,22 @@ export function Tickets() {
           </ul>
         )}
       </Loading>
+    </>
+  )
+}
+
+export function Tickets() {
+  const [view, setView]= useState<'open' | 'closed'>('open')
+
+  return (
+    <div className="stack">
+      <h2>{view === 'open' ? 'Tickets abertos' : 'Tickets fechados'}</h2>
+      <fieldset className="choice">
+        <legend>Ver</legend>
+        <label><input type="radio" name="ticket-view" checked={view === 'open'} onChange={() => setView('open')} />Abertos</label>
+        <label><input type="radio" name="ticket-view" checked={view === 'closed'} onChange={() => setView('closed')} />Fechados</label>
+      </fieldset>
+      {view === 'open' ? <OpenTickets /> : <ClosedTickets />}
     </div>
   )
 }
