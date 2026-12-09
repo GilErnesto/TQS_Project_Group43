@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.hub.Hub;
 import pt.ua.tqs.penedomove.hub.HubRepository;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.kpi.ExportFormat;
 import pt.ua.tqs.penedomove.kpi.KpiExport;
 import pt.ua.tqs.penedomove.kpi.KpiExportService;
@@ -79,6 +81,10 @@ class ClientBackofficeService {
         return vehicles.find(vehicleId.toUpperCase(Locale.ROOT))
                 .filter(vehicle -> clientId.equals(vehicle.clientId()))
                 .orElseThrow(ResourceNotFoundException::new);
+    }
+
+    Optional<Location> position(String vehicleCode) {
+        return vehicles.lastPosition(vehicleCode);
     }
 
     List<Hub> hubs(String managerEmail) {

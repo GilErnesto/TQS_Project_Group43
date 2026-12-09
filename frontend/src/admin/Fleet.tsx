@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { ClientDetails, FleetVehicle, VehicleState, VehicleType } from '../api/types'
+import { usePolling } from '../api/usePolling'
 import { stateName } from '../manager/labels'
+import { DotLegend } from '../map/DotLegend'
+import { withPosition } from '../map/withPosition'
 import { Battery } from '../user/Battery'
 import { vehicleName } from '../user/format'
 import { count } from './labels'
+import { LiveFleetMap } from './LiveFleetMap'
 import { Loading } from './parts'
 import { useResource } from './useResource'
 
@@ -30,6 +34,8 @@ export function Fleet() {
   const path= query.size > 0 ? `/api/admin/vehicles?${query}` : '/api/admin/vehicles'
   const { resource, reload }= useResource<FleetVehicle[]>(path)
   const vehicles= resource.state === 'ready' ? resource.data : []
+  const placed= withPosition(vehicles)
+  usePolling(reload)
 
   return (
     <div className="stack">
@@ -65,6 +71,12 @@ export function Fleet() {
       </div>
       <Loading resource={resource} what="a frota" onRetry={reload}>
         <p className="muted num" aria-live="polite">{count(vehicles.length, 'veículo', 'veículos')}</p>
+        {placed.length > 0 && (
+          <div className="live-fleet">
+            <LiveFleetMap vehicles={placed} />
+            <DotLegend still="Parado (toque num ponto para abrir o veículo)" />
+          </div>
+        )}
         {vehicles.length === 0 ? (
           <p className="panel">Nenhum veículo com estes filtros. Tire um filtro ou registe veículos na página de um cliente.</p>
         ) : (

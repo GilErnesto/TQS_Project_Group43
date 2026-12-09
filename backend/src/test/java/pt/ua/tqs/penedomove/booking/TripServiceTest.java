@@ -31,6 +31,7 @@ import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.account.AccountStatus;
 import pt.ua.tqs.penedomove.account.Role;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.notification.NotificationRepository;
 import pt.ua.tqs.penedomove.payment.ChargeKind;
 import pt.ua.tqs.penedomove.payment.ChargeRepository;
@@ -296,6 +297,16 @@ class TripServiceTest {
         // Como: a Emma está na viagem t1.
         // Espera: devolve t1.
         assertThat(service.current(EMMA)).contains(TRIP);
+    }
+
+    @Test
+    void theVehiclePositionOfATripComesFromItsVehicle() {
+        // Testa: a posição mostrada durante a viagem é a última posição do veículo da viagem.
+        // Como: o porto de uso de veículos sabe a posição do EB-001.
+        // Espera: devolve essa posição.
+        given(vehicles.position("EB-001")).willReturn(Optional.of(new Location(41.5, -7.6)));
+
+        assertThat(service.vehiclePosition(TRIP)).contains(new Location(41.5, -7.6));
     }
 
     @Test

@@ -64,9 +64,9 @@ async function fakeBackend(page: Page) {
         { code: 'HUB-02', name: 'Vila Alta', location: { lat: 41.5065, lon: -7.6395 }, capacity: 8, vehicles: 0 },
       ])
       case 'GET /api/client/vehicles': return json(route, [
-        { id: 'EB-001', type: 'E_BIKE', state: 'AVAILABLE', batteryPercent: 87, hubCode: 'HUB-01', lastReadingAt: null },
-        { id: 'EB-002', type: 'E_BIKE', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01', lastReadingAt: null },
-        { id: 'ES-003', type: 'E_SCOOTER', state: 'IN_USE', batteryPercent: 63, hubCode: null, lastReadingAt: null },
+        { id: 'EB-001', type: 'E_BIKE', state: 'AVAILABLE', batteryPercent: 87, hubCode: 'HUB-01', lastReadingAt: null, position: { lat: 41.5006, lon: -7.6447 } },
+        { id: 'EB-002', type: 'E_BIKE', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01', lastReadingAt: null, position: null },
+        { id: 'ES-003', type: 'E_SCOOTER', state: 'IN_USE', batteryPercent: 63, hubCode: null, lastReadingAt: null, position: { lat: 41.5040, lon: -7.6420 } },
       ])
       case 'GET /api/client/tickets': return json(route, url.searchParams.get('status') === 'CLOSED' ? [] : [
         {
@@ -113,6 +113,8 @@ test('a client manager reads the indicators, the fleet and the tickets, and appr
 
   await page.getByRole('link', { name: 'Frota' }).click()
   await expect(page.getByText('1 em manutenção')).toBeVisible()
+  await expect(page.locator('path.vehicle-dot.moving')).toHaveCount(1)
+  await expect(page.getByRole('list', { name: 'Pontos no mapa' })).toContainText('Em viagem')
   await page.getByTitle('Praça da República: 2 veículos').click()
   await expect(page.getByText('2 de 20 lugares ocupados')).toBeVisible()
   await page.waitForTimeout(600)

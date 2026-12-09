@@ -23,9 +23,9 @@ async function fakeBackend(page: Page) {
     { code: 'HUB-07', clientId: 'c2', name: 'Miradouro', location: { lat: 41.51, lon: -7.63 }, capacity: 20, vehicles: 2 },
   ]
   const fleet= [
-    { code: 'EB-001', type: 'E_BIKE', model: 'Urban 2', state: 'AVAILABLE', batteryPercent: 87, hubCode: 'HUB-01', clientId: 'c1', clientName: 'Demo Municipality', lastReadingAt: new Date().toISOString(), telemetryOverdue: false },
-    { code: 'EB-002', type: 'E_BIKE', model: 'Urban 2', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01', clientId: 'c1', clientName: 'Demo Municipality', lastReadingAt: new Date(Date.now() - 3_600_000).toISOString(), telemetryOverdue: true },
-    { code: 'ES-003', type: 'E_SCOOTER', model: 'Step', state: 'IN_USE', batteryPercent: 63, hubCode: null, clientId: 'c2', clientName: 'Demo Tourism Company', lastReadingAt: new Date().toISOString(), telemetryOverdue: false },
+    { code: 'EB-001', type: 'E_BIKE', model: 'Urban 2', state: 'AVAILABLE', batteryPercent: 87, hubCode: 'HUB-01', clientId: 'c1', clientName: 'Demo Municipality', lastReadingAt: new Date().toISOString(), telemetryOverdue: false, position: { lat: 41.5006, lon: -7.6447 } },
+    { code: 'EB-002', type: 'E_BIKE', model: 'Urban 2', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01', clientId: 'c1', clientName: 'Demo Municipality', lastReadingAt: new Date(Date.now() - 3_600_000).toISOString(), telemetryOverdue: true, position: { lat: 41.5009, lon: -7.6440 } },
+    { code: 'ES-003', type: 'E_SCOOTER', model: 'Step', state: 'IN_USE', batteryPercent: 63, hubCode: null, clientId: 'c2', clientName: 'Demo Tourism Company', lastReadingAt: new Date().toISOString(), telemetryOverdue: false, position: { lat: 41.5052, lon: -7.6390 } },
   ]
   const accounts= [
     { id: 'a1', name: 'Carlos Antunes', email: 'carlos@example.com', role: 'CLIENT_MANAGER', clientId: 'c1', status: 'ACTIVE' },
@@ -89,6 +89,11 @@ async function fakeBackend(page: Page) {
         const clientId= url.searchParams.get('clientId')
         return json(route, fleet.filter(v => (states.length === 0 || states.includes(v.state)) && (!clientId || v.clientId === clientId)))
       }
+      case 'GET /api/admin/vehicles/ES-003': {
+        const { code, type, model, clientId, hubCode, state, batteryPercent, lastReadingAt }= fleet[2]
+        return json(route, { code, type, model, clientId, hubCode, state, batteryPercent, lastReadingAt })
+      }
+      case 'GET /api/admin/vehicles/ES-003/history': return json(route, [])
       case 'GET /api/admin/vehicles/EB-002': {
         const { code, type, model, clientId, hubCode, state, batteryPercent, lastReadingAt }= fleet[1]
         return json(route, { code, type, model, clientId, hubCode, state, batteryPercent, lastReadingAt })
@@ -172,6 +177,14 @@ test('an admin manages clients, hubs, fleet, accounts, tickets and zones', async
   await expect(page.getByText('Lugares: 40 para 60')).toBeVisible()
 
   await page.getByRole('link', { name: 'Frota' }).click()
+  await expect(page.locator('path.vehicle-dot')).toHaveCount(3)
+  await expect(page.locator('path.vehicle-dot.moving')).toHaveCount(1)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-a2b-live-fleet.png`, fullPage: true })
+  await noSidewaysScroll(page)
+  await page.locator('path.vehicle-dot.moving').click()
+  await expect(page).toHaveURL(/\/admin\/frota\/ES-003$/)
+  await page.goBack()
   await page.getByLabel('Em manutenção').check()
   await expect(page.getByText('1 veículo', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: /EB-002/ }).click()

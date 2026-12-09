@@ -3,6 +3,7 @@ package pt.ua.tqs.penedomove.vehicle;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import pt.ua.tqs.penedomove.hub.Location;
 
 public interface VehicleRegistry {
 
@@ -15,6 +16,8 @@ public interface VehicleRegistry {
     Optional<RegisteredVehicle> find(String code);
 
     List<FleetRow> fleet(FleetFilter filter);
+
+    Optional<Location> lastPosition(String code);
 
     Optional<RegisteredVehicle> lock(String code);
 

@@ -24,7 +24,8 @@ class FleetService {
         var overdueBefore= clock.instant().minus(staleAfter);
         return registry.fleet(filter).stream()
                 .map(row -> new FleetVehicle(row.code(), row.type(), row.model(), row.state(), row.batteryPercent(),
-                        row.hubCode(), row.clientId(), row.clientName(), row.lastReadingAt(), overdue(row, overdueBefore)))
+                        row.hubCode(), row.clientId(), row.clientName(), row.lastReadingAt(), overdue(row, overdueBefore),
+                        row.position()))
                 .toList();
     }
 

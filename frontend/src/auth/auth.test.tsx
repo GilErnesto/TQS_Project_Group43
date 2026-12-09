@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -68,6 +68,40 @@ describe('authentication', () => {
     expect(await screen.findByText('Mapa do utilizador')).toBeInTheDocument()
     expect(server.calls.find(call => call.path === '/api/auth/login')?.body)
       .toEqual({ email: 'emma@turista.pt', password: 'correct-horse' })
+  })
+
+  test('the role switch fills the demo account of the chosen role and logs in with it', async () => {
+    document.cookie= 'XSRF-TOKEN=t; path=/'
+    const server= fakeServer({
+      'GET /api/auth/me': { status: 401 },
+      'POST /api/auth/login': { body: account('USER') },
+    })
+    renderAt('/entrar')
+
+    const roles= await screen.findByRole('group', { name: 'Entrar como' })
+    await userEvent.click(within(roles).getByLabelText('Gestor'))
+
+    expect(screen.getByLabelText('Email')).toHaveValue('gestor@demo.penedomove.pt')
+    expect(screen.getByLabelText('Palavra-passe')).toHaveValue('penedomove-demo')
+    await userEvent.click(within(roles).getByLabelText('Técnico'))
+    expect(screen.getByLabelText('Email')).toHaveValue('tecnico@demo.penedomove.pt')
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(server.calls.find(call => call.path === '/api/auth/login')?.body)
+      .toEqual({ email: 'tecnico@demo.penedomove.pt', password: 'penedomove-demo' })
+  })
+
+  test('admin in the role switch leaves the server credentials to be typed', async () => {
+    fakeServer({ 'GET /api/auth/me': { status: 401 } })
+    renderAt('/entrar')
+
+    const roles= await screen.findByRole('group', { name: 'Entrar como' })
+    await userEvent.click(within(roles).getByLabelText('Utilizador'))
+    await userEvent.click(within(roles).getByLabelText('Admin'))
+
+    expect(screen.getByLabelText('Email')).toHaveValue('')
+    expect(screen.getByLabelText('Palavra-passe')).toHaveValue('')
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+    expect(screen.getByText('Use o email e a palavra-passe de admin definidos no servidor.')).toBeInTheDocument()
   })
 
   test('a refused login says so and keeps the person on the form', async () => {

@@ -32,14 +32,17 @@ const FLEET: FleetVehicle[]= [
   {
     code: 'EB-001', type: 'E_BIKE', model: 'Urban 2', state: 'AVAILABLE', batteryPercent: 87, hubCode: 'HUB-01',
     clientId: 'c1', clientName: 'Demo Municipality', lastReadingAt: '2026-12-09T10:00:00Z', telemetryOverdue: false,
+    position: { lat: 41.5006, lon: -7.6447 },
   },
   {
     code: 'EB-002', type: 'E_BIKE', model: 'Urban 2', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01',
     clientId: 'c1', clientName: 'Demo Municipality', lastReadingAt: '2026-12-09T08:00:00Z', telemetryOverdue: true,
+    position: null,
   },
   {
     code: 'ES-003', type: 'E_SCOOTER', model: 'Step', state: 'IN_USE', batteryPercent: 63, hubCode: null,
     clientId: 'c2', clientName: 'Demo Tourism Company', lastReadingAt: '2026-12-09T10:01:00Z', telemetryOverdue: false,
+    position: { lat: 41.5031, lon: -7.6412 },
   },
 ]
 
@@ -269,6 +272,27 @@ describe('fleet', () => {
 
     expect(await screen.findByText('1 veículo')).toBeInTheDocument()
     expect(calls.at(-1)?.path).toBe('/api/admin/vehicles?state=MAINTENANCE')
+  })
+
+  test('the fleet refreshes itself every 5 seconds with the same filters', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let battery= 63
+    const { calls }= fakeServer({
+      'GET /api/admin/clients': { body: [MUNICIPALITY, TOURISM] },
+      'GET /api/admin/vehicles': () => ({
+        body: FLEET.map(vehicle => vehicle.code === 'ES-003' ? { ...vehicle, batteryPercent: battery } : vehicle),
+      }),
+    })
+    show('/admin/frota')
+    expect(await screen.findByRole('link', { name: /ES-003/ })).toHaveTextContent('63 %')
+
+    battery= 62
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    await vi.waitFor(() => expect(screen.getByRole('link', { name: /ES-003/ })).toHaveTextContent('62 %'))
+    expect(calls.filter(call => call.path === '/api/admin/vehicles').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('3 veículos')).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   function registered(vehicle: FleetVehicle) {
