@@ -35,6 +35,9 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: postgis/postgis
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
