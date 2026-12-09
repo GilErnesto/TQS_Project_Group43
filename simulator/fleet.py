@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 FAULT_CODES= ("MOTOR", "BRAKE", "BATTERY", "GPS")
 SCENARIOS= ("normal", "fault", "low-battery")
 HUB_ID= "HUB-01"
-HUB_POSITION= (40.6405, -8.6538)
+HUB_POSITION= (41.5006, -7.6447)
 DRAIN_PER_TICK= 1
 STEP_DEGREES= 0.0005
 LOW_BATTERY_START= 25
