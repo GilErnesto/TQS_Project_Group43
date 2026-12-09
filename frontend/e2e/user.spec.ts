@@ -45,6 +45,7 @@ async function fakeBackend(page: Page) {
       case 'GET /api/user/bookings/current':
         return booking ? json(route, booking) : json(route, { message: 'You have no active booking.' }, 404)
       case 'GET /api/user/vehicles/search': return json(route, VEHICLES)
+      case 'GET /api/user/vehicles/suggestions': return json(route, [{ ...VEHICLES[0], distanceMetres: 1180 }])
       case 'POST /api/user/bookings': {
         const now= Date.now()
         booking= {
@@ -109,6 +110,23 @@ test('a rider signs in, opens a hub, sees the batteries and books a bike', async
   await expect(page.getByRole('button', { name: 'Começar viagem' })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-4-booking.png` })
   await noSidewaysScroll(page)
+})
+
+test('an empty hub points to the nearest hub with vehicles', async ({ page }, info) => {
+  await fakeBackend(page)
+  await signIn(page)
+
+  await page.getByTitle('Estação: 0 veículos disponíveis').click()
+  await expect(page.getByText('Não há veículos disponíveis neste hub agora.')).toBeVisible()
+  const nearby= page.locator('.hub-panel').getByRole('button', { name: /Largo da Feira/ })
+  await expect(nearby).toContainText('1,2 km, 3 veículos')
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-7-nearby.png` })
+  await noSidewaysScroll(page)
+
+  await nearby.click()
+  await expect(page.getByRole('heading', { name: 'Largo da Feira' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'EB-001' })).toBeVisible()
 })
 
 test('zooming out shows the zone line and its legend', async ({ page }, info) => {

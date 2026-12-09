@@ -3,6 +3,7 @@ package pt.ua.tqs.penedomove.maintenance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.time.Duration;
@@ -210,5 +211,31 @@ class TicketBillingFlowIT {
 
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
         assertThat(storedBilling(ticket)).isEqualTo("FREE");
+    }
+
+    @Test
+    void closedTicketListShowsTheDecisionAndTheChargedUser() throws Exception {
+        // Testa: GET /api/admin/closed-tickets depois de o admin cobrar o reparo.
+        // Como: viagem há 3 dias, ticket fechado aberto há 2 dias, marcado como cobrado; depois o admin lista os fechados.
+        // Espera: 200; o ticket aparece com billing CHARGED e a viagem com o utilizador que a fez.
+        trip(Duration.ofDays(3));
+        var ticket= closedTicketOpenedTwoDaysAgo();
+        markAsAdmin(ticket, "CHARGED");
+        var rider= jdbc.sql("SELECT CAST(account_id AS text) FROM trip WHERE id = CAST(? AS uuid)")
+                .params(tripStartedAgo(Duration.ofDays(3))).query(String.class).single();
+
+        var result= mvc.perform(get("/api/admin/closed-tickets").with(user(admin.email()).roles("ADMIN"))).andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        JsonNode listed= null;
+        for (var item : body(result)) {
+            if (item.get("id").asString().equals(ticket)) {
+                listed= item;
+            }
+        }
+        assertThat(listed).isNotNull();
+        assertThat(listed.get("vehicleCode").asString()).isEqualTo(vehicle);
+        assertThat(listed.get("billing").asString()).isEqualTo("CHARGED");
+        assertThat(listed.get("chargedTrip").get("user").get("id").asString()).isEqualTo(rider);
     }
 }

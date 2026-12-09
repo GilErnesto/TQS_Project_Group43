@@ -4,11 +4,13 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -115,6 +117,38 @@ class AdminTicketBillingControllerTest {
         // Como: PUT anónimo.
         // Espera: 401 e o service não é chamado.
         mvc.perform(mark("{\"billing\": \"FREE\"}")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(billing);
+    }
+
+    @Test
+    void closedTicketsAreListedWithTheirBilling() throws Exception {
+        // Testa: GET /api/admin/closed-tickets.
+        // Como: o service devolve um ticket fechado, cobrado da viagem da Maria.
+        // Espera: 200 com o ticket, o cliente, o prazo cumprido, a causa do dano, billing CHARGED e a viagem.
+        given(billing.closed()).willReturn(List.of(new ClosedTicketView("t1", "EB-001", "HUB-01", "Demo Municipality",
+                "BRAKE", Severity.BLOCKING, Instant.parse("2026-11-30T11:00:00Z"), Instant.parse("2026-12-01T08:00:00Z"),
+                true, "Pastilhas trocadas", "Queda", Billing.CHARGED, TRIP)));
+
+        mvc.perform(asAdmin(get("/api/admin/closed-tickets")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("t1"))
+                .andExpect(jsonPath("$[0].vehicleCode").value("EB-001"))
+                .andExpect(jsonPath("$[0].clientName").value("Demo Municipality"))
+                .andExpect(jsonPath("$[0].closedAt").value("2026-12-01T08:00:00Z"))
+                .andExpect(jsonPath("$[0].closedWithinSla").value(true))
+                .andExpect(jsonPath("$[0].damageCause").value("Queda"))
+                .andExpect(jsonPath("$[0].billing").value("CHARGED"))
+                .andExpect(jsonPath("$[0].chargedTrip.user.name").value("Maria"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings= {"USER", "CLIENT_MANAGER", "TECHNICIAN"})
+    void otherRolesCannotListClosedTickets(String role) throws Exception {
+        // Testa: só o admin vê os tickets fechados de todos os clientes.
+        // Como: GET com os outros papéis.
+        // Espera: 403 e o service não é chamado.
+        mvc.perform(get("/api/admin/closed-tickets").with(user("x@penedomove.pt").roles(role)))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(billing);
     }
 }

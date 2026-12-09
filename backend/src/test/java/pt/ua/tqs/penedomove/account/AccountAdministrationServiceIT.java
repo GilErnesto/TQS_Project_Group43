@@ -193,4 +193,29 @@ class AccountAdministrationServiceIT {
 
         assertThat(accounts.findById(id).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
     }
+
+    @Test
+    void accountsCanBeListedWhole() {
+        // Testa: que a administração vê todas as contas quando não escolhe um papel.
+        // Como: cria um técnico e um gestor de cliente e pede a lista sem papel.
+        // Espera: as duas contas novas aparecem na lista.
+        var technician= service.createStaffAccount("List Tech", "list-tech@example.com", Role.TECHNICIAN, null);
+        var manager= service.createStaffAccount("List Manager", "list-manager@example.com", Role.CLIENT_MANAGER, Fixtures.DEMO_CLIENT);
+
+        assertThat(service.accounts(null)).contains(technician, manager);
+    }
+
+    @Test
+    void accountsCanBeListedByRole() {
+        // Testa: que a lista de contas pode ficar só com um papel.
+        // Como: cria um técnico e um gestor de cliente e pede a lista do papel TECHNICIAN.
+        // Espera: o técnico aparece, o gestor não, e todas as contas da lista são técnicos.
+        var technician= service.createStaffAccount("Role Tech", "role-tech@example.com", Role.TECHNICIAN, null);
+        var manager= service.createStaffAccount("Role Manager", "role-manager@example.com", Role.CLIENT_MANAGER, Fixtures.DEMO_CLIENT);
+
+        var listed= service.accounts(Role.TECHNICIAN);
+
+        assertThat(listed).contains(technician).doesNotContain(manager);
+        assertThat(listed).allSatisfy(account -> assertThat(account.role()).isEqualTo(Role.TECHNICIAN));
+    }
 }

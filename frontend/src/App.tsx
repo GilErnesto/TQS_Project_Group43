@@ -4,7 +4,7 @@ import { LoginPage } from './auth/LoginPage'
 import { RegisterPage } from './auth/RegisterPage'
 import { RequireRole } from './auth/RequireRole'
 import { SetPasswordPage } from './auth/SetPasswordPage'
-import { AreaNotReady } from './AreaNotReady'
+import { AdminHome } from './admin/AdminHome'
 import { ManagerHome } from './manager/ManagerHome'
 import { TechnicianHome } from './technician/TechnicianHome'
 import { UserHome } from './user/UserHome'
@@ -19,7 +19,7 @@ export function AppRoutes() {
         <Route path="/" element={<RequireRole role="USER"><UserHome /></RequireRole>} />
         <Route path="/gestor/*" element={<RequireRole role="CLIENT_MANAGER"><ManagerHome /></RequireRole>} />
         <Route path="/tecnico" element={<RequireRole role="TECHNICIAN"><TechnicianHome /></RequireRole>} />
-        <Route path="/admin" element={<RequireRole role="ADMIN"><AreaNotReady area="administração" /></RequireRole>} />
+        <Route path="/admin/*" element={<RequireRole role="ADMIN"><AdminHome /></RequireRole>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AuthProvider>

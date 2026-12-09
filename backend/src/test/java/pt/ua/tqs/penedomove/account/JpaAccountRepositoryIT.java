@@ -98,4 +98,21 @@ class JpaAccountRepositoryIT {
 
         assertThat(repository.findById(pending.id())).contains(pending);
     }
+
+    @Test
+    void allAccountsAreListedByNameThenEmail() {
+        // Testa: que a lista de todas as contas vem ordenada pelo nome e, no mesmo nome, pelo email.
+        // Como: adiciona três contas, duas com o nome "Zita List" e emails b e a, e uma "Abel List"; lê a lista toda.
+        // Espera: as três aparecem, com Abel antes das duas Zita e o email a antes do b.
+        var zitaB= new Account(uuid(), "Zita List", "repo-list-b@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE);
+        var zitaA= new Account(uuid(), "Zita List", "repo-list-a@example.com", "hash", Role.TECHNICIAN, null, AccountStatus.ACTIVE);
+        var abel= new Account(uuid(), "Abel List", "repo-list-c@example.com", "hash", Role.USER, null, AccountStatus.ACTIVE);
+        repository.add(zitaB);
+        repository.add(zitaA);
+        repository.add(abel);
+
+        var listed= repository.findAll();
+
+        assertThat(listed).containsSubsequence(abel, zitaA, zitaB);
+    }
 }

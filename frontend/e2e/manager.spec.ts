@@ -55,6 +55,10 @@ async function fakeBackend(page: Page) {
         ? usage('MONTH', '2026-12-01', '2026-12-31')
         : usage('WEEK', '2026-12-07', '2026-12-13'))
       case 'GET /api/client/sla': return json(route, SLA)
+      case 'GET /api/client/users': return json(route, [
+        CARLOS,
+        { id: 'u1', name: 'Marta Silva', email: 'marta@example.com', role: 'USER' },
+      ])
       case 'GET /api/client/hubs': return json(route, [
         { code: 'HUB-01', name: 'Praça da República', location: { lat: 41.5006, lon: -7.6447 }, capacity: 20, vehicles: 2 },
         { code: 'HUB-02', name: 'Vila Alta', location: { lat: 41.5065, lon: -7.6395 }, capacity: 8, vehicles: 0 },
@@ -125,5 +129,11 @@ test('a client manager reads the indicators, the fleet and the tickets, and appr
   await expect(page.getByText('Não há pedidos à espera.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Residentes', exact: true })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-m4-residents.png`, fullPage: true })
+  await noSidewaysScroll(page)
+
+  await page.getByRole('link', { name: 'Utilizadores' }).click()
+  await expect(page.getByRole('region', { name: 'Residentes aprovados' }).getByText('Marta Silva')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Gestores' }).getByText('Carlos Antunes')).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-m5-users.png`, fullPage: true })
   await noSidewaysScroll(page)
 })

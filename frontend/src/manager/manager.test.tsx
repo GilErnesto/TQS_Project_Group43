@@ -8,6 +8,7 @@ import { Indicators } from './Indicators'
 import { minutesText, percentOf, periodText } from './labels'
 import { Residents } from './Residents'
 import { Tickets } from './Tickets'
+import { Users } from './Users'
 
 const TODAY= '2026-12-09'
 
@@ -279,5 +280,48 @@ describe('residents', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Este pedido já foi decidido. A lista foi atualizada.')
     expect(server.calls.filter(call => call.method === 'GET')).toHaveLength(2)
+  })
+})
+
+describe('users', () => {
+  const CARLOS= { id: 'm1', name: 'Carlos Antunes', email: 'carlos@example.com', role: 'CLIENT_MANAGER' }
+  const MARTA= { id: 'u1', name: 'Marta Silva', email: 'marta@example.com', role: 'USER' }
+
+  test('lists the managers and the approved residents of the organisation apart', async () => {
+    fakeServer({ 'GET /api/client/users': { body: [CARLOS, MARTA] } })
+    render(<Users />)
+
+    const managers= await screen.findByRole('region', { name: 'Gestores' })
+    expect(within(managers).getByText('Carlos Antunes')).toBeInTheDocument()
+    expect(within(managers).queryByText('Marta Silva')).toBeNull()
+    const residents= screen.getByRole('region', { name: 'Residentes aprovados' })
+    expect(within(residents).getByText('Marta Silva')).toBeInTheDocument()
+    expect(within(residents).getByText('marta@example.com')).toBeInTheDocument()
+  })
+
+  test('with no residents it says where they come from', async () => {
+    fakeServer({ 'GET /api/client/users': { body: [CARLOS] } })
+    render(<Users />)
+
+    expect(await screen.findByText('Ainda não há residentes aprovados. Os pedidos chegam em Residentes.')).toBeInTheDocument()
+  })
+
+  test('a failed load can be tried again', async () => {
+    let failed= false
+    const server= fakeServer({
+      'GET /api/client/users': () => {
+        if (!failed) {
+          failed= true
+          return { status: 500, body: { message: 'Erro do servidor.' } }
+        }
+        return { body: [CARLOS] }
+      },
+    })
+    render(<Users />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar outra vez' }))
+
+    expect(await screen.findByText('Carlos Antunes')).toBeInTheDocument()
+    expect(server.calls).toHaveLength(2)
   })
 })
