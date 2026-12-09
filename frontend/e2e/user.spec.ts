@@ -72,6 +72,11 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
           normalAmount: 1.8, overtimeAmount: 0, finalAmount: 1.8,
         })
       }
+      case 'POST /api/user/faults': return json(route, {
+        id: 'k1', vehicleCode: 'EB-014', hubCode: 'HUB-01', faultCode: request.postDataJSON().faultCode,
+        severity: request.postDataJSON().severity, status: 'OPEN', openedAt: new Date().toISOString(),
+        slaDeadline: new Date(Date.now() + 24 * 3_600_000).toISOString(),
+      }, 201)
       case 'GET /api/user/notifications': return json(route, [{
         id: 'n1', type: 'ZONE_EXIT', message: 'Saiu da zona permitida com o veículo EB-014.',
         createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), readAt: null,
@@ -299,6 +304,29 @@ test('ending a trip offers to pay now, and paying settles the charge', async ({ 
   await expect(page.getByRole('button', { name: 'Avisos' })).toBeVisible()
   await page.getByRole('button', { name: 'Fechar' }).click()
   await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeHidden()
+})
+
+test('after a trip the rider reports a fault of the vehicle from the receipt', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await page.getByRole('button', { name: 'Terminar viagem' }).click()
+  await page.getByRole('button', { name: 'Terminar aqui' }).click()
+  await page.getByRole('button', { name: 'Reportar avaria' }).click()
+
+  const form= page.getByRole('form', { name: 'Reportar avaria do EB-014' })
+  await form.getByLabel('Tipo de avaria').selectOption('BRAKE')
+  await form.getByLabel('Não dá para andar').check()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-d-fault-form.png` })
+  await noSidewaysScroll(page)
+  const sent= page.waitForRequest(request => request.url().endsWith('/api/user/faults'))
+  await form.getByRole('button', { name: 'Enviar reporte' }).click()
+
+  expect((await sent).postDataJSON()).toEqual({ tripId: 't1', faultCode: 'BRAKE', severity: 'BLOCKING' })
+  await expect(page.getByRole('status').filter({ hasText: 'Avaria reportada.' })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-e-fault-sent.png` })
+  await noSidewaysScroll(page)
+  await expect(page.getByRole('button', { name: /Pagar\s1,80\s€/ })).toBeVisible()
 })
 
 test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {

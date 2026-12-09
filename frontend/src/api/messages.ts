@@ -53,6 +53,7 @@ const exact: Record<string, string>= {
   'The vehicle is in use; open the ticket after the trip ends.':
     'O veículo está numa viagem. Abra o ticket quando a viagem acabar.',
   'Ticket not found': 'Este ticket já não existe.',
+  'Trip not found': 'Só pode reportar o veículo de uma viagem sua que já terminou.',
   'A closed ticket cannot be taken.': 'Este ticket já foi fechado.',
   'A closed ticket cannot be assigned.': 'Este ticket já foi fechado.',
   'The ticket is already assigned.': 'Outro técnico já ficou com este ticket.',
