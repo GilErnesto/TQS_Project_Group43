@@ -6,7 +6,8 @@ import { AppRoutes } from './App'
 import { fakeServer } from './test/http'
 
 const TECHNICIAN= { id: 'a2', name: 'Sofia Costa', email: 'sofia@penedomove.pt', role: 'TECHNICIAN', clientId: null, status: 'ACTIVE' }
-const MANAGER= { id: 'a3', name: 'Rui Matos', email: 'rui@penedomove.pt', role: 'CLIENT_MANAGER', clientId: 'c1', status: 'ACTIVE' }
+const MANAGER= { id: 'a3', name: 'Carlos Antunes', email: 'carlos@example.com', role: 'CLIENT_MANAGER', clientId: 'c1', status: 'ACTIVE' }
+const ADMIN= { id: 'a4', name: 'Rui Matos', email: 'rui@penedomove.pt', role: 'ADMIN', clientId: null, status: 'ACTIVE' }
 
 function renderAt(path: string) {
   render(
@@ -29,18 +30,18 @@ test('without a session the map sends you to sign in', async () => {
 })
 
 test('an unknown address goes to the home of the session', async () => {
-  fakeServer({ 'GET /api/auth/me': { body: MANAGER } })
+  fakeServer({ 'GET /api/auth/me': { body: ADMIN } })
   renderAt('/nada-aqui')
 
-  expect(await screen.findByText('A área de gestão de cliente ainda não está disponível.')).toBeInTheDocument()
+  expect(await screen.findByText('A área de administração ainda não está disponível.')).toBeInTheDocument()
 })
 
 test('areas not built yet still let you sign out', async () => {
   const server= fakeServer({
-    'GET /api/auth/me': { body: MANAGER },
+    'GET /api/auth/me': { body: ADMIN },
     'POST /api/auth/logout': { status: 200 },
   })
-  renderAt('/gestor')
+  renderAt('/admin')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Terminar sessão' }))
 
@@ -63,4 +64,27 @@ test('a technician lands on the vehicles to repair', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Avarias sem ticket' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /ES-002/ })).toBeInTheDocument()
+})
+
+test('a client manager lands on the indicators of their organisation and can open the fleet', async () => {
+  fakeServer({
+    'GET /api/auth/me': { body: MANAGER },
+    'GET /api/clients': { body: [{ id: 'c1', name: 'Demo Municipality', type: 'MUNICIPALITY' }] },
+    'GET /api/client/resident-requests': {
+      body: [{ id: 'r1', accountId: 'u1', name: 'Marta Silva', email: 'marta@example.com', status: 'PENDING', requestedAt: '2026-12-08T10:00:00Z' }],
+    },
+    'GET /api/client/kpis': { status: 500 },
+    'GET /api/client/sla': { status: 500 },
+    'GET /api/client/hubs': { body: [] },
+    'GET /api/client/vehicles': { body: [] },
+  })
+  renderAt('/gestor')
+
+  expect(await screen.findByRole('heading', { name: 'Demo Municipality' })).toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Residentes, 1 à espera' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Indicadores' })).toHaveAttribute('aria-current', 'page')
+
+  await userEvent.click(screen.getByRole('link', { name: 'Frota' }))
+
+  expect(await screen.findByText('A organização ainda não tem veículos registados.')).toBeInTheDocument()
 })
