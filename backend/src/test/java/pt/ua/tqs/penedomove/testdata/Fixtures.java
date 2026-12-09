@@ -314,4 +314,18 @@ public final class Fixtures {
     public void battery(String vehicleCode, int percent) {
         jdbc.sql("UPDATE vehicle SET battery_percent = ? WHERE code = ?").params(percent, vehicleCode).update();
     }
+
+    public void position(String vehicleCode, double lat, double lon) {
+        jdbc.sql("UPDATE vehicle SET last_position = ST_SetSRID(ST_MakePoint(?, ?), 4326) WHERE code = ?")
+                .params(lon, lat, vehicleCode)
+                .update();
+    }
+
+    public void faultAlert(String vehicleCode, String faultCode, Instant readingAt) {
+        jdbc.sql("""
+                INSERT INTO fault_alert (id, vehicle_id, hub_id, fault_code, reading_at, status)
+                SELECT ?, v.id, v.hub_id, ?, ?, 'OPEN' FROM vehicle v WHERE v.code = ?""")
+                .params(UUID.randomUUID(), faultCode, Timestamp.from(readingAt), vehicleCode)
+                .update();
+    }
 }

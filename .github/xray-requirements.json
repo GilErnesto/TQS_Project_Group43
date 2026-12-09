@@ -21,5 +21,6 @@
   {"story": "SCRUM-181", "classes": ["maintenance\\.TicketBilling", "maintenance\\.AdminTicketBilling"]},
   {"story": "SCRUM-182", "classes": ["client\\.ClientTicket"]},
   {"story": "SCRUM-147", "classes": ["zone\\.UserZoneControllerTest$"]},
-  {"story": "SCRUM-167", "classes": ["booking\\.TripHistory"]}
+  {"story": "SCRUM-167", "classes": ["booking\\.TripHistory"]},
+  {"story": "SCRUM-148", "classes": ["maintenance\\.RepairMap", "maintenance\\.JdbcVehiclesInMaintenanceIT$"]}
 ]
