@@ -37,6 +37,24 @@ const exact: Record<string, string>= {
   'The card was declined by the payment sandbox.': 'O cartão foi recusado.',
   'The MB WAY number was declined by the payment sandbox.': 'O número MB WAY foi recusado.',
   'The request body is not valid JSON.': 'O pedido não é válido.',
+  'The type of fault is required.': 'Escolha o tipo de avaria.',
+  'The type of fault has at most 64 characters.': 'O tipo de avaria tem no máximo 64 caracteres.',
+  'The severity is required.': 'Escolha a gravidade.',
+  'Vehicle not found': 'Não há nenhum veículo com esse código.',
+  'A retired vehicle cannot have a maintenance ticket.': 'Este veículo saiu da frota e já não leva tickets.',
+  'The vehicle is in use; open the ticket after the trip ends.':
+    'O veículo está numa viagem. Abra o ticket quando a viagem acabar.',
+  'Ticket not found': 'Este ticket já não existe.',
+  'A closed ticket cannot be taken.': 'Este ticket já foi fechado.',
+  'A closed ticket cannot be assigned.': 'Este ticket já foi fechado.',
+  'The ticket is already assigned.': 'Outro técnico já ficou com este ticket.',
+  'The ticket is already assigned to this technician.': 'Já está com este ticket.',
+  'The technician is not active.': 'A sua conta de técnico não está ativa.',
+  'What was repaired is required.': 'Escreva o que foi reparado.',
+  'The cause of the damage is required.': 'Escreva a causa da avaria.',
+  'The ticket is already closed.': 'Este ticket já foi fechado.',
+  'The ticket must be taken before it is closed.': 'Fique com o ticket antes de o fechar.',
+  'The ticket is assigned to another technician.': 'Este ticket está com outro técnico.',
 }
 
 const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
@@ -46,6 +64,7 @@ const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
     m => `Reservou o veículo ${m[1]}. Use-o ou cancele a reserva primeiro.`],
   [/^The vehicle is not at this hub\. It is at (.+)\.$/,
     m => `O veículo não está neste hub. Está em ${m[1]}.`],
+  [/^The vehicle already has an open ticket: .+$/, () => 'Este veículo já tem um ticket aberto.'],
 ]
 
 export function inPortuguese(message: string): string {
