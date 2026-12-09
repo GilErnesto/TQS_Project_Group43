@@ -278,6 +278,11 @@ export interface ClientTicket {
   closedWithinSla: boolean | null
 }
 
+export interface ClientTicketDetail extends ClientTicket {
+  repairNotes: string | null
+  damageCause: string | null
+}
+
 export interface ResidentRequestView {
   id: string
   accountId: string

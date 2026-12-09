@@ -306,14 +306,11 @@ test('ending a trip offers to pay now, and paying settles the charge', async ({ 
   await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeHidden()
 })
 
-test('after a trip the rider reports a fault of the vehicle from the receipt', async ({ page }, info) => {
+test('during a trip the rider reports a fault of the vehicle, and the receipt no longer offers it', async ({ page }, info) => {
   await fakeBackend(page, { onTrip: true })
   await signIn(page)
 
-  await page.getByRole('button', { name: 'Terminar viagem' }).click()
-  await page.getByRole('button', { name: 'Terminar aqui' }).click()
   await page.getByRole('button', { name: 'Reportar avaria' }).click()
-
   const form= page.getByRole('form', { name: 'Reportar avaria do EB-014' })
   await form.getByLabel('Tipo de avaria').selectOption('BRAKE')
   await form.getByLabel('Não dá para andar').check()
@@ -322,11 +319,15 @@ test('after a trip the rider reports a fault of the vehicle from the receipt', a
   const sent= page.waitForRequest(request => request.url().endsWith('/api/user/faults'))
   await form.getByRole('button', { name: 'Enviar reporte' }).click()
 
-  expect((await sent).postDataJSON()).toEqual({ tripId: 't1', faultCode: 'BRAKE', severity: 'BLOCKING' })
+  expect((await sent).postDataJSON()).toEqual({ faultCode: 'BRAKE', severity: 'BLOCKING' })
   await expect(page.getByRole('status').filter({ hasText: 'Avaria reportada.' })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-e-fault-sent.png` })
   await noSidewaysScroll(page)
-  await expect(page.getByRole('button', { name: /Pagar\s1,80\s€/ })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Terminar viagem' }).click()
+  await page.getByRole('button', { name: 'Terminar aqui' }).click()
+  await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reportar avaria' })).toHaveCount(0)
 })
 
 test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {

@@ -102,6 +102,7 @@ export function TripCard({ trip, hubs, onEnded }: TripProps) {
           </div>
         </form>
       )}
+      <FaultReport vehicleCode={trip.vehicleCode} />
       {error && <p className="form-error" role="alert">{error}</p>}
     </section>
   )
@@ -141,7 +142,6 @@ export function Receipt({ trip, charge, onPaid, onLater, onClose }: ReceiptProps
         {toPay && <button className="button quiet" type="button" onClick={onLater}>Pagar mais tarde</button>}
         {!toPay && <button className="button primary" type="button" onClick={onClose}>Fechar</button>}
       </div>
-      <FaultReport tripId={trip.id} vehicleCode={trip.vehicleCode} />
     </section>
   )
 }
