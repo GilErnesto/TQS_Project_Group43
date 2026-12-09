@@ -1,6 +1,7 @@
 package pt.ua.tqs.penedomove.payment;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,13 +16,28 @@ public interface ChargeRepository {
      */
     boolean hasOpenCharges(String accountId);
 
-    /** The account's charges that are pending or unpaid, oldest first. */
-    List<Charge> open(String accountId);
+    /** Reads the charge and locks its row until the end of the current transaction. */
+    Optional<Charge> lock(String chargeId);
 
-    /** One open charge of the account, locked until the end of the transaction so it is paid only once. */
-    Optional<Charge> lockOpen(String accountId, String chargeId);
-
+    /** Marks a pending charge as paid at the given time. */
     void markPaid(String chargeId, Instant at);
 
-    void addAttempt(String chargeId, String paymentMethodId, String gatewayReference, boolean succeeded, Instant at);
+    /** The account's charges that are pending or unpaid, oldest first. */
+    List<OpenCharge> open(String accountId);
+
+    /** Marks a pending or unpaid charge as paid at the given time: the user settled it by hand (US4.3). */
+    void settle(String chargeId, Instant at);
+
+    /** Pending charges whose payment window is still open at {@code now} and that were never sent to the gateway. */
+    List<String> pendingWithoutAttempt(Instant now);
+
+    /**
+     * Locks the pending charges whose payment window has closed at {@code now} (BR8): {@code due_at} is not after it.
+     *
+     * @return their ids
+     */
+    List<String> lockOverdue(Instant now);
+
+    /** Marks these charges as unpaid, those of them that are still pending. */
+    void markUnpaid(Collection<String> chargeIds);
 }

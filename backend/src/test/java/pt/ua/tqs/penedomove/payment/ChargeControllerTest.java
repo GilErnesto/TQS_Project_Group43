@@ -27,7 +27,7 @@ import pt.ua.tqs.penedomove.security.SecurityConfig;
 @WithMockUser(username= "emma@a.com", roles= "USER")
 class ChargeControllerTest {
 
-    private static final Charge TRIP_CHARGE= new Charge("c1", ChargeKind.TRIP, "t1", null, new BigDecimal("4.50"),
+    private static final OpenCharge TRIP_CHARGE= new OpenCharge("c1", ChargeKind.TRIP, "t1", null, new BigDecimal("4.50"),
             ChargeStatus.PENDING, Instant.parse("2026-12-09T09:40:00Z"), Instant.parse("2026-12-09T10:10:00Z"));
 
     @Autowired

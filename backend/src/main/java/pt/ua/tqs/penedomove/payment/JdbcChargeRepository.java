@@ -1,10 +1,9 @@
 package pt.ua.tqs.penedomove.payment;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,10 +13,6 @@ import pt.ua.tqs.penedomove.persistence.Uuids;
 
 @Repository
 class JdbcChargeRepository implements ChargeRepository {
-
-    private static final String SELECT_OPEN= """
-            SELECT id, kind, trip_id, booking_id, amount, status, created_at, due_at FROM charge
-            WHERE account_id = :account AND status IN ('PENDING', 'UNPAID')""";
 
     private final JdbcClient jdbc;
 
@@ -44,59 +39,6 @@ class JdbcChargeRepository implements ChargeRepository {
     }
 
     @Override
-    public List<Charge> open(String accountId) {
-        return jdbc.sql(SELECT_OPEN + " ORDER BY created_at")
-                .param("account", UUID.fromString(accountId))
-                .query(JdbcChargeRepository::charge)
-                .list();
-    }
-
-    @Override
-    public Optional<Charge> lockOpen(String accountId, String chargeId) {
-        UUID id;
-        try {
-            id= UUID.fromString(chargeId);
-        } catch (IllegalArgumentException e) {
-            return Optional.empty();
-        }
-        return jdbc.sql(SELECT_OPEN + " AND id = :id FOR UPDATE")
-                .param("account", UUID.fromString(accountId))
-                .param("id", id)
-                .query(JdbcChargeRepository::charge)
-                .optional();
-    }
-
-    @Override
-    public void markPaid(String chargeId, Instant at) {
-        jdbc.sql("UPDATE charge SET status = 'PAID', paid_at = :at WHERE id = :id")
-                .param("at", at.atOffset(ZoneOffset.UTC))
-                .param("id", UUID.fromString(chargeId))
-                .update();
-    }
-
-    @Override
-    public void addAttempt(String chargeId, String paymentMethodId, String gatewayReference, boolean succeeded,
-            Instant at) {
-        jdbc.sql("""
-                        INSERT INTO payment_attempt (id, charge_id, payment_method_id, gateway_reference, status, created_at)
-                        VALUES (:id, :charge, :method, :reference, :status, :at)""")
-                .param("id", UUID.randomUUID())
-                .param("charge", UUID.fromString(chargeId))
-                .param("method", UUID.fromString(paymentMethodId))
-                .param("reference", gatewayReference)
-                .param("status", succeeded ? "SUCCEEDED" : "REFUSED")
-                .param("at", at.atOffset(ZoneOffset.UTC))
-                .update();
-    }
-
-    private static Charge charge(ResultSet rs, int row) throws SQLException {
-        return new Charge(rs.getString("id"), ChargeKind.valueOf(rs.getString("kind")), rs.getString("trip_id"),
-                rs.getString("booking_id"), rs.getBigDecimal("amount"), ChargeStatus.valueOf(rs.getString("status")),
-                rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                rs.getObject("due_at", OffsetDateTime.class).toInstant());
-    }
-
-    @Override
     public boolean hasOpenCharges(String accountId) {
         return jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM charge
@@ -104,5 +46,93 @@ class JdbcChargeRepository implements ChargeRepository {
                 .param("account", UUID.fromString(accountId))
                 .query(Boolean.class)
                 .single();
+    }
+
+    @Override
+    public Optional<Charge> lock(String chargeId) {
+        return jdbc.sql("""
+                        SELECT id, account_id, kind, amount, status, due_at FROM charge
+                        WHERE id = :id
+                        FOR UPDATE""")
+                .param("id", UUID.fromString(chargeId))
+                .query((rs, row) -> new Charge(
+                        rs.getString("id"),
+                        rs.getString("account_id"),
+                        ChargeKind.valueOf(rs.getString("kind")),
+                        rs.getBigDecimal("amount"),
+                        ChargeStatus.valueOf(rs.getString("status")),
+                        rs.getObject("due_at", OffsetDateTime.class).toInstant()))
+                .optional();
+    }
+
+    @Override
+    public void markPaid(String chargeId, Instant at) {
+        jdbc.sql("UPDATE charge SET status = 'PAID', paid_at = :at WHERE id = :id AND status = 'PENDING'")
+                .param("id", UUID.fromString(chargeId))
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
+    @Override
+    public List<OpenCharge> open(String accountId) {
+        return jdbc.sql("""
+                        SELECT id, kind, trip_id, booking_id, amount, status, created_at, due_at FROM charge
+                        WHERE account_id = :account AND status IN ('PENDING', 'UNPAID')
+                        ORDER BY created_at, id""")
+                .param("account", UUID.fromString(accountId))
+                .query((rs, row) -> new OpenCharge(
+                        rs.getString("id"),
+                        ChargeKind.valueOf(rs.getString("kind")),
+                        rs.getString("trip_id"),
+                        rs.getString("booking_id"),
+                        rs.getBigDecimal("amount"),
+                        ChargeStatus.valueOf(rs.getString("status")),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("due_at", OffsetDateTime.class).toInstant()))
+                .list();
+    }
+
+    @Override
+    public void settle(String chargeId, Instant at) {
+        jdbc.sql("""
+                        UPDATE charge SET status = 'PAID', paid_at = :at
+                        WHERE id = :id AND status IN ('PENDING', 'UNPAID')""")
+                .param("id", UUID.fromString(chargeId))
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
+    @Override
+    public List<String> pendingWithoutAttempt(Instant now) {
+        return jdbc.sql("""
+                        SELECT c.id::text FROM charge c
+                        WHERE c.status = 'PENDING' AND c.due_at > :now
+                          AND NOT EXISTS (SELECT 1 FROM payment_attempt a WHERE a.charge_id = c.id)
+                        ORDER BY c.created_at, c.id""")
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .query(String.class)
+                .list();
+    }
+
+    @Override
+    public List<String> lockOverdue(Instant now) {
+        return jdbc.sql("""
+                        SELECT id::text FROM charge
+                        WHERE status = 'PENDING' AND due_at <= :now
+                        ORDER BY id
+                        FOR UPDATE""")
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .query(String.class)
+                .list();
+    }
+
+    @Override
+    public void markUnpaid(Collection<String> chargeIds) {
+        if (chargeIds.isEmpty()) {
+            return;
+        }
+        jdbc.sql("UPDATE charge SET status = 'UNPAID' WHERE id IN (:ids) AND status = 'PENDING'")
+                .param("ids", chargeIds.stream().map(UUID::fromString).toList())
+                .update();
     }
 }

@@ -17,6 +17,13 @@ public interface PaymentGateway {
      */
     void remove(String reference);
 
-    /** Takes the amount, in euros, from the payment method with this reference. */
-    GatewayCharge charge(String methodReference, BigDecimal amount);
+    /**
+     * Charges an amount to a registered payment method. A provider that has already seen the idempotency key answers
+     * with the result of that first request instead of charging again.
+     *
+     * @param reference the payment method's reference, as {@link #register} returned it
+     * @param amount more than zero, in euros
+     * @param idempotencyKey identifies the request; PenedoMove sends the id of the charge
+     */
+    GatewayCharge charge(String reference, BigDecimal amount, String idempotencyKey);
 }

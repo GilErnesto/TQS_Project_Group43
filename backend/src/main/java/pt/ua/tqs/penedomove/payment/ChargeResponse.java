@@ -8,7 +8,7 @@ record ChargeResponse(String id, ChargeKind kind, @Schema(nullable= true) String
         @Schema(nullable= true) String bookingId, BigDecimal amount, ChargeStatus status, Instant createdAt,
         Instant dueAt) {
 
-    static ChargeResponse of(Charge charge) {
+    static ChargeResponse of(OpenCharge charge) {
         return new ChargeResponse(charge.id(), charge.kind(), charge.tripId(), charge.bookingId(), charge.amount(),
                 charge.status(), charge.createdAt(), charge.dueAt());
     }

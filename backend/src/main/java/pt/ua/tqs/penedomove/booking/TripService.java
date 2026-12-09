@@ -1,10 +1,7 @@
 package pt.ua.tqs.penedomove.booking;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.YearMonth;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Optional;
@@ -34,7 +31,6 @@ import pt.ua.tqs.penedomove.vehicle.VehicleUse;
 public class TripService {
 
     static final String REMINDER= "TRIP_ENDING";
-    private static final ZoneId LISBON= ZoneId.of("Europe/Lisbon");
 
     private final BookingRepository bookings;
     private final BookingService bookingRules;

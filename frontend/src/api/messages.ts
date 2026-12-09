@@ -28,6 +28,7 @@ const exact: Record<string, string>= {
   'No payment method registered.': 'Ainda não tem método de pagamento.',
   'Add a payment method before paying.': 'Adicione um método de pagamento antes de pagar.',
   'There is no charge to pay with this id.': 'Este pagamento já não está em falta.',
+  'The payment waits for your approval. Approve it and check again.': 'O pagamento espera a sua aprovação. Aprove-o e volte a verificar.',
   'The payment was refused. Try again or change the payment method.':
     'O pagamento foi recusado. Tente outra vez ou mude o método de pagamento.',
   'The expiry month and year are required.': 'Indique o mês e o ano de validade.',

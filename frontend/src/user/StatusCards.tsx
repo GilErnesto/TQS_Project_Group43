@@ -134,6 +134,7 @@ export function Receipt({ trip, charge, onPaid, onLater, onClose }: ReceiptProps
         <dd className="total">{euros(trip.finalAmount)}</dd>
       </dl>
       {paid && <p role="status">Pagamento feito. Já pode reservar outra vez.</p>}
+      {charge === null && (trip.finalAmount ?? 0) > 0 && <p role="status">Valor cobrado ao seu método de pagamento.</p>}
       <div className="actions">
         {charge && toPay && (
           <PayButton charge={charge} onPaid={paidCharge => { setPaid(true); onPaid(paidCharge) }} />

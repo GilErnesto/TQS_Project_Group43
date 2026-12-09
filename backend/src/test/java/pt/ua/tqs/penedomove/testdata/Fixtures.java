@@ -315,11 +315,27 @@ public final class Fixtures {
         return accountId + "@rider.test";
     }
 
+    /** A card the payment sandbox charges with success. */
     public void paymentMethod(String accountId) {
+        paymentMethod(accountId, "sim_pm_" + UUID.randomUUID());
+    }
+
+    /**
+     * A card the payment sandbox accepted but whose charges it refuses (its test card 4000000000000341). It replaces
+     * the account's active payment method, if any.
+     */
+    public void decliningPaymentMethod(String accountId) {
+        jdbc.sql("UPDATE payment_method SET removed_at = now() WHERE account_id = ? AND removed_at IS NULL")
+                .params(UUID.fromString(accountId))
+                .update();
+        paymentMethod(accountId, "sim_pm_decline_" + UUID.randomUUID());
+    }
+
+    private void paymentMethod(String accountId, String gatewayReference) {
         jdbc.sql("""
                 INSERT INTO payment_method (id, account_id, type, gateway_reference, label)
                 VALUES (?, ?, 'CARD', ?, 'Card ending in 4242')""")
-                .params(UUID.randomUUID(), UUID.fromString(accountId), "sandbox-" + UUID.randomUUID())
+                .params(UUID.randomUUID(), UUID.fromString(accountId), gatewayReference)
                 .update();
     }
 

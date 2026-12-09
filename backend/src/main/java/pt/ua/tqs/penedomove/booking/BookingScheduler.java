@@ -16,10 +16,12 @@ class BookingScheduler {
 
     private final BookingService bookings;
     private final TripService trips;
+    private final RecurringBookingService recurring;
 
-    BookingScheduler(BookingService bookings, TripService trips) {
+    BookingScheduler(BookingService bookings, TripService trips, RecurringBookingService recurring) {
         this.bookings= bookings;
         this.trips= trips;
+        this.recurring= recurring;
     }
 
     @Scheduled(fixedDelayString= "${penedomove.booking.check-every-ms:15000}")
@@ -30,5 +32,10 @@ class BookingScheduler {
     @Scheduled(fixedDelayString= "${penedomove.booking.check-every-ms:15000}")
     void remindTripsNearTheirMaximum() {
         trips.remindTripsNearTheirMaximum();
+    }
+
+    @Scheduled(fixedDelayString= "${penedomove.booking.check-every-ms:15000}")
+    void createDueRecurringBookings() {
+        recurring.createDueBookings();
     }
 }

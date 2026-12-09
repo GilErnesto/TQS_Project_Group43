@@ -117,11 +117,18 @@ describe('receipt', () => {
     expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
   })
 
-  test('without a charge to pay it only closes', () => {
+  test('without a charge to pay it only closes and says the payment method was charged', () => {
     render(<Receipt trip={ENDED} charge={null} onPaid={vi.fn()} onLater={vi.fn()} onClose={vi.fn()} />)
 
     expect(screen.queryByRole('button', { name: /Pagar/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Valor cobrado ao seu método de pagamento.')
     expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
+  })
+
+  test('a trip that cost nothing has no charge to mention', () => {
+    render(<Receipt trip={{ ...ENDED, finalAmount: 0 }} charge={null} onPaid={vi.fn()} onLater={vi.fn()} onClose={vi.fn()} />)
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })
 
