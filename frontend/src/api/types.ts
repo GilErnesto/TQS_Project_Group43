@@ -172,3 +172,91 @@ export interface Notification {
   createdAt: string
   readAt: string | null
 }
+
+export type KpiPeriod= 'DAY' | 'WEEK' | 'MONTH'
+
+export interface Usage {
+  trips: number
+  minutesInUse: number
+  utilizationRate: number
+}
+
+export interface HubKpi extends Usage {
+  hubCode: string
+  hubName: string
+}
+
+export interface VehicleTypeKpi extends Usage {
+  vehicleType: VehicleType
+}
+
+export interface UsageKpis {
+  period: KpiPeriod
+  from: string
+  to: string
+  total: Usage
+  byHub: HubKpi[]
+  byVehicleType: VehicleTypeKpi[]
+}
+
+export interface DayAvailability {
+  date: string
+  availabilityPct: number | null
+  belowTarget: boolean
+}
+
+export interface HubSla {
+  hubCode: string
+  hubName: string
+  availabilityPct: number | null
+  belowTarget: boolean
+  days: DayAvailability[]
+}
+
+export interface SlaReport {
+  period: KpiPeriod
+  from: string
+  to: string
+  targets: { availabilityPct: number | null; ticketsWithinSlaPct: number | null }
+  hubs: HubSla[]
+  tickets: { due: number; withinSla: number; withinSlaPct: number | null; belowTarget: boolean }
+}
+
+export interface ClientVehicle {
+  id: string
+  type: VehicleType
+  state: VehicleState
+  batteryPercent: number
+  hubCode: string | null
+  lastReadingAt: string | null
+}
+
+export interface ClientHub {
+  code: string
+  name: string
+  location: { lat: number; lon: number }
+  capacity: number
+  vehicles: number
+}
+
+export interface ClientTicket {
+  id: string
+  vehicleCode: string
+  hubCode: string | null
+  faultCode: string
+  severity: Severity
+  status: 'OPEN' | 'ASSIGNED' | 'CLOSED'
+  openedAt: string
+  slaDeadline: string
+  closedAt: string | null
+  closedWithinSla: boolean | null
+}
+
+export interface ResidentRequestView {
+  id: string
+  accountId: string
+  name: string
+  email: string
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  requestedAt: string
+}
