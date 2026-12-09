@@ -1,29 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { api, messageOf } from '../api/client'
+import { api } from '../api/client'
 import type { Booking, Cancellation, HubOnMap, Trip } from '../api/types'
+import { useAction } from '../api/useAction'
 import { clockTime, duration, euros } from './format'
 import { useNow } from './useNow'
 
 const FREE_CANCELLATION_MS= 15 * 60 * 1000
-
-function useAction() {
-  const [sending, setSending]= useState(false)
-  const [error, setError]= useState<string | null>(null)
-
-  async function run<T>(action: () => Promise<T>, done: (result: T) => void) {
-    setSending(true)
-    setError(null)
-    try {
-      done(await action())
-    } catch (e) {
-      setError(messageOf(e))
-    } finally {
-      setSending(false)
-    }
-  }
-
-  return { sending, error, run }
-}
 
 interface BookingProps {
   booking: Booking

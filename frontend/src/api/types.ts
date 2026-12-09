@@ -126,6 +126,58 @@ export interface ResidentRequest {
   requestedAt: string
 }
 
+export type Severity= 'BLOCKING' | 'MINOR'
+export type Urgency= 'OVERDUE' | 'DUE_SOON' | 'ON_TRACK'
+export type VehicleState= 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'UNAVAILABLE' | 'MAINTENANCE' | 'RETIRED'
+
+export interface TicketView {
+  id: string
+  vehicleCode: string
+  hubCode: string | null
+  clientName: string
+  faultCode: string
+  severity: Severity
+  status: 'OPEN' | 'ASSIGNED' | 'CLOSED'
+  openedAt: string
+  slaDeadline: string
+  timeLeft: number
+  urgency: Urgency
+  assignee: { id: string; name: string } | null
+}
+
+export interface VehicleToRepair {
+  code: string
+  type: VehicleType
+  hubCode: string | null
+  lat: number | null
+  lon: number | null
+  lastReadingAt: string | null
+  faultCode: string | null
+  ticket: TicketView | null
+}
+
+export interface FaultAlert {
+  id: string
+  vehicleId: string
+  hubId: string | null
+  faultCode: string
+  readingAt: string
+  status: 'OPEN' | 'TICKETED'
+  ticketId: string | null
+}
+
+export interface ClosedTicket {
+  id: string
+  vehicleCode: string
+  status: 'CLOSED'
+  closedAt: string
+  slaDeadline: string
+  closedWithinSla: boolean
+  repairNotes: string
+  damageCause: string
+  vehicleState: VehicleState
+}
+
 export interface Notification {
   id: string
   type: string
