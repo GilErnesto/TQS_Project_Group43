@@ -32,50 +32,47 @@ class JdbcRiderTripsIT {
         fixtures= new Fixtures(jdbc);
         var client= fixtures.client("Rider trips " + UUID.randomUUID());
         hub= fixtures.hub(client, 10);
-        vehicle= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
+        vehicle= fixtures.vehicle(client, hub, "E_BIKE", "IN_USE");
         rider= fixtures.user();
     }
 
     @Test
-    void anEndedTripOfTheRiderGivesItsVehicle() {
-        // Testa: vehicleOfEndedTrip com uma viagem terminada do próprio utilizador.
-        // Como: viagem terminada do utilizador no veículo; pergunta com o email dele e o id da viagem.
+    void theTripInProgressOfTheRiderGivesItsVehicle() {
+        // Testa: vehicleOfActiveTrip com uma viagem em curso do próprio utilizador.
+        // Como: viagem ativa do utilizador no veículo; pergunta com o email dele.
         // Espera: o código do veículo.
-        var trip= fixtures.endedTrip(vehicle, hub, rider, Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:20:00Z"));
+        fixtures.startTrip(vehicle, hub, rider);
 
-        assertThat(trips.vehicleOfEndedTrip(Fixtures.emailOf(rider), trip)).contains(vehicle);
+        assertThat(trips.vehicleOfActiveTrip(Fixtures.emailOf(rider))).contains(vehicle);
     }
 
     @Test
     void anotherRidersTripIsNotFound() {
         // Testa: ninguém reporta a viagem de outra pessoa.
-        // Como: viagem terminada de outro utilizador; pergunta com o email do primeiro.
+        // Como: viagem ativa de outro utilizador; pergunta com o email do primeiro.
         // Espera: vazio.
-        var other= fixtures.user();
-        var trip= fixtures.endedTrip(vehicle, hub, other, Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:20:00Z"));
+        fixtures.startTrip(vehicle, hub, fixtures.user());
 
-        assertThat(trips.vehicleOfEndedTrip(Fixtures.emailOf(rider), trip)).isEmpty();
+        assertThat(trips.vehicleOfActiveTrip(Fixtures.emailOf(rider))).isEmpty();
     }
 
     @Test
-    void aTripStillInProgressIsNotFound() {
-        // Testa: só viagens terminadas se reportam.
-        // Como: viagem ativa do utilizador.
+    void aTripThatAlreadyEndedIsNotFound() {
+        // Testa: depois da viagem acabar já não se reporta por aqui.
+        // Como: só uma viagem terminada do utilizador.
         // Espera: vazio.
-        var trip= fixtures.startTrip(vehicle, hub, rider);
+        fixtures.endedTrip(vehicle, hub, rider, Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:20:00Z"));
 
-        assertThat(trips.vehicleOfEndedTrip(Fixtures.emailOf(rider), trip)).isEmpty();
+        assertThat(trips.vehicleOfActiveTrip(Fixtures.emailOf(rider))).isEmpty();
     }
 
     @Test
-    void anIdThatIsNotAUuidOrIsUnknownIsNotFound() {
-        // Testa: ids inválidos não rebentam.
-        // Como: um texto que não é UUID, um UUID desconhecido e um id nulo.
-        // Espera: vazio nos três, sem exceção.
-        var email= Fixtures.emailOf(rider);
+    void anEmailIsMatchedIgnoringCase() {
+        // Testa: o email da sessão pode vir com outra capitalização.
+        // Como: viagem ativa do utilizador; pergunta com o email em maiúsculas.
+        // Espera: o código do veículo.
+        fixtures.startTrip(vehicle, hub, rider);
 
-        assertThat(trips.vehicleOfEndedTrip(email, "not-a-uuid")).isEmpty();
-        assertThat(trips.vehicleOfEndedTrip(email, UUID.randomUUID().toString())).isEmpty();
-        assertThat(trips.vehicleOfEndedTrip(email, null)).isEmpty();
+        assertThat(trips.vehicleOfActiveTrip(Fixtures.emailOf(rider).toUpperCase())).contains(vehicle);
     }
 }

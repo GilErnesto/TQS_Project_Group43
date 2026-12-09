@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +27,8 @@ import pt.ua.tqs.penedomove.account.Role;
 import pt.ua.tqs.penedomove.testdata.Fixtures;
 
 /**
- * A fault reported by the rider after a trip, end to end through HTTP and the real database: the ticket appears for the
- * client manager, a technician takes it and closes it, and the vehicle goes back into service.
+ * A fault reported by the rider during the trip, end to end through HTTP and the real database: the ticket appears for
+ * the client manager, a technician takes it and closes it, and the vehicle goes back into service.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -55,7 +54,6 @@ class UserFaultFlowIT {
     private String hub;
     private String vehicle;
     private String rider;
-    private String trip;
     private MockHttpSession manager;
 
     @BeforeEach
@@ -63,9 +61,9 @@ class UserFaultFlowIT {
         fixtures= new Fixtures(jdbc);
         client= fixtures.client("User fault " + UUID.randomUUID());
         hub= fixtures.hub(client, 10);
-        vehicle= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
+        vehicle= fixtures.vehicle(client, hub, "E_BIKE", "IN_USE");
         rider= fixtures.user();
-        trip= fixtures.endedTrip(vehicle, hub, rider, Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:20:00Z"));
+        fixtures.startTrip(vehicle, hub, rider);
         manager= loginAsManagerOf(client);
     }
 
@@ -80,15 +78,21 @@ class UserFaultFlowIT {
         return (MockHttpSession) result.getRequest().getSession(false);
     }
 
-    private int report(String tripId, String fault, String severity) throws Exception {
+    private int report(String fault, String severity) throws Exception {
         return mvc.perform(post("/api/user/faults").with(csrf()).with(user(Fixtures.emailOf(rider)).roles("USER"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tripId\":\"%s\",\"faultCode\":\"%s\",\"severity\":\"%s\"}".formatted(tripId, fault, severity)))
+                        .content("{\"faultCode\":\"%s\",\"severity\":\"%s\"}".formatted(fault, severity)))
                 .andReturn().getResponse().getStatus();
     }
 
     private String stateOfVehicle() {
         return jdbc.sql("SELECT state FROM vehicle WHERE code = ?").params(vehicle).query(String.class).single();
+    }
+
+    private String statusOfTrip() {
+        return jdbc.sql("""
+                        SELECT t.status FROM trip t JOIN vehicle v ON v.id = t.vehicle_id WHERE v.code = ?""")
+                .params(vehicle).query(String.class).single();
     }
 
     private long ticketsOfVehicle() {
@@ -104,14 +108,22 @@ class UserFaultFlowIT {
                 .params(vehicle).query(String.class).single();
     }
 
+    private void endTheTrip() {
+        jdbc.sql("""
+                        UPDATE trip SET status = 'ENDED', ended_at = now(), end_hub_id = start_hub_id
+                        WHERE vehicle_id = (SELECT id FROM vehicle WHERE code = ?)""")
+                .params(vehicle).update();
+    }
+
     @Test
-    void reportedFaultBecomesATicketTheManagerSeesAndATechnicianClosesIt() throws Exception {
-        // Testa: o ciclo completo, o utilizador reporta, o gestor vê o ticket, o técnico fica com ele e fecha-o.
-        // Como: a Rita reporta travões bloqueantes depois da viagem; o gestor lista; a Sofia toma e fecha o ticket.
-        // Espera: 201; veículo em MAINTENANCE; ticket OPEN aberto pela Rita; o gestor vê OPEN, depois ASSIGNED, depois CLOSED; o veículo volta a AVAILABLE.
-        assertThat(report(trip, "BRAKE", "BLOCKING")).isEqualTo(201);
+    void faultReportedDuringTheTripBecomesATicketTheManagerSeesAndATechnicianClosesIt() throws Exception {
+        // Testa: o ciclo completo, o utilizador reporta em viagem, o gestor vê o ticket, o técnico fica com ele e fecha-o.
+        // Como: a Rita, em viagem, reporta travões bloqueantes; o gestor lista; a viagem acaba; a Sofia toma e fecha o ticket.
+        // Espera: 201; veículo em MAINTENANCE com a viagem ainda ACTIVE; ticket OPEN aberto pela Rita; o gestor vê OPEN, ASSIGNED e CLOSED; o veículo volta a AVAILABLE.
+        assertThat(report("BRAKE", "BLOCKING")).isEqualTo(201);
 
         assertThat(stateOfVehicle()).isEqualTo("MAINTENANCE");
+        assertThat(statusOfTrip()).isEqualTo("ACTIVE");
         var row= jdbc.sql("""
                         SELECT fault_code, severity, status, CAST(opened_by AS text) AS opened_by
                         FROM maintenance_ticket WHERE id = CAST(? AS uuid)""")
@@ -123,6 +135,7 @@ class UserFaultFlowIT {
                 .andExpect(jsonPath("$[?(@.vehicleCode == '%s')].status".formatted(vehicle), contains("OPEN")))
                 .andExpect(jsonPath("$[?(@.vehicleCode == '%s')].faultCode".formatted(vehicle), contains("BRAKE")));
 
+        endTheTrip();
         var sofia= fixtures.staff("Sofia", "TECHNICIAN", "ACTIVE");
         mvc.perform(post("/api/technician/tickets/%s/assign-to-me".formatted(ticketId())).with(csrf())
                         .with(user(sofia.email()).roles("TECHNICIAN")))
@@ -140,39 +153,38 @@ class UserFaultFlowIT {
     }
 
     @Test
-    void reportingTheSameVehicleTwiceKeepsASingleTicket() throws Exception {
+    void reportingTwiceKeepsASingleTicket() throws Exception {
         // Testa: um veículo só tem um ticket aberto.
-        // Como: a Rita reporta duas vezes a mesma viagem.
+        // Como: a Rita reporta duas vezes na mesma viagem.
         // Espera: 201 e depois 409; um só ticket.
-        assertThat(report(trip, "MOTOR", "MINOR")).isEqualTo(201);
-        assertThat(report(trip, "MOTOR", "MINOR")).isEqualTo(409);
+        assertThat(report("MOTOR", "MINOR")).isEqualTo(201);
+        assertThat(report("MOTOR", "MINOR")).isEqualTo(409);
 
         assertThat(ticketsOfVehicle()).isEqualTo(1);
     }
 
     @Test
-    void anotherRidersTripOrAnUnknownOneOpensNothing() throws Exception {
-        // Testa: só se reporta o veículo de uma viagem própria.
-        // Como: a Rita reporta a viagem de outra pessoa e depois um id que não existe.
-        // Espera: 404 nos dois; nenhum ticket e o veículo continua AVAILABLE.
-        var other= fixtures.user();
-        var othersTrip= fixtures.endedTrip(vehicle, hub, other, Instant.parse("2026-12-02T10:00:00Z"), Instant.parse("2026-12-02T10:20:00Z"));
+    void withoutATripInProgressNothingIsOpened() throws Exception {
+        // Testa: só se reporta durante a viagem.
+        // Como: a viagem da Rita já acabou e o veículo voltou ao hub; ela reporta na mesma.
+        // Espera: 404; nenhum ticket e o veículo continua AVAILABLE.
+        endTheTrip();
+        jdbc.sql("UPDATE vehicle SET state = 'AVAILABLE' WHERE code = ?").params(vehicle).update();
 
-        assertThat(report(othersTrip, "BRAKE", "BLOCKING")).isEqualTo(404);
-        assertThat(report(UUID.randomUUID().toString(), "BRAKE", "BLOCKING")).isEqualTo(404);
+        assertThat(report("BRAKE", "BLOCKING")).isEqualTo(404);
 
         assertThat(ticketsOfVehicle()).isZero();
         assertThat(stateOfVehicle()).isEqualTo("AVAILABLE");
     }
 
     @Test
-    void aVehicleThatSomeoneElseIsRidingRightNowIsNotPutInMaintenance() throws Exception {
-        // Testa: o veículo já está noutra viagem, o ticket espera pelo fim dela (regra do US10.1).
-        // Como: o veículo passa a IN_USE e a Rita reporta a viagem antiga.
-        // Espera: 409; nenhum ticket e o veículo continua IN_USE.
-        jdbc.sql("UPDATE vehicle SET state = 'IN_USE' WHERE code = ?").params(vehicle).update();
+    void anotherRidersVehicleIsNotReportedByARiderWithoutATrip() throws Exception {
+        // Testa: quem não tem viagem não pode reportar o veículo de outra pessoa.
+        // Como: um segundo utilizador, sem viagem, reporta.
+        // Espera: 404; nenhum ticket e o veículo continua IN_USE.
+        rider= fixtures.user();
 
-        assertThat(report(trip, "BRAKE", "BLOCKING")).isEqualTo(409);
+        assertThat(report("BRAKE", "BLOCKING")).isEqualTo(404);
 
         assertThat(ticketsOfVehicle()).isZero();
         assertThat(stateOfVehicle()).isEqualTo("IN_USE");
@@ -182,9 +194,10 @@ class UserFaultFlowIT {
     void aMissingFaultTypeIs400AndOpensNothing() throws Exception {
         // Testa: a avaria é obrigatória.
         // Como: a Rita reporta com a avaria vazia.
-        // Espera: 400; nenhum ticket.
-        assertThat(report(trip, "", "MINOR")).isEqualTo(400);
+        // Espera: 400; nenhum ticket e o veículo continua IN_USE.
+        assertThat(report("", "MINOR")).isEqualTo(400);
 
         assertThat(ticketsOfVehicle()).isZero();
+        assertThat(stateOfVehicle()).isEqualTo("IN_USE");
     }
 }

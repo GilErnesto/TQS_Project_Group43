@@ -127,4 +127,40 @@ class VehicleMaintenanceTest {
                 .isInstanceOf(IllegalStateException.class);
         verify(registry, never()).changeState(any(), any(), any());
     }
+
+    @Test
+    void vehicleInATripGoesToMaintenanceWhenTheRiderReportsAFault() {
+        // Testa: o utilizador reporta a avaria durante a viagem, como a telemetria faz, o veículo passa a MAINTENANCE sem sair da viagem.
+        // Como: EB-001 IN_USE, sem hub, putInMaintenanceDuringTrip pela Rita.
+        // Espera: changeState para MAINTENANCE e recordChange de IN_USE para MAINTENANCE, causa TICKET, pela Rita; nenhum evento.
+        var riding= new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Riese 3", "c1", null, VehicleState.IN_USE, 80, NOW);
+
+        maintenance.putInMaintenanceDuringTrip(riding, "rita@penedomove.pt", NOW);
+
+        verify(registry).changeState("EB-001", VehicleState.MAINTENANCE, NOW);
+        verify(registry).recordChange(
+                "EB-001", VehicleState.IN_USE, VehicleState.MAINTENANCE, null, "rita@penedomove.pt", StateChangeCause.TICKET, NOW);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void duringATripAVehicleAlreadyInMaintenanceIsLeftAsItIs() {
+        // Testa: a telemetria já pôs o veículo em MAINTENANCE durante a viagem.
+        // Como: EB-001 MAINTENANCE, putInMaintenanceDuringTrip.
+        // Espera: nenhuma chamada a changeState nem a recordChange.
+        maintenance.putInMaintenanceDuringTrip(vehicle(VehicleState.MAINTENANCE), "rita@penedomove.pt", NOW);
+
+        verify(registry, never()).changeState(any(), any(), any());
+        verify(registry, never()).recordChange(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void duringATripARetiredVehicleIsStillRefused() {
+        // Testa: a guarda continua para um veículo fora da frota.
+        // Como: EB-001 RETIRED, putInMaintenanceDuringTrip.
+        // Espera: IllegalStateException e nada gravado.
+        assertThatThrownBy(() -> maintenance.putInMaintenanceDuringTrip(vehicle(VehicleState.RETIRED), SOFIA, NOW))
+                .isInstanceOf(IllegalStateException.class);
+        verify(registry, never()).changeState(any(), any(), any());
+    }
 }
