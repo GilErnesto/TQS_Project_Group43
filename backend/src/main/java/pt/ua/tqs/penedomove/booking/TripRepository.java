@@ -26,4 +26,7 @@ interface TripRepository {
     List<TripReminder> toRemind(Instant by);
 
     void markReminded(String tripId, Instant at);
+
+    /** The account's ended trips that started in [from, to), newest first. */
+    List<PastTrip> endedBetween(String accountId, Instant from, Instant to);
 }

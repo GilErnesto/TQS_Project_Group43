@@ -1,7 +1,10 @@
 package pt.ua.tqs.penedomove.booking;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Optional;
@@ -30,6 +33,7 @@ import pt.ua.tqs.penedomove.vehicle.VehicleUse;
 public class TripService {
 
     static final String REMINDER= "TRIP_ENDING";
+    private static final ZoneId LISBON= ZoneId.of("Europe/Lisbon");
 
     private final BookingRepository bookings;
     private final BookingService bookingRules;
@@ -139,6 +143,16 @@ public class TripService {
     @Transactional(readOnly= true)
     public Optional<Trip> current(String email) {
         return trips.activeOf(accountIdOf(email));
+    }
+
+    @Transactional(readOnly= true)
+    public TripMonth history(String email, YearMonth month) {
+        var chosen= month == null ? YearMonth.now(clock.withZone(LISBON)) : month;
+        var from= chosen.atDay(1).atStartOfDay(LISBON).toInstant();
+        var to= chosen.plusMonths(1).atDay(1).atStartOfDay(LISBON).toInstant();
+        var ended= trips.endedBetween(accountIdOf(email), from, to);
+        var total= ended.stream().map(PastTrip::finalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new TripMonth(chosen.toString(), ended, ended.size(), total);
     }
 
     /**
