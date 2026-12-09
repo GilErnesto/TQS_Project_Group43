@@ -125,6 +125,19 @@ public final class Fixtures {
         return rider().toString();
     }
 
+    public String endedTrip(String vehicleCode, String hubCode, String accountId, Instant startedAt, Instant endedAt) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO trip (id, account_id, vehicle_id, rule_set_id, user_profile, start_hub_id, end_hub_id, status,
+                                  started_at, ended_at)
+                SELECT ?, ?, v.id, ?, 'TOURIST', h.id, h.id, 'ENDED', CAST(? AS timestamptz), CAST(? AS timestamptz)
+                FROM vehicle v JOIN hub h ON h.code = ? WHERE v.code = ?""")
+                .params(id, UUID.fromString(accountId), pastRuleSetOf(vehicleCode), Timestamp.from(startedAt),
+                        Timestamp.from(endedAt), hubCode, vehicleCode)
+                .update();
+        return id.toString();
+    }
+
     public String startTrip(String vehicleCode, String hubCode, String accountId) {
         var id= UUID.randomUUID();
         jdbc.sql("""

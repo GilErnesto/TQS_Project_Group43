@@ -328,4 +328,94 @@ class JdbcTicketRepositoryIT {
         assertThat(jdbc.sql("SELECT closed_within_sla FROM maintenance_ticket WHERE id = CAST(? AS uuid)")
                 .params(id).query(Boolean.class).single()).isFalse();
     }
+
+    private String tripIdStartedAt(String vehicle, Instant startedAt) {
+        return jdbc.sql("""
+                        SELECT CAST(t.id AS text) FROM trip t JOIN vehicle v ON v.id = t.vehicle_id
+                        WHERE v.code = ? AND t.started_at = CAST(? AS timestamptz)""")
+                .params(vehicle, java.sql.Timestamp.from(startedAt)).query(String.class).single();
+    }
+
+    @Test
+    void lastTripBeforeIsTheLatestOneStartedAtOrBeforeTheGivenTime() {
+        // Testa: US10.5 AC2, a última viagem do veículo antes de o ticket abrir, com o utilizador dela.
+        // Como: o veículo tem três viagens, a 1, 10 e 20 de novembro; pergunta-se por 15 de novembro e depois exatamente pelo início da terceira.
+        // Espera: dia 15 dá a viagem do dia 10 com o seu utilizador e horas; o instante exato do dia 20 inclui essa viagem.
+        var vehicle= fixtures.vehicle();
+        var first= Instant.parse("2026-11-01T09:00:00Z");
+        var second= Instant.parse("2026-11-10T09:00:00Z");
+        var third= Instant.parse("2026-11-20T09:00:00Z");
+        fixtures.trip(vehicle, Fixtures.DEMO_HUB, Fixtures.DEMO_HUB, first, first.plusSeconds(3600));
+        fixtures.trip(vehicle, Fixtures.DEMO_HUB, Fixtures.DEMO_HUB, second, second.plusSeconds(3600));
+        fixtures.trip(vehicle, Fixtures.DEMO_HUB, Fixtures.DEMO_HUB, third, third.plusSeconds(3600));
+
+        var found= repository.lastTripBefore(vehicle, Instant.parse("2026-11-15T00:00:00Z")).orElseThrow();
+
+        assertThat(found.id()).isEqualTo(tripIdStartedAt(vehicle, second));
+        assertThat(found.startedAt()).isEqualTo(second);
+        assertThat(found.endedAt()).isEqualTo(second.plusSeconds(3600));
+        var riderName= jdbc.sql("""
+                        SELECT a.name FROM trip t JOIN account a ON a.id = t.account_id WHERE t.id = CAST(? AS uuid)""")
+                .params(found.id()).query(String.class).single();
+        assertThat(found.user().name()).isEqualTo(riderName);
+        assertThat(repository.lastTripBefore(vehicle, third).orElseThrow().startedAt()).isEqualTo(third);
+    }
+
+    @Test
+    void lastTripBeforeIgnoresOtherVehiclesAndAnEmptyHistoryGivesNothing() {
+        // Testa: só contam as viagens do próprio veículo.
+        // Como: outro veículo tem uma viagem; o veículo pesquisado não tem nenhuma.
+        // Espera: vazio.
+        var other= fixtures.vehicle();
+        var vehicle= fixtures.vehicle();
+        var at= Instant.parse("2026-11-01T09:00:00Z");
+        fixtures.trip(other, Fixtures.DEMO_HUB, Fixtures.DEMO_HUB, at, at.plusSeconds(3600));
+
+        assertThat(repository.lastTripBefore(vehicle, Instant.parse("2026-12-01T00:00:00Z"))).isEmpty();
+    }
+
+    @Test
+    void lastTripBeforeAlsoFindsATripThatHasNoEndYet() {
+        // Testa: uma viagem ainda ativa tem endedAt nulo.
+        // Como: viagem ACTIVE, sem fim, iniciada antes da hora pedida.
+        // Espera: encontrada, com endedAt nulo.
+        var vehicle= fixtures.vehicle();
+        var at= Instant.parse("2026-11-01T09:00:00Z");
+        fixtures.trip(vehicle, Fixtures.DEMO_HUB, null, at, null);
+
+        assertThat(repository.lastTripBefore(vehicle, Instant.parse("2026-12-01T00:00:00Z")).orElseThrow().endedAt())
+                .isNull();
+    }
+
+    @Test
+    void markBillingLinksTheTripAndFreeingItClearsTheLink() {
+        // Testa: US10.5 AC1 e AC2 na BD, o ticket fechado guarda grátis ou cobrado e a viagem ligada.
+        // Como: ticket fechado (grátis por defeito) de um veículo com uma viagem; marca-se CHARGED com essa viagem e depois FREE sem viagem.
+        // Espera: com CHARGED, billing e charged_trip_id apontam para a viagem; com FREE, charged_trip_id volta a nulo.
+        var vehicle= fixtures.vehicle();
+        var started= Instant.parse("2026-11-01T09:00:00Z");
+        fixtures.trip(vehicle, Fixtures.DEMO_HUB, Fixtures.DEMO_HUB, started, started.plusSeconds(3600));
+        fixtures.ticket(vehicle, Instant.parse("2026-11-05T09:00:00Z"), Instant.parse("2026-11-05T08:00:00Z"));
+        var ticket= jdbc.sql("""
+                        SELECT CAST(t.id AS text) FROM maintenance_ticket t JOIN vehicle v ON v.id = t.vehicle_id
+                        WHERE v.code = ?""")
+                .params(vehicle).query(String.class).single();
+        var trip= tripIdStartedAt(vehicle, started);
+
+        repository.markBilling(ticket, Billing.CHARGED, trip);
+
+        var charged= jdbc.sql("""
+                        SELECT billing, CAST(charged_trip_id AS text) AS trip FROM maintenance_ticket
+                        WHERE id = CAST(? AS uuid)""")
+                .params(ticket).query().singleRow();
+        assertThat(charged).containsEntry("billing", "CHARGED").containsEntry("trip", trip);
+
+        repository.markBilling(ticket, Billing.FREE, null);
+
+        var free= jdbc.sql("""
+                        SELECT billing, charged_trip_id IS NULL AS no_trip FROM maintenance_ticket
+                        WHERE id = CAST(? AS uuid)""")
+                .params(ticket).query().singleRow();
+        assertThat(free).containsEntry("billing", "FREE").containsEntry("no_trip", true);
+    }
 }
