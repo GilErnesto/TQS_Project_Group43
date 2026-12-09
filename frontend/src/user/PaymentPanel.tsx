@@ -5,7 +5,13 @@ import { dayAndTime } from './format'
 
 type Load= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; method: PaymentMethod | null }
 
-export function PaymentPanel() {
+interface Props {
+  intro?: string
+  submitLabel?: string
+  onSaved?: () => void
+}
+
+export function PaymentPanel({ intro, submitLabel, onSaved }: Props= {}) {
   const [load, setLoad]= useState<Load>({ state: 'loading' })
   const [type, setType]= useState<'CARD' | 'MB_WAY'>('CARD')
   const [cardNumber, setCardNumber]= useState('')
@@ -39,6 +45,7 @@ export function PaymentPanel() {
       setExpiryYear('')
       setCvc('')
       setPhoneNumber('')
+      onSaved?.()
     } catch (e) {
       setError(messageOf(e))
     } finally {
@@ -78,10 +85,10 @@ export function PaymentPanel() {
           </div>
         </section>
       ) : (
-        <p className="notice">Ainda não tem método de pagamento. Precisa de um para reservar.</p>
+        <p className="notice">{intro ?? 'Ainda não tem método de pagamento. Precisa de um para reservar.'}</p>
       )}
       <form className="form" onSubmit={save}>
-        <h3>{method ? 'Substituir por outro método' : 'Adicionar método'}</h3>
+        {!intro && <h3>{method ? 'Substituir por outro método' : 'Adicionar método'}</h3>}
         <fieldset className="choice">
           <legend>Tipo</legend>
           <label><input type="radio" name="payment-type" checked={type === 'CARD'} onChange={() => setType('CARD')} />Cartão</label>
@@ -122,7 +129,7 @@ export function PaymentPanel() {
         <p className="hint">A PenedoMove guarda só a etiqueta do método (tipo e últimos algarismos), não o número completo.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="button primary" type="submit" disabled={sending}>
-          {sending ? 'A guardar…' : type === 'CARD' ? 'Guardar cartão' : 'Guardar MB WAY'}
+          {sending ? 'A guardar…' : submitLabel ?? (type === 'CARD' ? 'Guardar cartão' : 'Guardar MB WAY')}
         </button>
       </form>
     </div>

@@ -29,6 +29,7 @@ class ClientVehicleController {
     @Operation(summary= "Get one vehicle of the organisation")
     @GetMapping("/{id}")
     VehicleResponse vehicle(@PathVariable String id, Authentication manager) {
-        return VehicleResponse.of(service.vehicle(manager.getName(), id));
+        var vehicle= service.vehicle(manager.getName(), id);
+        return VehicleResponse.of(vehicle, service.position(vehicle.code()).orElse(null));
     }
 }

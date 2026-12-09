@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { homeOf, useAuth } from './session'
 import { AuthLayout } from './AuthLayout'
+import { RoleSwitch, type DemoRole } from './RoleSwitch'
 
 export function LoginPage() {
   const { account, login }= useAuth()
@@ -11,9 +12,21 @@ export function LoginPage() {
   const [password, setPassword]= useState('')
   const [error, setError]= useState<string | null>(null)
   const [sending, setSending]= useState(false)
+  const [role, setRole]= useState<DemoRole | null>(null)
+  const emailRef= useRef<HTMLInputElement>(null)
 
   if (account) {
     return <Navigate to={homeOf[account.role]} replace />
+  }
+
+  function choose(next: DemoRole, demo: { email: string; password: string }) {
+    setRole(next)
+    setEmail(demo.email)
+    setPassword(demo.password)
+    setError(null)
+    if (!demo.email) {
+      emailRef.current?.focus()
+    }
   }
 
   async function submit(event: FormEvent) {
@@ -33,17 +46,18 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Entrar">
+    <AuthLayout title="Entrar" corner={<RoleSwitch value={role} onChange={choose} />}>
       <form className="form" onSubmit={submit}>
         <label className="field">
           <span>Email</span>
-          <input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />
+          <input ref={emailRef} type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} />
         </label>
         <label className="field">
           <span>Palavra-passe</span>
           <input type="password" autoComplete="current-password" required value={password}
                  onChange={e => setPassword(e.target.value)} />
         </label>
+        {role === 'ADMIN' && <p className="muted">Use o email e a palavra-passe de admin definidos no servidor.</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="button primary" type="submit" disabled={sending}>
           {sending ? 'A entrar…' : 'Entrar'}

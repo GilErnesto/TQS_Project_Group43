@@ -4,8 +4,7 @@ from datetime import datetime, timezone
 
 FAULT_CODES= ("MOTOR", "BRAKE", "BATTERY", "GPS")
 SCENARIOS= ("normal", "fault", "low-battery")
-HUB_ID= "HUB-01"
-HUB_POSITION= (41.5006, -7.6447)
+HUBS= (("HUB-01", (41.5006, -7.6447)), ("HUB-02", (41.542, -7.603)))
 DRAIN_PER_TICK= 1
 STEP_DEGREES= 0.0005
 LOW_BATTERY_START= 25
@@ -16,6 +15,7 @@ FAULT_FROM_TICK= 3
 class SimVehicle:
     vehicle_id: str
     in_use: bool
+    hub_id: str
     battery: int
     lat: float
     lon: float
@@ -40,12 +40,14 @@ class Fleet:
 
     def _spawn(self, index):
         low_battery= self._scenario == "low-battery"
+        hub_id, (lat, lon)= HUBS[1] if index % 4 == 3 else HUBS[0]
         return SimVehicle(
             vehicle_id=f"EB-{index + 1:03d}",
             in_use=low_battery or index % 2 == 0,
+            hub_id=hub_id,
             battery=LOW_BATTERY_START if low_battery else self._rng.randint(60, 100),
-            lat=HUB_POSITION[0],
-            lon=HUB_POSITION[1],
+            lat=lat,
+            lon=lon,
         )
 
     def _advance(self, vehicle, now):
@@ -64,7 +66,7 @@ class Fleet:
             "timestamp": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "batteryPercent": vehicle.battery,
             "position": {"lat": round(vehicle.lat, 6), "lon": round(vehicle.lon, 6)},
-            "hubId": None if vehicle.in_use else HUB_ID,
+            "hubId": None if vehicle.in_use else vehicle.hub_id,
             "locked": not vehicle.in_use,
             "fault": {"code": vehicle.fault_code} if vehicle.fault_code else None,
         }

@@ -53,7 +53,7 @@ class ClientBackofficeServiceTest {
     private static final Account MANAGER_A= new Account("m1", "Carlos", "carlos@a.com", "hash", Role.CLIENT_MANAGER, "A", AccountStatus.ACTIVE);
     private static final Account MANAGER_NONE= new Account("m2", "Nobody", "nobody@x.com", "hash", Role.CLIENT_MANAGER, null, AccountStatus.ACTIVE);
     private static final FleetRow ROW_A= new FleetRow(
-            "A-1", VehicleType.E_BIKE, "Riese 3", VehicleState.AVAILABLE, 80, "HUB-A", "A", "Org A", null);
+            "A-1", VehicleType.E_BIKE, "Riese 3", VehicleState.AVAILABLE, 80, "HUB-A", "A", "Org A", null, null);
     private static final RegisteredVehicle VEHICLE_A= new RegisteredVehicle(
             "A-1", VehicleType.E_BIKE, "Riese 3", "A", "HUB-A", VehicleState.AVAILABLE, 80, null);
     private static final RegisteredVehicle VEHICLE_B= new RegisteredVehicle(

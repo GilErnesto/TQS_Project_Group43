@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, messageOf } from '../api/client'
 
 export type Resource<T>= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; data: T }
@@ -17,6 +17,7 @@ export function useResource<T>(path: string) {
     }
   }, [path, version])
 
+  const reload= useCallback(() => setVersion(v => v + 1), [])
   const value: Resource<T>= result && result.path === path ? result.value : { state: 'loading' }
-  return { resource: value, reload: () => setVersion(v => v + 1) }
+  return { resource: value, reload }
 }

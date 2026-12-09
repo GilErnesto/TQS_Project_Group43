@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
-import { api, messageOf } from '../api/client'
+import { ApiError, api, messageOf } from '../api/client'
+import { inPortuguese } from '../api/messages'
 import type { AvailableVehicle, Booking, HubAvailability, HubOnMap, Trip } from '../api/types'
 import { Battery } from './Battery'
 import { distanceText, plural, vehicleName, vehicleNamePlural } from './format'
+import { PaymentDialog } from './PaymentDialog'
+
+const NO_PAYMENT_METHOD= inPortuguese('Add a payment method before booking a vehicle.')
+
+type Pending= { kind: 'book' | 'trip'; run: () => void }
 
 interface Props {
   hub: HubOnMap
@@ -128,17 +134,30 @@ function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted }: RowProps) {
   const [startAt, setStartAt]= useState('')
   const [sending, setSending]= useState(false)
   const [error, setError]= useState<string | null>(null)
+  const [pending, setPending]= useState<Pending | null>(null)
+  const [paying, setPaying]= useState(false)
+  const closePayment= useCallback(() => setPaying(false), [])
 
-  async function send<T>(action: () => Promise<T>, done: (result: T) => void) {
+  async function send<T>(kind: Pending['kind'], action: () => Promise<T>, done: (result: T) => void) {
     setSending(true)
     setError(null)
+    setPending(null)
     try {
       done(await action())
     } catch (e) {
       setError(messageOf(e))
+      if (e instanceof ApiError && e.status === 409 && e.message === NO_PAYMENT_METHOD) {
+        setPending({ kind, run: () => send(kind, action, done) })
+        setPaying(true)
+      }
     } finally {
       setSending(false)
     }
+  }
+
+  function paid() {
+    setPaying(false)
+    pending?.run()
   }
 
   function chooseLater() {
@@ -152,12 +171,14 @@ function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted }: RowProps) {
     const body= later && startAt
       ? { vehicleCode: vehicle.code, startAt: new Date(startAt).toISOString() }
       : { vehicleCode: vehicle.code }
-    send(() => api.post<Booking>('/api/user/bookings', body), onBooked)
+    send('book', () => api.post<Booking>('/api/user/bookings', body), onBooked)
   }
 
   function startNow() {
-    send(() => api.post<Trip>('/api/user/trips', { hubCode, vehicleCode: vehicle.code }), onStarted)
+    send('trip', () => api.post<Trip>('/api/user/trips', { hubCode, vehicleCode: vehicle.code }), onStarted)
   }
+
+  const what= `${vehicleName[vehicle.type].toLowerCase()} ${vehicle.code}`
 
   return (
     <li className="vehicle">
@@ -199,6 +220,20 @@ function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted }: RowProps) {
         </form>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {pending && !paying && (
+        <div className="actions">
+          <button className="button" type="button" onClick={() => setPaying(true)}>Adicionar método de pagamento</button>
+        </div>
+      )}
+      {pending && paying && (
+        <PaymentDialog
+          intro={pending.kind === 'book'
+            ? `Adicione um método de pagamento para reservar a ${what}.`
+            : `Adicione um método de pagamento para usar a ${what}.`}
+          submitLabel={pending.kind === 'book' ? 'Guardar e reservar' : 'Guardar e começar a viagem'}
+          onSaved={paid}
+          onClose={closePayment} />
+      )}
     </li>
   )
 }

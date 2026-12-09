@@ -78,6 +78,7 @@ export interface Trip {
   normalAmount: number | null
   overtimeAmount: number | null
   finalAmount: number | null
+  vehiclePosition?: { lat: number; lon: number } | null
 }
 
 export interface PastTrip {
@@ -242,6 +243,7 @@ export interface ClientVehicle {
   batteryPercent: number
   hubCode: string | null
   lastReadingAt: string | null
+  position: { lat: number; lon: number } | null
 }
 
 export interface ClientHub {
@@ -322,6 +324,7 @@ export interface FleetVehicle {
   clientName: string
   lastReadingAt: string | null
   telemetryOverdue: boolean
+  position: { lat: number; lon: number } | null
 }
 
 export interface RegisteredVehicle {
