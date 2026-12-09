@@ -100,6 +100,16 @@ public class ChargePaymentService {
      */
     @Transactional
     public Outcome collect(String chargeId) {
+        return collectLocked(chargeId);
+    }
+
+    /**
+     * The body of {@link #collect(String)}, which must run inside a transaction so that the charge's lock lasts until
+     * the attempt is recorded. It carries no annotation on purpose: {@link #collectPending()} calls it from within
+     * its own {@link TransactionOperations}, since calling the {@code @Transactional} method through {@code this}
+     * would bypass Spring's proxy.
+     */
+    private Outcome collectLocked(String chargeId) {
         var found= charges.lock(chargeId);
         if (found.isEmpty() || found.get().status() != ChargeStatus.PENDING) {
             return Outcome.NOT_PENDING;
@@ -154,7 +164,7 @@ public class ChargePaymentService {
         var paid= 0;
         for (var chargeId : charges.pendingWithoutAttempt(clock.instant())) {
             try {
-                if (transactions.execute(status -> collect(chargeId)) == Outcome.PAID) {
+                if (transactions.execute(status -> collectLocked(chargeId)) == Outcome.PAID) {
                     paid++;
                 }
             } catch (RuntimeException e) {
