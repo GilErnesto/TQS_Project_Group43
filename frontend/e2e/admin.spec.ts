@@ -33,6 +33,8 @@ async function fakeBackend(page: Page) {
   ]
   const zones= [ZONE]
   let alertOpen= true
+  let charged= false
+  const maria= { id: 'trip1', user: { id: 'u1', name: 'Maria Silva' }, startedAt: new Date(Date.now() - 50 * 3_600_000).toISOString(), endedAt: null }
   let assignee= { id: 'tech1', name: 'Sofia Reis' }
 
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
@@ -61,6 +63,20 @@ async function fakeBackend(page: Page) {
       case 'GET /api/admin/clients': return json(route, CLIENTS)
       case 'GET /api/admin/clients/c1': return json(route, CLIENTS[0])
       case 'GET /api/admin/client-changes': return json(route, [])
+      case 'GET /api/admin/hub-changes': return json(route, [
+        { hubCode: 'HUB-01', action: 'UPDATED', before: { name: 'Praça', location: hubs[0].location, capacity: 40 },
+          after: { name: 'Praça da República', location: hubs[0].location, capacity: 60 }, changedBy: RUI.email,
+          changedAt: new Date(Date.now() - 86_400_000).toISOString() },
+      ])
+      case 'GET /api/admin/closed-tickets': return json(route, [{
+        id: 't9', vehicleCode: 'EB-005', hubCode: 'HUB-01', clientName: 'Demo Municipality', faultCode: 'BRAKE', severity: 'BLOCKING',
+        openedAt: new Date(Date.now() - 48 * 3_600_000).toISOString(), closedAt: new Date(Date.now() - 30 * 3_600_000).toISOString(),
+        closedWithinSla: true, repairNotes: 'Pastilhas trocadas', damageCause: 'Queda na rua',
+        billing: charged ? 'CHARGED' : 'FREE', chargedTrip: charged ? maria : null,
+      }])
+      case 'PUT /api/admin/tickets/t9/billing':
+        charged= true
+        return json(route, { ticketId: 't9', vehicleCode: 'EB-005', billing: 'CHARGED', chargedTrip: maria })
       case 'GET /api/admin/hubs': {
         const clientId= url.searchParams.get('clientId')
         return json(route, clientId ? hubs.filter(hub => hub.clientId === clientId) : hubs)
@@ -152,6 +168,8 @@ test('an admin manages clients, hubs, fleet, accounts, tickets and zones', async
   await hubForm.getByRole('button', { name: 'Criar hub' }).click()
   await expect(page.getByText('Hub HUB-09 criado.')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Hubs' }).getByText('Mercado')).toBeVisible()
+  await page.getByText('Histórico de HUB-01').click()
+  await expect(page.getByText('Lugares: 40 para 60')).toBeVisible()
 
   await page.getByRole('link', { name: 'Frota' }).click()
   await page.getByLabel('Em manutenção').check()
@@ -181,6 +199,16 @@ test('an admin manages clients, hubs, fleet, accounts, tickets and zones', async
   await row.getByRole('button', { name: 'Atribuir' }).click()
   await expect(page.getByText('EB-002 está agora com Luís Matos.')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-a5-tickets.png`, fullPage: true })
+  await noSidewaysScroll(page)
+
+  await page.getByLabel('Fechados').check()
+  const closed= page.getByRole('listitem', { name: 'EB-005' })
+  await expect(closed).toContainText('Reparação gratuita')
+  await closed.getByRole('button', { name: 'Cobrar ao último utilizador' }).click()
+  await closed.getByRole('button', { name: 'Sim, cobrar a reparação' }).click()
+  await expect(page.getByText('Reparação de EB-005 cobrada a Maria Silva.')).toBeVisible()
+  await expect(closed).toContainText('Cobrada a Maria Silva')
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-a7-closed.png`, fullPage: true })
   await noSidewaysScroll(page)
 
   await page.getByRole('link', { name: 'Zonas, 1 alerta aberto' }).click()
