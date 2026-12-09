@@ -3,6 +3,7 @@ package pt.ua.tqs.penedomove.vehicle;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -15,10 +16,15 @@ public class VehicleMaintenance {
 
     private final VehicleRegistry registry;
     private final ApplicationEventPublisher events;
+    private final int minimumBattery;
 
-    VehicleMaintenance(VehicleRegistry registry, ApplicationEventPublisher events) {
+    VehicleMaintenance(
+            VehicleRegistry registry,
+            ApplicationEventPublisher events,
+            @Value("${penedomove.vehicle.minimum-battery-percent:20}") int minimumBattery) {
         this.registry= registry;
         this.events= events;
+        this.minimumBattery= minimumBattery;
     }
 
     /** Locks the vehicle row until the end of the caller's transaction. */
@@ -45,5 +51,16 @@ public class VehicleMaintenance {
             // future US (Epic 8): reservation fallback, as for a fault reported by telemetry
             events.publishEvent(new ReservationAtRisk(vehicle.code()));
         }
+    }
+
+    public VehicleState returnToService(RegisteredVehicle vehicle, String changedBy, Instant at) {
+        var from= vehicle.state();
+        if (from != VehicleState.MAINTENANCE) {
+            return from;
+        }
+        var next= vehicle.batteryPercent() < minimumBattery ? VehicleState.UNAVAILABLE : VehicleState.AVAILABLE;
+        registry.changeState(vehicle.code(), next, at);
+        registry.recordChange(vehicle.code(), from, next, vehicle.hubCode(), changedBy, StateChangeCause.TICKET, at);
+        return next;
     }
 }

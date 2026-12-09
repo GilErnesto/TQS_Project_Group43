@@ -279,4 +279,53 @@ class JdbcTicketRepositoryIT {
 
         assertThat(repository.assignments(id)).isEmpty();
     }
+
+    @Test
+    void closedTicketKeepsWhatWasRecordedAndStopsBeingOpen() {
+        // Testa: US10.4 AC1 e AC3 na BD, o fecho grava o que foi reparado, a causa, a hora e se foi dentro do prazo.
+        // Como: ticket atribuído à Ana, fechado com hora em microssegundos, dentro do prazo; depois abre-se outro ticket no mesmo veículo.
+        // Espera: CLOSED, textos, closed_within_sla true, billing FREE, técnico mantido; já não é aberto; o segundo ticket é aceite.
+        var vehicle= fixtures.vehicle();
+        var id= fixtures.openTicket(vehicle, "BLOCKING", Instant.parse("2031-01-01T00:00:00Z"));
+        var ana= fixtures.staff("Ana", "TECHNICIAN", "ACTIVE");
+        repository.assign(id, null, ana.id(), ana.email(), Instant.parse("2026-12-06T09:00:00Z"));
+        var closedAt= Instant.parse("2026-12-06T10:00:00.123456Z");
+
+        repository.close(id, "Replaced the brake pads", "Worn out by use", closedAt, true);
+
+        var row= jdbc.sql("""
+                        SELECT status, repair_notes, damage_cause, billing, closed_within_sla,
+                               CAST(assignee_id AS text) AS assignee
+                        FROM maintenance_ticket WHERE id = CAST(? AS uuid)""")
+                .params(id).query().singleRow();
+        assertThat(row).containsEntry("status", "CLOSED")
+                .containsEntry("repair_notes", "Replaced the brake pads")
+                .containsEntry("damage_cause", "Worn out by use")
+                .containsEntry("billing", "FREE")
+                .containsEntry("closed_within_sla", true)
+                .containsEntry("assignee", ana.id());
+        var storedAt= jdbc.sql("SELECT closed_at FROM maintenance_ticket WHERE id = CAST(? AS uuid)")
+                .params(id).query(java.time.OffsetDateTime.class).single();
+        assertThat(storedAt.toInstant()).isEqualTo(closedAt);
+        assertThat(repository.lock(id)).contains(new LockedTicket(id, TicketStatus.CLOSED, ana.id()));
+        assertThat(repository.openTicketOf(vehicle)).isEmpty();
+        assertThat(repository.openTickets()).extracting(TicketSummary::id).doesNotContain(id);
+        repository.add(ticket(vehicle, Fixtures.DEMO_HUB, Severity.MINOR), fixtures.technician());
+        assertThat(repository.openTicketOf(vehicle)).isPresent();
+    }
+
+    @Test
+    void ticketClosedAfterItsDeadlineIsStoredAsNotWithinTheSla() {
+        // Testa: AC3 na BD, o valor false também fica gravado.
+        // Como: ticket fechado com closedWithinSla false.
+        // Espera: closed_within_sla false.
+        var id= fixtures.openTicket(fixtures.vehicle(), "BLOCKING", Instant.parse("2026-12-06T08:00:00Z"));
+        var ana= fixtures.staff("Ana", "TECHNICIAN", "ACTIVE");
+        repository.assign(id, null, ana.id(), ana.email(), Instant.parse("2026-12-06T07:00:00Z"));
+
+        repository.close(id, "Replaced the brake pads", "Misuse", Instant.parse("2026-12-06T10:00:00Z"), false);
+
+        assertThat(jdbc.sql("SELECT closed_within_sla FROM maintenance_ticket WHERE id = CAST(? AS uuid)")
+                .params(id).query(Boolean.class).single()).isFalse();
+    }
 }
