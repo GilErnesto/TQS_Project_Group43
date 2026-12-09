@@ -4,6 +4,7 @@ import io.cucumber.java.ParameterType;
 import java.util.Locale;
 import pt.ua.tqs.penedomove.maintenance.Billing;
 import pt.ua.tqs.penedomove.maintenance.Severity;
+import pt.ua.tqs.penedomove.maintenance.TicketStatus;
 import pt.ua.tqs.penedomove.maintenance.Urgency;
 import pt.ua.tqs.penedomove.vehicle.UserProfile;
 import pt.ua.tqs.penedomove.vehicle.VehicleState;
@@ -34,6 +35,11 @@ public class ParameterTypes {
     @ParameterType("blocking|minor")
     public Severity severity(String name) {
         return Severity.valueOf(constantName(name));
+    }
+
+    @ParameterType("open|assigned|closed")
+    public TicketStatus ticketStatus(String name) {
+        return TicketStatus.valueOf(constantName(name));
     }
 
     @ParameterType("free|charged")

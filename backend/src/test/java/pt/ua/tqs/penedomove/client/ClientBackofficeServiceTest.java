@@ -14,6 +14,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.security.access.AccessDeniedException;
+import pt.ua.tqs.penedomove.maintenance.ClientTicket;
+import pt.ua.tqs.penedomove.maintenance.ClientTicketDetail;
+import pt.ua.tqs.penedomove.maintenance.OrganisationTickets;
+import pt.ua.tqs.penedomove.maintenance.Severity;
+import pt.ua.tqs.penedomove.maintenance.TicketStatus;
 import pt.ua.tqs.penedomove.resident.ResidentRequest;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.resident.ResidentStatus;
@@ -68,6 +73,7 @@ class ClientBackofficeServiceTest {
     private UsageKpiService kpis;
     private SlaService sla;
     private KpiExportService exports;
+    private OrganisationTickets tickets;
     private ClientBackofficeService service;
 
     @BeforeEach
@@ -79,7 +85,8 @@ class ClientBackofficeServiceTest {
         kpis= Mockito.mock(UsageKpiService.class);
         sla= Mockito.mock(SlaService.class);
         exports= Mockito.mock(KpiExportService.class);
-        service= new ClientBackofficeService(accounts, vehicles, hubs, residents, kpis, sla, exports);
+        tickets= Mockito.mock(OrganisationTickets.class);
+        service= new ClientBackofficeService(accounts, vehicles, hubs, residents, kpis, sla, exports, tickets);
         given(accounts.findByEmail("carlos@a.com")).willReturn(Optional.of(MANAGER_A));
         given(accounts.findByEmail("nobody@x.com")).willReturn(Optional.of(MANAGER_NONE));
         given(accounts.findByEmail("ghost@x.com")).willReturn(Optional.empty());
@@ -304,5 +311,52 @@ class ClientBackofficeServiceTest {
         // Espera: AccessDeniedException.
         assertThatThrownBy(() -> service.export("nobody@x.com", KpiPeriod.DAY, null, ExportFormat.PDF))
                 .isInstanceOf(AccessDeniedException.class);
+    }
+
+    private static final ClientTicket TICKET= new ClientTicket("t1", "A-1", "HUB-A", "BRAKE", Severity.BLOCKING,
+            TicketStatus.OPEN, T, T.plusSeconds(86400), null, null);
+    private static final ClientTicketDetail TICKET_DETAIL= new ClientTicketDetail("t1", "A-1", "HUB-A", "BRAKE",
+            Severity.BLOCKING, TicketStatus.CLOSED, T, T.plusSeconds(86400), T.plusSeconds(3600), true,
+            "Replaced the pads", "Worn out by use");
+
+    @Test
+    void managerSeesOnlyTheTicketsOfTheirOrganisation() {
+        // Testa: US10.6 AC1, os tickets são pedidos para a organização do gestor.
+        // Como: o mock OrganisationTickets só responde à organização A; chama service.tickets sem filtro e com o filtro OPEN.
+        // Espera: a lista tem exatamente o ticket da organização A, nos dois casos, e o filtro chega ao serviço de tickets.
+        given(tickets.list("A", Set.of())).willReturn(List.of(TICKET));
+        given(tickets.list("A", Set.of(TicketStatus.OPEN))).willReturn(List.of(TICKET));
+
+        assertThat(service.tickets("carlos@a.com", Set.of())).containsExactly(TICKET);
+        assertThat(service.tickets("carlos@a.com", Set.of(TicketStatus.OPEN))).containsExactly(TICKET);
+    }
+
+    @Test
+    void managerSeesTheDetailOfATicketOfTheirOrganisation() {
+        // Testa: o detalhe de um ticket da organização.
+        // Como: o mock devolve o detalhe de t1 para a organização A.
+        // Espera: service.ticket devolve esse detalhe.
+        given(tickets.find("A", "t1")).willReturn(Optional.of(TICKET_DETAIL));
+
+        assertThat(service.ticket("carlos@a.com", "t1")).isEqualTo(TICKET_DETAIL);
+    }
+
+    @Test
+    void ticketOfAnotherOrganisationOrUnknownIsNotFound() {
+        // Testa: um ticket que não é da organização, ou que não existe, é tratado como não encontrado.
+        // Como: o serviço de tickets não encontra t9 na organização A.
+        // Espera: ResourceNotFoundException.
+        given(tickets.find("A", "t9")).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.ticket("carlos@a.com", "t9")).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void managerWithoutOrganisationCannotSeeTickets() {
+        // Testa: um gestor sem organização não vê tickets.
+        // Como: com nobody@x.com chama service.tickets e service.ticket.
+        // Espera: AccessDeniedException nos dois.
+        assertThatThrownBy(() -> service.tickets("nobody@x.com", Set.of())).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.ticket("nobody@x.com", "t1")).isInstanceOf(AccessDeniedException.class);
     }
 }

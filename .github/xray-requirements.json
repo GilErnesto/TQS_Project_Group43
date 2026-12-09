@@ -18,5 +18,6 @@
   {"story": "SCRUM-176", "classes": ["client\\.ClientHubControllerTest$", "client\\.ClientFleetFlowIT$"]},
   {"story": "SCRUM-179", "classes": ["maintenance\\.TechnicianTicket", "maintenance\\.TicketTakingTest$"]},
   {"story": "SCRUM-180", "classes": ["maintenance\\.TicketClosing", "maintenance\\.TechnicianTicketControllerTest$", "vehicle\\.VehicleMaintenanceTest$"]},
-  {"story": "SCRUM-181", "classes": ["maintenance\\.TicketBilling", "maintenance\\.AdminTicketBilling"]}
+  {"story": "SCRUM-181", "classes": ["maintenance\\.TicketBilling", "maintenance\\.AdminTicketBilling"]},
+  {"story": "SCRUM-182", "classes": ["client\\.ClientTicket"]}
 ]
