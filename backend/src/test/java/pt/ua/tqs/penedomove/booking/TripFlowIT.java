@@ -89,7 +89,7 @@ class TripFlowIT {
     void aTripFromOneHubToAnotherIsChargedForTheTimeUsed() throws Exception {
         // Testa: AC1, AC2, AC4 e AC7 da US8.2, de ponta a ponta.
         // Como: a utilizadora inicia no hub do veículo; a viagem dura 30 min; termina no hub de destino.
-        // Espera: em uso e fora do hub durante a viagem; no fim AVAILABLE no destino, 30 min a 0.15 € = 4.50 € numa charge TRIP pendente.
+        // Espera: em uso e fora do hub durante a viagem; no fim AVAILABLE no destino, 30 min a 0.15 € = 4.50 € numa charge TRIP, paga no sandbox (US4.2).
         startAt(start)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.startHubCode").value(start));
@@ -114,7 +114,7 @@ class TripFlowIT {
                         SELECT kind || ' ' || status || ' ' || amount || ' ' || EXTRACT(EPOCH FROM due_at - created_at)
                         FROM charge WHERE account_id = ?""")
                 .params(UUID.fromString(accountId)).query(String.class).single();
-        assertThat(charge).isEqualTo("TRIP PENDING 4.50 1800.000000");
+        assertThat(charge).isEqualTo("TRIP PAID 4.50 1800.000000");
     }
 
     @Test
@@ -204,8 +204,10 @@ class TripFlowIT {
     @Test
     void untilTheTripIsPaidTheUserCannotBookAgain() throws Exception {
         // Testa: AC8 (BR8), com a charge por pagar não há nova reserva.
-        // Como: a viagem terminou; a utilizadora tenta reservar outro veículo.
+        // Como: o sandbox recusa o cartão (US4.2); a viagem terminou e ficou por pagar; a utilizadora tenta reservar
+        // outro veículo.
         // Espera: 409 a pedir o pagamento.
+        fixtures.decliningPaymentMethod(accountId);
         startAt(start).andExpect(status().isCreated());
         endAt(destination).andExpect(status().isOk());
         var another= fixtures.vehicle(client, start, "E_SCOOTER", "AVAILABLE");

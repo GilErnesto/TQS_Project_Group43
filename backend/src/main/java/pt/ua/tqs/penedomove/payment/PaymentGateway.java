@@ -1,5 +1,7 @@
 package pt.ua.tqs.penedomove.payment;
 
+import java.math.BigDecimal;
+
 /**
  * Port to the payment provider. The adapter is chosen with {@code penedomove.payment.gateway}; business rules live in
  * {@link PaymentMethodService}, never in an adapter.
@@ -14,4 +16,14 @@ public interface PaymentGateway {
      * provider no longer knows, is ignored.
      */
     void remove(String reference);
+
+    /**
+     * Charges an amount to a registered payment method. A provider that has already seen the idempotency key answers
+     * with the result of that first request instead of charging again.
+     *
+     * @param reference the payment method's reference, as {@link #register} returned it
+     * @param amount more than zero, in euros
+     * @param idempotencyKey identifies the request; PenedoMove sends the id of the charge
+     */
+    GatewayCharge charge(String reference, BigDecimal amount, String idempotencyKey);
 }

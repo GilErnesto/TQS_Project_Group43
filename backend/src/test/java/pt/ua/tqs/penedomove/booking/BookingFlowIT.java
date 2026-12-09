@@ -158,8 +158,8 @@ class BookingFlowIT {
     void aBookingNotUsedIn20MinutesExpiresAndChargesTheNoShowFee() throws Exception {
         // Testa: AC6 da US8.1 (BR4), a reserva expira sem viagem.
         // Como: a reserva terminou há 1 minuto; corre a verificação das reservas.
-        // Espera: reserva EXPIRED, veículo AVAILABLE, charge NO_SHOW PENDING de 4.00 € (taxa por omissão), evento
-        // NoShowCharged com essa charge e notificação.
+        // Espera: reserva EXPIRED, veículo AVAILABLE, charge NO_SHOW de 4.00 € (taxa por omissão), paga no sandbox
+        // (US4.2), evento NoShowCharged com essa charge e notificação.
         book(email, vehicle).andExpect(status().isCreated());
         holdEndedMinutesAgo(1);
 
@@ -169,7 +169,7 @@ class BookingFlowIT {
         assertThat(state(vehicle)).isEqualTo("AVAILABLE");
         var charge= jdbc.sql("SELECT kind || ' ' || status || ' ' || amount FROM charge WHERE account_id = ?")
                 .params(UUID.fromString(accountId)).query(String.class).single();
-        assertThat(charge).isEqualTo("NO_SHOW PENDING 4.00");
+        assertThat(charge).isEqualTo("NO_SHOW PAID 4.00");
         var chargeId= jdbc.sql("SELECT id::text FROM charge WHERE account_id = ?")
                 .params(UUID.fromString(accountId)).query(String.class).single();
         assertThat(events.stream(NoShowCharged.class))
@@ -182,8 +182,10 @@ class BookingFlowIT {
     @Test
     void aUserWhoOwesTheNoShowFeeCannotBookUntilItIsPaid() throws Exception {
         // Testa: BR8, quem deve dinheiro não reserva.
-        // Como: a reserva expirou e a taxa ainda não foi paga; a utilizadora tenta outro veículo.
+        // Como: o sandbox recusa o cartão (US4.2); a reserva expirou e a taxa ficou por pagar; a utilizadora tenta
+        // outro veículo.
         // Espera: 409 a pedir o pagamento.
+        fixtures.decliningPaymentMethod(accountId);
         book(email, vehicle).andExpect(status().isCreated());
         holdEndedMinutesAgo(1);
         bookings.expireEndedHolds();
@@ -254,7 +256,7 @@ class BookingFlowIT {
     void cancellingAnImmediateBookingChargesTheNoShowFee() throws Exception {
         // Testa: BR5 numa reserva para agora.
         // Como: a utilizadora reserva para agora e cancela logo.
-        // Espera: 200 com taxa 4.00; charge NO_SHOW PENDING e evento NoShowCharged.
+        // Espera: 200 com taxa 4.00; charge NO_SHOW, paga no sandbox (US4.2), e evento NoShowCharged.
         book(email, vehicle).andExpect(status().isCreated());
 
         mvc.perform(delete("/api/user/bookings/current").with(csrf()).with(user(email).roles("USER")))
@@ -262,7 +264,7 @@ class BookingFlowIT {
                 .andExpect(jsonPath("$.fee").value(4.00));
 
         assertThat(jdbc.sql("SELECT kind || ' ' || status || ' ' || amount FROM charge WHERE account_id = ?")
-                .params(UUID.fromString(accountId)).query(String.class).single()).isEqualTo("NO_SHOW PENDING 4.00");
+                .params(UUID.fromString(accountId)).query(String.class).single()).isEqualTo("NO_SHOW PAID 4.00");
         assertThat(events.stream(NoShowCharged.class)).hasSize(1);
     }
 
