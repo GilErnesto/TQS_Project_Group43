@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import type { Booking, Cancellation, Charge, HubOnMap, Trip } from '../api/types'
 import { useAction } from '../api/useAction'
+import { FaultReport } from './FaultReport'
 import { clockTime, duration, euros } from './format'
 import { PayButton } from './PayButton'
 import { useNow } from './useNow'
@@ -140,6 +141,7 @@ export function Receipt({ trip, charge, onPaid, onLater, onClose }: ReceiptProps
         {toPay && <button className="button quiet" type="button" onClick={onLater}>Pagar mais tarde</button>}
         {!toPay && <button className="button primary" type="button" onClick={onClose}>Fechar</button>}
       </div>
+      <FaultReport tripId={trip.id} vehicleCode={trip.vehicleCode} />
     </section>
   )
 }

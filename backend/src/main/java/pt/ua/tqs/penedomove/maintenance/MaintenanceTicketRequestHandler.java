@@ -12,7 +12,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * A body or a parameter that cannot be read (bad JSON, unknown severity or urgency) gets a fixed message that does not
  * repeat the input.
  */
-@RestControllerAdvice(assignableTypes= {MaintenanceTicketController.class, AdminTicketController.class})
+@RestControllerAdvice(assignableTypes= {MaintenanceTicketController.class, AdminTicketController.class, UserFaultController.class})
 class MaintenanceTicketRequestHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

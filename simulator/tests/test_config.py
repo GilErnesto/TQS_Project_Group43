@@ -12,6 +12,7 @@ def test_defaults_when_environment_is_empty():
     assert config.interval_seconds == 5.0
     assert config.seed == 1
     assert config.scenario == "normal"
+    assert config.fault_rate == 0.0003
 
 
 def test_environment_overrides_every_setting():
@@ -23,6 +24,7 @@ def test_environment_overrides_every_setting():
             "INTERVAL_SECONDS": "0.5",
             "SEED": "9",
             "SCENARIO": "low-battery",
+            "FAULT_RATE": "0.01",
         }
     )
 
@@ -31,6 +33,7 @@ def test_environment_overrides_every_setting():
     assert config.interval_seconds == 0.5
     assert config.seed == 9
     assert config.scenario == "low-battery"
+    assert config.fault_rate == 0.01
 
 
 def test_non_numeric_port_is_rejected():
