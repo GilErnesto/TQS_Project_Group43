@@ -108,7 +108,7 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
         }
         return json(route, booking, 201)
       }
-      case 'GET /api/user/trips': return json(route, { month: '2026-12', trips: [], totalTrips: 0, totalCharged: 0 })
+      case 'GET /api/user/trips': return json(route, { month: '2026-12', trips: [], noShowFees: [], tripCount: 0, tripsTotal: 0, noShowFeesTotal: 0, totalCharged: 0 })
       default: return json(route, { message: `No fake for ${key}` }, 404)
     }
   })

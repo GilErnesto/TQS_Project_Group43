@@ -9,14 +9,18 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import pt.ua.tqs.penedomove.vehicle.VehicleType;
 
-/** Steps for US8.5: the user's past trips of a month, through GET /api/user/trips?month=. */
+/** Steps for the trip history of US8.5: GET /api/user/trips?month= as the logged in user. Dates are in Lisbon time. */
 public class TripHistorySteps {
+
+    private static final ZoneId LISBON= ZoneId.of("Europe/Lisbon");
 
     private final ScenarioContext scenario;
     private final MockMvc mvc;
@@ -26,48 +30,65 @@ public class TripHistorySteps {
         this.mvc= mvc;
     }
 
-    @Given("I rode the {vehicleType} from {string} to {string} on {string} for {int} minutes and paid {bigdecimal} €")
-    public void iRode(VehicleType type, String fromAlias, String toAlias, String startedAt, int minutes,
-            BigDecimal paid) {
-        var vehicle= scenario.onlyVehicle(type, "Ribeira");
-        var from= Instant.parse(startedAt);
-        scenario.fixtures().endedTrip(vehicle.code(), scenario.hub(fromAlias).code(), scenario.hub(toAlias).code(),
-                scenario.accountId(), from, from.plusSeconds(minutes * 60L), minutes, BigDecimal.ZERO, paid);
+    @Given("I rode the {vehicleType} from {string} to {string} on {word} at {word} for {int} minutes, paying {bigdecimal} €")
+    public void iRode(VehicleType type, String fromAlias, String toAlias, String date, String time, int minutes,
+            BigDecimal amount) {
+        var startedAt= LocalDate.parse(date).atTime(LocalTime.parse(time)).atZone(LISBON).toInstant();
+        scenario.fixtures().endedTrip(scenario.accountId(), scenario.onlyVehicle(type, fromAlias).code(),
+                scenario.hub(fromAlias).code(), scenario.hub(toAlias).code(), startedAt, minutes, amount.toPlainString());
     }
 
-    @When("I look at my trips of {string}")
+    @Given("I was charged a no-show fee of {bigdecimal} € at {string} on {word}")
+    public void iWasChargedANoShowFee(BigDecimal amount, String hubAlias, String date) {
+        var hub= scenario.hub(hubAlias);
+        var vehicle= scenario.fixtures().vehicle(hub.clientId(), hub.code(), "E_SCOOTER", "AVAILABLE");
+        var chargedAt= LocalDate.parse(date).atTime(8, 20).atZone(LISBON).toInstant();
+        scenario.fixtures().noShowFee(scenario.accountId(), vehicle, hub.code(), chargedAt, amount.toPlainString(), "PAID");
+    }
+
+    @When("I look at my trips of {word}")
     public void iLookAtMyTripsOf(String month) throws Exception {
         scenario.lastResult(mvc.perform(get("/api/user/trips").param("month", month).session(scenario.session()))
                 .andReturn());
     }
 
-    @Then("I see {int} trips costing {bigdecimal} € in total")
-    public void iSeeTripsCosting(int trips, BigDecimal total) throws Exception {
-        assertThat(status()).isEqualTo(HttpStatus.OK.value());
-        assertThat(JsonPath.<Integer>read(body(), "$.totalTrips")).isEqualTo(trips);
-        assertThat(JsonPath.<List<?>>read(body(), "$.trips")).hasSize(trips);
-        assertThat(new BigDecimal(JsonPath.read(body(), "$.totalCharged").toString())).isEqualByComparingTo(total);
+    @Then("I see {int} trip(s), the newest first, costing {bigdecimal} €")
+    public void iSeeTrips(int count, BigDecimal total) throws Exception {
+        var body= okBody();
+        List<String> starts= JsonPath.read(body, "$.trips[*].startedAt");
+        assertThat(starts).hasSize(count);
+        assertThat(starts).isSortedAccordingTo((a, b) -> b.compareTo(a));
+        assertThat((Integer) JsonPath.read(body, "$.tripCount")).isEqualTo(count);
+        assertThat(amount(body, "$.tripsTotal")).isEqualByComparingTo(total);
     }
 
-    @Then("the first trip went from {string} to {string} in {int} minutes for {bigdecimal} €")
-    public void theFirstTripWent(String fromAlias, String toAlias, int minutes, BigDecimal paid) throws Exception {
-        assertThat(JsonPath.<String>read(body(), "$.trips[0].startHubCode")).isEqualTo(scenario.hub(fromAlias).code());
-        assertThat(JsonPath.<String>read(body(), "$.trips[0].endHubCode")).isEqualTo(scenario.hub(toAlias).code());
-        assertThat(JsonPath.<Integer>read(body(), "$.trips[0].billedMinutes")).isEqualTo(minutes);
-        assertThat(new BigDecimal(JsonPath.read(body(), "$.trips[0].finalAmount").toString()))
-                .isEqualByComparingTo(paid);
+    @Then("I see {int} no-show fee(s) costing {bigdecimal} €")
+    public void iSeeNoShowFees(int count, BigDecimal total) throws Exception {
+        var body= okBody();
+        assertThat((List<?>) JsonPath.read(body, "$.noShowFees")).hasSize(count);
+        assertThat(amount(body, "$.noShowFeesTotal")).isEqualByComparingTo(total);
     }
 
-    @Then("my trips are refused as a bad request")
-    public void myTripsAreRefused() {
-        assertThat(status()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+    @Then("I was charged {bigdecimal} € in total")
+    public void iWasChargedInTotal(BigDecimal total) throws Exception {
+        assertThat(amount(okBody(), "$.totalCharged")).isEqualByComparingTo(total);
     }
 
-    private int status() {
-        return scenario.lastResult().getResponse().getStatus();
+    @Then("the history is refused with the message {string}")
+    public void theHistoryIsRefusedWith(String message) throws Exception {
+        var response= scenario.lastResult().getResponse();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+        assertThat((String) JsonPath.read(response.getContentAsString(StandardCharsets.UTF_8), "$.message"))
+                .isEqualTo(message);
     }
 
-    private String body() throws Exception {
-        return scenario.lastResult().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    private String okBody() throws Exception {
+        var response= scenario.lastResult().getResponse();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
+        return response.getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private static BigDecimal amount(String body, String path) {
+        return new BigDecimal(JsonPath.read(body, path).toString());
     }
 }

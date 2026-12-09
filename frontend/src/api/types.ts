@@ -88,15 +88,28 @@ export interface PastTrip {
   endHubCode: string
   startedAt: string
   endedAt: string
+  vehicleType: VehicleType
   billedMinutes: number
+  overtimeMinutes: number
   overtimeAmount: number
   finalAmount: number
+}
+
+export interface NoShowFee {
+  bookingId: string
+  vehicleCode: string
+  hubCode: string
+  chargedAt: string
+  amount: number
 }
 
 export interface TripMonth {
   month: string
   trips: PastTrip[]
-  totalTrips: number
+  noShowFees: NoShowFee[]
+  tripCount: number
+  tripsTotal: number
+  noShowFeesTotal: number
   totalCharged: number
 }
 

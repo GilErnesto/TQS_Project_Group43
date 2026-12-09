@@ -11,19 +11,24 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+const EMPTY_MONTH= { trips: [], noShowFees: [], tripCount: 0, tripsTotal: 0, noShowFeesTotal: 0, totalCharged: 0 }
+
 const NOVEMBER= {
   month: '2026-11',
-  totalTrips: 2,
-  totalCharged: 7.8,
+  tripCount: 2,
+  tripsTotal: 7.8,
+  noShowFees: [{ bookingId: 'b1', vehicleCode: 'EB-003', hubCode: 'HUB-01', chargedAt: '2026-11-10T09:20:00Z', amount: 2 }],
+  noShowFeesTotal: 2,
+  totalCharged: 9.8,
   trips: [
-    { id: 't2', vehicleCode: 'ES-002', startHubCode: 'HUB-02', endHubCode: 'HUB-01', startedAt: '2026-11-25T18:00:00Z', endedAt: '2026-11-25T18:30:00Z', billedMinutes: 30, overtimeAmount: 0.3, finalAmount: 4.8 },
-    { id: 't1', vehicleCode: 'EB-001', startHubCode: 'HUB-01', endHubCode: 'HUB-02', startedAt: '2026-11-03T08:00:00Z', endedAt: '2026-11-03T08:20:00Z', billedMinutes: 20, overtimeAmount: 0, finalAmount: 3 },
+    { id: 't2', vehicleCode: 'ES-002', startHubCode: 'HUB-02', endHubCode: 'HUB-01', startedAt: '2026-11-25T18:00:00Z', endedAt: '2026-11-25T18:30:00Z', billedMinutes: 30, vehicleType: 'E_SCOOTER', overtimeMinutes: 1, overtimeAmount: 0.3, finalAmount: 4.8 },
+    { id: 't1', vehicleCode: 'EB-001', startHubCode: 'HUB-01', endHubCode: 'HUB-02', startedAt: '2026-11-03T08:00:00Z', endedAt: '2026-11-03T08:20:00Z', billedMinutes: 20, vehicleType: 'E_BIKE', overtimeMinutes: 0, overtimeAmount: 0, finalAmount: 3 },
   ],
 }
 
 describe('history', () => {
   test('opens on the current month', async () => {
-    const server= fakeServer({ 'GET /api/user/trips': { body: { ...NOVEMBER, month: currentMonth(), trips: [], totalTrips: 0, totalCharged: 0 } } })
+    const server= fakeServer({ 'GET /api/user/trips': { body: { ...EMPTY_MONTH, month: currentMonth() } } })
     render(<HistoryPanel />)
 
     expect(await screen.findByText('Não fez viagens neste mês.')).toBeInTheDocument()
@@ -32,16 +37,18 @@ describe('history', () => {
 
   test('a chosen month lists its trips with the totals', async () => {
     const server= fakeServer({
-      'GET /api/user/trips': call => (call.path.endsWith('2026-11') ? { body: NOVEMBER } : { body: { month: currentMonth(), trips: [], totalTrips: 0, totalCharged: 0 } }),
+      'GET /api/user/trips': call => (call.path.endsWith('2026-11') ? { body: NOVEMBER } : { body: { ...EMPTY_MONTH, month: currentMonth() } }),
     })
     render(<HistoryPanel />)
     await screen.findByText('Não fez viagens neste mês.')
 
     fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-11' } })
 
-    expect(await screen.findByText('2 viagens, 7,80 € no total')).toBeInTheDocument()
+    expect(await screen.findByText('2 viagens e 1 taxa de não comparência, 9,80 € no total')).toBeInTheDocument()
     expect(screen.getByText('HUB-02 para HUB-01')).toBeInTheDocument()
     expect(screen.getByText(/30 min, ES-002/)).toBeInTheDocument()
+    expect(screen.getByText('Taxa de não comparência, EB-003')).toBeInTheDocument()
+    expect(screen.getByText('2,00 €')).toBeInTheDocument()
     expect(server.calls.at(-1)?.path).toBe('/api/user/trips?month=2026-11')
   })
 

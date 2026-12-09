@@ -129,40 +129,6 @@ class JdbcTripRepository implements TripRepository {
                 .update();
     }
 
-    @Override
-    public List<PastTrip> endedBetween(String accountId, Instant from, Instant to) {
-        return Uuids.parse(accountId)
-                .map(id -> jdbc.sql("""
-                                SELECT t.id, v.code AS vehicle_code, s.code AS start_hub, e.code AS end_hub,
-                                       t.started_at, t.ended_at, t.billed_minutes, t.overtime_amount, t.final_amount
-                                FROM trip t
-                                JOIN vehicle v ON v.id = t.vehicle_id
-                                JOIN hub s ON s.id = t.start_hub_id
-                                JOIN hub e ON e.id = t.end_hub_id
-                                WHERE t.account_id = :account AND t.status = 'ENDED'
-                                  AND t.started_at >= :from AND t.started_at < :to
-                                ORDER BY t.started_at DESC""")
-                        .param("account", id)
-                        .param("from", from.atOffset(ZoneOffset.UTC))
-                        .param("to", to.atOffset(ZoneOffset.UTC))
-                        .query((rs, row) -> new PastTrip(
-                                rs.getString("id"),
-                                rs.getString("vehicle_code"),
-                                rs.getString("start_hub"),
-                                rs.getString("end_hub"),
-                                rs.getObject("started_at", OffsetDateTime.class).toInstant(),
-                                rs.getObject("ended_at", OffsetDateTime.class).toInstant(),
-                                rs.getInt("billed_minutes"),
-                                amount(rs.getBigDecimal("overtime_amount")),
-                                amount(rs.getBigDecimal("final_amount"))))
-                        .list())
-                .orElse(List.of());
-    }
-
-    private static BigDecimal amount(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
-    }
-
     private Trip toTrip(ResultSet rs, int row) throws SQLException {
         var endedAt= rs.getObject("ended_at", OffsetDateTime.class);
         return new Trip(

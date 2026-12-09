@@ -151,16 +151,6 @@ public class TripService {
         return vehicles.position(trip.vehicleCode());
     }
 
-    @Transactional(readOnly= true)
-    public TripMonth history(String email, YearMonth month) {
-        var chosen= month == null ? YearMonth.now(clock.withZone(LISBON)) : month;
-        var from= chosen.atDay(1).atStartOfDay(LISBON).toInstant();
-        var to= chosen.plusMonths(1).atDay(1).atStartOfDay(LISBON).toInstant();
-        var ended= trips.endedBetween(accountIdOf(email), from, to);
-        var total= ended.stream().map(PastTrip::finalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new TripMonth(chosen.toString(), ended, ended.size(), total);
-    }
-
     /**
      * Ends the user's trip at the given hub: the vehicle is parked there, the fare is calculated from the time used,
      * the tariff and the overtime, and a pending charge is created for it.

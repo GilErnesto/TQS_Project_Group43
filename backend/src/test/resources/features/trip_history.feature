@@ -1,8 +1,8 @@
 @SCRUM-167
-Feature: See my past trips by month
+Feature: See my past trips and what I was charged
   As a tourist
-  I want to see the trips I made in a month and what they cost
-  So that I can check what I was charged
+  I want to see my past trips and what I was charged in a month
+  So that I can keep track of what I spend
 
   Background:
     Given I am logged in as a user
@@ -10,18 +10,21 @@ Feature: See my past trips by month
     And a hub "Foz" at 41.15, -8.67
     And an available e-bike with 80% battery at "Ribeira"
 
-  Scenario: The month lists my trips, newest first, with the totals
-    Given I rode the e-bike from "Ribeira" to "Foz" on "2026-11-03T08:00:00Z" for 20 minutes and paid 3.00 €
-    And I rode the e-bike from "Foz" to "Ribeira" on "2026-11-25T18:00:00Z" for 30 minutes and paid 4.80 €
-    When I look at my trips of "2026-11"
-    Then I see 2 trips costing 7.80 € in total
-    And the first trip went from "Foz" to "Ribeira" in 30 minutes for 4.80 €
+  Scenario: A month shows its trips and no-show fees with the total charged
+    Given I rode the e-bike from "Ribeira" to "Foz" on 2026-12-02 at 09:00 for 30 minutes, paying 4.50 €
+    And I rode the e-bike from "Ribeira" to "Foz" on 2026-12-10 at 18:00 for 21 minutes, paying 3.20 €
+    And I was charged a no-show fee of 2.00 € at "Ribeira" on 2026-12-05
+    And I rode the e-bike from "Ribeira" to "Foz" on 2026-11-28 at 09:00 for 10 minutes, paying 1.50 €
+    When I look at my trips of 2026-12
+    Then I see 2 trips, the newest first, costing 7.70 €
+    And I see 1 no-show fee costing 2.00 €
+    And I was charged 9.70 € in total
 
-  Scenario: Trips of another month are left out
-    Given I rode the e-bike from "Ribeira" to "Foz" on "2026-10-31T10:00:00Z" for 20 minutes and paid 3.00 €
-    When I look at my trips of "2026-11"
-    Then I see 0 trips costing 0.00 € in total
+  Scenario: A month without trips is empty
+    When I look at my trips of 2026-01
+    Then I see 0 trips, the newest first, costing 0.00 €
+    And I was charged 0.00 € in total
 
-  Scenario: A month that cannot be read is refused
-    When I look at my trips of "novembro"
-    Then my trips are refused as a bad request
+  Scenario: The month must be given as year and month
+    When I look at my trips of december
+    Then the history is refused with the message "The month must be in the form yyyy-MM, for example 2026-12."
