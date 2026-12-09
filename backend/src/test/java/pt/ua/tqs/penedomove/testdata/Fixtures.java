@@ -263,6 +263,18 @@ public final class Fixtures {
         return new Staff(id.toString(), email, name);
     }
 
+    /** An active client manager of the given client. Returns their email. */
+    public String manager(String clientId) {
+        var id= UUID.randomUUID();
+        var email= "manager-" + id + "@penedomove.test";
+        jdbc.sql("""
+                INSERT INTO account (id, name, email, password_hash, role, status, client_id)
+                VALUES (?, 'Manager', ?, 'hash', 'CLIENT_MANAGER', 'ACTIVE', ?)""")
+                .params(id, email, UUID.fromString(clientId))
+                .update();
+        return email;
+    }
+
     /**
      * An OPEN ticket for the vehicle, at its hub, with the given severity and deadline; it was opened as long before the
      * deadline as the default SLA allows (24 h for BLOCKING, 72 h for MINOR). Returns its id.
