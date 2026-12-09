@@ -202,6 +202,49 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
     }
 
     @Override
+    public List<ClosedTicketView> closedTickets() {
+        return jdbc.sql("""
+                        SELECT CAST(t.id AS text) AS id, v.code AS vehicle_code, h.code AS hub_code, c.name AS client_name,
+                               t.fault_code, t.severity, t.opened_at, t.closed_at, t.closed_at <= t.sla_deadline AS within_sla,
+                               t.repair_notes, t.damage_cause, t.billing,
+                               CAST(r.id AS text) AS trip_id, CAST(a.id AS text) AS user_id, a.name AS user_name,
+                               r.started_at, r.ended_at
+                        FROM maintenance_ticket t
+                        JOIN vehicle v ON v.id = t.vehicle_id
+                        JOIN client c ON c.id = v.client_id
+                        LEFT JOIN hub h ON h.id = t.hub_id
+                        LEFT JOIN trip r ON r.id = t.charged_trip_id
+                        LEFT JOIN account a ON a.id = r.account_id
+                        WHERE t.status = 'CLOSED'
+                        ORDER BY t.closed_at DESC, t.id""")
+                .query((rs, row) -> new ClosedTicketView(
+                        rs.getString("id"),
+                        rs.getString("vehicle_code"),
+                        rs.getString("hub_code"),
+                        rs.getString("client_name"),
+                        rs.getString("fault_code"),
+                        Severity.valueOf(rs.getString("severity")),
+                        rs.getObject("opened_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("closed_at", OffsetDateTime.class).toInstant(),
+                        rs.getBoolean("within_sla"),
+                        rs.getString("repair_notes"),
+                        rs.getString("damage_cause"),
+                        Billing.valueOf(rs.getString("billing")),
+                        chargedTrip(rs)))
+                .list();
+    }
+
+    private static ChargedTrip chargedTrip(ResultSet rs) throws SQLException {
+        var id= rs.getString("trip_id");
+        if (id == null) {
+            return null;
+        }
+        var ended= rs.getObject("ended_at", OffsetDateTime.class);
+        return new ChargedTrip(id, new AccountRef(rs.getString("user_id"), rs.getString("user_name")),
+                rs.getObject("started_at", OffsetDateTime.class).toInstant(), ended == null ? null : ended.toInstant());
+    }
+
+    @Override
     public List<TicketAssignment> assignments(String ticketId) {
         return Uuids.parse(ticketId).map(uuid -> jdbc.sql("""
                         SELECT CAST(f.id AS text) AS from_id, f.name AS from_name,

@@ -29,19 +29,32 @@ test('without a session the map sends you to sign in', async () => {
   expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument()
 })
 
+const ADMIN_HOME= {
+  'GET /api/admin/clients': { body: [] },
+  'GET /api/admin/hubs': { body: [] },
+  'GET /api/admin/zone-alerts': { body: [] },
+  'GET /api/admin/tickets': {
+    body: [{ id: 't1' }, { id: 't2' }],
+  },
+}
+
 test('an unknown address goes to the home of the session', async () => {
-  fakeServer({ 'GET /api/auth/me': { body: ADMIN } })
+  fakeServer({ 'GET /api/auth/me': { body: ADMIN }, ...ADMIN_HOME })
   renderAt('/nada-aqui')
 
-  expect(await screen.findByText('A área de administração ainda não está disponível.')).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Clientes' })).toBeInTheDocument()
 })
 
-test('areas not built yet still let you sign out', async () => {
+test('the admin lands on the clients, sees overdue tickets in the tabs and can sign out', async () => {
   const server= fakeServer({
     'GET /api/auth/me': { body: ADMIN },
     'POST /api/auth/logout': { status: 200 },
+    ...ADMIN_HOME,
   })
   renderAt('/admin')
+
+  expect(await screen.findByRole('link', { name: 'Tickets, 2 atrasados' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Clientes' })).toHaveAttribute('aria-current', 'page')
 
   await userEvent.click(await screen.findByRole('button', { name: 'Terminar sessão' }))
 

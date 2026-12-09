@@ -106,6 +106,14 @@ export function UserHome() {
     setReceipt(null)
   }
 
+  function choose(code: string) {
+    const hub= hubList.find(other => other.code === code)
+    if (hub) {
+      setFocus({ point: { lat: hub.lat, lon: hub.lon }, at: Date.now() })
+    }
+    select(code)
+  }
+
   function booked(next: Booking) {
     setBooking(next)
     setSelected(null)
@@ -202,7 +210,7 @@ export function UserHome() {
         {!trip && bookingCard}
         {selectedHub && (
           <HubSheet key={selectedHub.code} hub={selectedHub} busy={Boolean(booking || trip)}
-                    onBooked={booked} onStarted={started} onClose={() => setSelected(null)} />
+                    onBooked={booked} onStarted={started} onClose={() => setSelected(null)} onChoose={choose} />
         )}
         {!selectedHub && !trip && !booking && !receipt && <MapHint hubs={hubs} onRetry={loadHubs} />}
       </div>

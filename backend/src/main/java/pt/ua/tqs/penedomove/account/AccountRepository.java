@@ -11,6 +11,8 @@ public interface AccountRepository {
 
     List<Account> findByClientId(String clientId);
 
+    List<Account> findAll();
+
     boolean add(Account account);
 
     void replace(Account account);
