@@ -5,6 +5,7 @@ import { faultName, severityName } from '../technician/labels'
 import { dayAndTime } from '../user/format'
 import { useNow } from '../user/useNow'
 import { ticketStatusName } from './labels'
+import { TicketDetailDialog } from './TicketDetailDialog'
 
 type Show= 'open' | 'closed'
 type Load= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; tickets: ClientTicket[] }
@@ -24,6 +25,7 @@ export function Tickets({ now }: { now?: Date }) {
   const [show, setShow]= useState<Show>('open')
   const [attempt, setAttempt]= useState(0)
   const [result, setResult]= useState<Result | null>(null)
+  const [selected, setSelected]= useState<{ ticket: ClientTicket; opener: HTMLElement } | null>(null)
   const name= useId()
   const clock= useNow(60_000)
   const key= `${show}#${attempt}`
@@ -38,6 +40,11 @@ export function Tickets({ now }: { now?: Date }) {
       current= false
     }
   }, [show, key])
+
+  function closeDetails() {
+    selected?.opener.focus()
+    setSelected(null)
+  }
 
   const at= new Date(now?.getTime() ?? clock).toISOString()
   const tickets= load.state === 'ready' ? [...load.tickets].sort(show === 'open' ? byDeadline : byClosing) : []
@@ -90,11 +97,20 @@ export function Tickets({ now }: { now?: Date }) {
                     </span>
                   )}
                 </div>
+                {ticket.status === 'CLOSED' && (
+                  <div className="actions">
+                    <button className="button quiet" type="button" aria-label={`Ver detalhes do ${ticket.vehicleCode}`}
+                            onClick={event => setSelected({ ticket, opener: event.currentTarget })}>
+                      Ver detalhes
+                    </button>
+                  </div>
+                )}
               </li>
             )
           })}
         </ul>
       )}
+      {selected && <TicketDetailDialog ticket={selected.ticket} onClose={closeDetails} />}
     </div>
   )
 }

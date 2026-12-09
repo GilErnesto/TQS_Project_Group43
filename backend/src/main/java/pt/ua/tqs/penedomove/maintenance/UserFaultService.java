@@ -2,7 +2,10 @@ package pt.ua.tqs.penedomove.maintenance;
 
 import org.springframework.stereotype.Service;
 
-/** A rider reports a fault of the vehicle of a trip they ended; it opens the same ticket a technician would. */
+/**
+ * A rider reports a fault of the vehicle of the trip in progress. It opens the same ticket a technician would, and the
+ * vehicle leaves service at once; the trip goes on until the rider ends it.
+ */
 @Service
 class UserFaultService {
 
@@ -15,8 +18,8 @@ class UserFaultService {
     }
 
     MaintenanceTicket report(String email, FaultReportRequest request) {
-        var vehicle= trips.vehicleOfEndedTrip(email, request.tripId())
-                .orElseThrow(() -> new TicketNotFoundException("Trip not found"));
-        return tickets.open(email, new OpenTicketRequest(vehicle, request.faultCode(), request.severity()));
+        var vehicle= trips.vehicleOfActiveTrip(email)
+                .orElseThrow(() -> new TicketNotFoundException("You have no trip in progress."));
+        return tickets.openDuringTrip(email, new OpenTicketRequest(vehicle, request.faultCode(), request.severity()));
     }
 }
