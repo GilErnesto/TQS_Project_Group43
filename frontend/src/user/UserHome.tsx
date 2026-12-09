@@ -219,10 +219,13 @@ export function UserHome() {
           <span className="menu-glyph" aria-hidden="true"><span /><span /><span /></span>
           Menu
         </button>
-        <button ref={noticesRef} className="button" type="button" aria-haspopup="dialog"
+        <button ref={noticesRef} className="button bell-button" type="button" aria-haspopup="dialog"
                 aria-label={charges.length > 0 ? `Avisos, ${charges.length} por pagar` : 'Avisos'}
                 onClick={() => setNoticesOpen(true)}>
-          Avisos
+          <svg className="bell-glyph" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+            <path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+            <path d="M10 20.5a2 2 0 0 0 4 0" />
+          </svg>
           {charges.length > 0 && <span className="count" aria-hidden="true">{charges.length}</span>}
         </button>
       </div>
