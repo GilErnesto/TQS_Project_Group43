@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api, messageOf } from '../api/client'
-import type { Booking, Cancellation, HubOnMap, Trip, Zone } from '../api/types'
+import type { Booking, Cancellation, Charge, HubOnMap, Trip, Zone } from '../api/types'
 import { LIVE_EVERY_MS, usePolling } from '../api/usePolling'
 import { useAuth } from '../auth/session'
 import { Drawer, type DrawerSection } from './Drawer'
@@ -9,6 +9,7 @@ import { euros } from './format'
 import { HistoryPanel } from './HistoryPanel'
 import { HubMap, type Point } from './HubMap'
 import { HubSheet } from './HubSheet'
+import { NoticesPanel } from './NoticesPanel'
 import { PaymentPanel } from './PaymentPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SettingsPanel } from './SettingsPanel'
@@ -32,11 +33,14 @@ export function UserHome() {
   const { account, logout }= useAuth()
   const navigate= useNavigate()
   const menuRef= useRef<HTMLButtonElement>(null)
+  const noticesRef= useRef<HTMLButtonElement>(null)
   const [hubs, setHubs]= useState<Hubs>({ state: 'loading' })
   const [zones, setZones]= useState<Zone[]>([])
   const [booking, setBooking]= useState<Booking | null>(null)
   const [trip, setTrip]= useState<Trip | null>(null)
   const [receipt, setReceipt]= useState<Trip | null>(null)
+  const [charges, setCharges]= useState<Charge[]>([])
+  const [noticesOpen, setNoticesOpen]= useState(false)
   const [notice, setNotice]= useState<string | null>(null)
   const [selected, setSelected]= useState<string | null>(null)
   const [zoom, setZoom]= useState(7)
@@ -57,35 +61,37 @@ export function UserHome() {
     orNull(api.get<Trip>('/api/user/trips/current')).then(setTrip).catch(() => undefined)
   }, [])
 
+  const loadCharges= useCallback(() => {
+    return api.get<Charge[]>('/api/user/charges').then(setCharges).catch(() => undefined)
+  }, [])
+
   useEffect(() => {
     loadHubs()
     loadStatus()
+    loadCharges()
     api.get<Zone[]>('/api/user/zones').then(setZones).catch(() => setZones([]))
     const timer= setInterval(() => {
       loadHubs()
       loadStatus()
+      loadCharges()
     }, 60_000)
     return () => clearInterval(timer)
-  }, [loadHubs, loadStatus])
+  }, [loadHubs, loadStatus, loadCharges])
 
   const refreshTrip= useCallback(() => {
     orNull(api.get<Trip>('/api/user/trips/current')).then(setTrip).catch(() => undefined)
   }, [])
   usePolling(refreshTrip, trip ? LIVE_EVERY_MS : null)
 
-  const locate= useCallback((center: boolean) => {
+  const locate= useCallback(() => {
     if (!navigator.geolocation) {
       setLocationError('Este navegador não indica a localização.')
       return
     }
     navigator.geolocation.getCurrentPosition(
       position => {
-        const point= { lat: position.coords.latitude, lon: position.coords.longitude }
-        setMe(point)
+        setMe({ lat: position.coords.latitude, lon: position.coords.longitude })
         setLocationError(null)
-        if (center) {
-          setFocus({ point, at: Date.now() })
-        }
       },
       () => setLocationError('Não foi possível saber onde está. Autorize a localização no navegador e tente outra vez.'),
       { enableHighAccuracy: true, timeout: 10_000 },
@@ -144,16 +150,30 @@ export function UserHome() {
 
   function ended(next: Trip) {
     setTrip(null)
-    setReceipt(next)
     setSelected(null)
     loadHubs()
+    loadCharges().finally(() => setReceipt(next))
+  }
+
+  function settled(paid: Charge) {
+    setCharges(current => current.filter(charge => charge.id !== paid.id))
+  }
+
+  function payLater() {
+    setReceipt(null)
+    setNotice('Pode pagar mais tarde em Avisos. Até pagar, não pode reservar nem começar viagens.')
+  }
+
+  function closeNotices() {
+    setNoticesOpen(false)
+    noticesRef.current?.focus()
   }
 
   function changeLocateOnOpen(on: boolean) {
     localStorage.setItem(LOCATE_KEY, on ? 'on' : 'off')
     setLocateOnOpen(on)
     if (on) {
-      locate(false)
+      locate()
     }
   }
 
@@ -199,7 +219,12 @@ export function UserHome() {
           <span className="menu-glyph" aria-hidden="true"><span /><span /><span /></span>
           Menu
         </button>
-        <button className="button" type="button" onClick={() => locate(true)}>Centrar em mim</button>
+        <button ref={noticesRef} className="button" type="button" aria-haspopup="dialog"
+                aria-label={charges.length > 0 ? `Avisos, ${charges.length} por pagar` : 'Avisos'}
+                onClick={() => setNoticesOpen(true)}>
+          Avisos
+          {charges.length > 0 && <span className="count" aria-hidden="true">{charges.length}</span>}
+        </button>
       </div>
       {showZones && <p className="zone-legend">Circule dentro da linha vermelha</p>}
       {locationError && (
@@ -210,7 +235,10 @@ export function UserHome() {
       )}
       <div className="sheet">
         {notice && <p className="notice" role="status">{notice}</p>}
-        {receipt && <Receipt trip={receipt} onClose={() => setReceipt(null)} />}
+        {receipt && (
+          <Receipt trip={receipt} charge={charges.find(charge => charge.tripId === receipt.id) ?? null}
+                   onPaid={settled} onLater={payLater} onClose={() => setReceipt(null)} />
+        )}
         {trip && <TripCard trip={trip} hubs={hubList} onEnded={ended} />}
         {!trip && bookingCard}
         {selectedHub && (
@@ -220,6 +248,10 @@ export function UserHome() {
         {!selectedHub && !trip && !booking && !receipt && <MapHint hubs={hubs} onRetry={loadHubs} />}
       </div>
       {drawer && <Drawer sections={sections} initial={drawer.section} onClose={closeDrawer} />}
+      {noticesOpen && (
+        <Drawer side="right" initial="notices" onClose={closeNotices}
+                sections={[{ id: 'notices', title: 'Avisos', content: <NoticesPanel charges={charges} onPaid={settled} /> }]} />
+      )}
     </main>
   )
 }

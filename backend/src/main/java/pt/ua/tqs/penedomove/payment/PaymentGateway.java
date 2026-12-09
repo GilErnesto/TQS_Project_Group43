@@ -1,5 +1,7 @@
 package pt.ua.tqs.penedomove.payment;
 
+import java.math.BigDecimal;
+
 /**
  * Port to the payment provider. The adapter is chosen with {@code penedomove.payment.gateway}; business rules live in
  * {@link PaymentMethodService}, never in an adapter.
@@ -14,4 +16,7 @@ public interface PaymentGateway {
      * provider no longer knows, is ignored.
      */
     void remove(String reference);
+
+    /** Takes the amount, in euros, from the payment method with this reference. */
+    GatewayCharge charge(String methodReference, BigDecimal amount);
 }

@@ -26,6 +26,10 @@ const exact: Record<string, string>= {
   'The request body is not valid.': 'O pedido não é válido.',
   'The month must be written as YYYY-MM.': 'Escolha um mês válido.',
   'No payment method registered.': 'Ainda não tem método de pagamento.',
+  'Add a payment method before paying.': 'Adicione um método de pagamento antes de pagar.',
+  'There is no charge to pay with this id.': 'Este pagamento já não está em falta.',
+  'The payment was refused. Try again or change the payment method.':
+    'O pagamento foi recusado. Tente outra vez ou mude o método de pagamento.',
   'The expiry month and year are required.': 'Indique o mês e o ano de validade.',
   'The expiry month must be between 1 and 12.': 'O mês de validade vai de 1 a 12.',
   'The expiry year must have four digits.': 'O ano de validade tem quatro algarismos.',

@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.payment;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.YearMonth;
 import java.util.UUID;
@@ -37,6 +38,7 @@ public class SimulatedPaymentGateway implements PaymentGateway {
     static final String DECLINED_CARD= "4000000000000002";
     static final String DECLINED_MB_WAY= "910000000";
     private static final String REFERENCE_PREFIX= "sim_pm_";
+    private static final String CHARGE_PREFIX= "sim_ch_";
     private static final String MASK= " •••• ";
 
     private final Clock clock;
@@ -58,6 +60,14 @@ public class SimulatedPaymentGateway implements PaymentGateway {
         if (reference == null || !reference.startsWith(REFERENCE_PREFIX)) {
             throw new IllegalArgumentException("Not a payment sandbox reference.");
         }
+    }
+
+    @Override
+    public GatewayCharge charge(String methodReference, BigDecimal amount) {
+        if (methodReference == null || !methodReference.startsWith(REFERENCE_PREFIX)) {
+            throw new IllegalArgumentException("Not a payment sandbox reference.");
+        }
+        return new GatewayCharge.Paid(CHARGE_PREFIX + UUID.randomUUID());
     }
 
     private GatewayRegistration registerCard(CardDetails card) {
