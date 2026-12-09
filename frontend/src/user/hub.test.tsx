@@ -103,6 +103,60 @@ describe('hub sheet', () => {
     expect(onBooked).toHaveBeenCalledWith(booking)
   })
 
+  test('booking without a payment method opens the payment form and books once it is saved', async () => {
+    const booking= { id: 'b1', vehicleCode: 'EB-001', hubCode: 'HUB-01', status: 'ACTIVE', startAt: minutesFromNow(0), holdUntil: minutesFromNow(20) }
+    let saved= false
+    const server= fakeServer({
+      'GET /api/user/vehicles/search': { body: SEARCH },
+      'GET /api/user/payment-method': () => saved ? { body: { type: 'MB_WAY' } } : { status: 404 },
+      'PUT /api/user/payment-method': () => {
+        saved= true
+        return { body: { type: 'MB_WAY', label: 'MB WAY ••• 789', createdAt: minutesFromNow(0) } }
+      },
+      'POST /api/user/bookings': () => saved
+        ? { status: 201, body: booking }
+        : { status: 409, body: { message: 'Add a payment method before booking a vehicle.' } },
+    })
+    const onBooked= vi.fn()
+    render(<HubSheet hub={HUB} busy={false} onBooked={onBooked} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
+
+    const bike= (await screen.findAllByRole('listitem'))[0]
+    await userEvent.click(within(bike).getByRole('button', { name: 'Reservar' }))
+    await userEvent.click(within(bike).getByRole('button', { name: 'Confirmar reserva' }))
+
+    const dialog= await screen.findByRole('dialog', { name: 'Adicionar método de pagamento' })
+    expect(within(dialog).getByText('Adicione um método de pagamento para reservar a bicicleta elétrica EB-001.')).toBeInTheDocument()
+    expect(onBooked).not.toHaveBeenCalled()
+    await userEvent.click(await within(dialog).findByLabelText('MB WAY'))
+    await userEvent.type(within(dialog).getByLabelText('Número de telemóvel'), '912 345 789')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar e reservar' }))
+
+    await vi.waitFor(() => expect(onBooked).toHaveBeenCalledWith(booking))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(server.calls.filter(call => call.method === 'POST')).toHaveLength(2)
+  })
+
+  test('the payment dialog closes with Escape and leaves the warning with a way back', async () => {
+    fakeServer({
+      'GET /api/user/vehicles/search': { body: SEARCH },
+      'GET /api/user/payment-method': { status: 404 },
+      'POST /api/user/trips': { status: 409, body: { message: 'Add a payment method before booking a vehicle.' } },
+    })
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
+
+    const scooter= (await screen.findAllByRole('listitem'))[1]
+    await userEvent.click(within(scooter).getByRole('button', { name: 'Usar agora' }))
+    const dialog= await screen.findByRole('dialog', { name: 'Adicionar método de pagamento' })
+    expect(within(dialog).getByRole('button', { name: 'Guardar e começar a viagem' })).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(scooter).getByRole('alert')).toHaveTextContent('Adicione um método de pagamento antes de reservar.')
+    await userEvent.click(within(scooter).getByRole('button', { name: 'Adicionar método de pagamento' }))
+    expect(await screen.findByRole('dialog', { name: 'Adicionar método de pagamento' })).toBeInTheDocument()
+  })
+
   test('booking for later sends the chosen start time', async () => {
     const server= fakeServer({
       'GET /api/user/vehicles/search': { body: SEARCH },

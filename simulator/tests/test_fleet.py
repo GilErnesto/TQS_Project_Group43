@@ -127,3 +127,11 @@ def test_parked_vehicles_report_the_demo_hub_inside_the_vila_pouca_de_aguiar_zon
     for reading in parked:
         assert 41.40 < reading["position"]["lat"] < 41.60
         assert -7.78 < reading["position"]["lon"] < -7.50
+
+
+def test_parked_vehicles_are_split_between_the_two_demo_hubs():
+    readings= Fleet(8, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
+    hubs= {r["vehicleId"]: r["hubId"] for r in readings if r["hubId"]}
+    assert hubs == {"EB-002": "HUB-01", "EB-004": "HUB-02", "EB-006": "HUB-01", "EB-008": "HUB-02"}
+    second= next(r for r in readings if r["vehicleId"] == "EB-004")
+    assert second["position"] == {"lat": 41.542, "lon": -7.603}

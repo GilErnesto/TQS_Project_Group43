@@ -151,9 +151,12 @@ const HUBS: ClientHub[]= [
 ]
 
 const VEHICLES: ClientVehicle[]= [
-  { id: 'EB-001', type: 'E_BIKE', state: 'AVAILABLE', batteryPercent: 87, hubCode: 'HUB-01', lastReadingAt: null },
-  { id: 'EB-002', type: 'E_BIKE', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01', lastReadingAt: null },
-  { id: 'ES-003', type: 'E_SCOOTER', state: 'IN_USE', batteryPercent: 63, hubCode: null, lastReadingAt: null },
+  { id: 'EB-001', type: 'E_BIKE', state: 'AVAILABLE', batteryPercent: 87, hubCode: 'HUB-01', lastReadingAt: null, position: null },
+  { id: 'EB-002', type: 'E_BIKE', state: 'MAINTENANCE', batteryPercent: 40, hubCode: 'HUB-01', lastReadingAt: null, position: null },
+  {
+    id: 'ES-003', type: 'E_SCOOTER', state: 'IN_USE', batteryPercent: 63, hubCode: null, lastReadingAt: null,
+    position: { lat: 41.5031, lon: -7.6412 },
+  },
 ]
 
 describe('fleet', () => {
@@ -188,6 +191,27 @@ describe('fleet', () => {
     await userEvent.click(await screen.findByRole('button', { name: /HUB-02/ }))
 
     expect(screen.getByText('Este hub não tem veículos agora.')).toBeInTheDocument()
+  })
+
+  test('the fleet refreshes itself every 5 seconds, so trips move on the map', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let battery= 61
+    const server= fakeServer({
+      'GET /api/client/hubs': { body: HUBS },
+      'GET /api/client/vehicles': () => ({
+        body: VEHICLES.map(vehicle => vehicle.id === 'ES-003' ? { ...vehicle, batteryPercent: battery } : vehicle),
+      }),
+    })
+    render(<Fleet />)
+    const trips= await screen.findByRole('region', { name: 'Fora de um hub' })
+    expect(within(trips).getByText('61 %')).toBeInTheDocument()
+
+    battery= 60
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(await within(trips).findByText('60 %')).toBeInTheDocument()
+    expect(server.calls.filter(call => call.path === '/api/client/vehicles').length).toBeGreaterThanOrEqual(2)
+    vi.useRealTimers()
   })
 })
 

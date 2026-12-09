@@ -27,8 +27,10 @@ function json(route: Route, body: unknown, status= 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-async function fakeBackend(page: Page) {
+async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onTrip?: boolean }= {}) {
   let booking: unknown= null
+  let paymentMethod= !options.noPaymentMethod
+  let tripReads= 0
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request= route.request()
     const path= new URL(request.url()).pathname
@@ -41,12 +43,34 @@ async function fakeBackend(page: Page) {
       case 'POST /api/auth/login': return json(route, EMMA)
       case 'GET /api/user/hubs/map': return json(route, HUBS)
       case 'GET /api/user/zones': return json(route, [ZONE])
-      case 'GET /api/user/trips/current': return json(route, { message: 'You have no trip in progress.' }, 404)
+      case 'GET /api/user/trips/current': {
+        if (!options.onTrip) {
+          return json(route, { message: 'You have no trip in progress.' }, 404)
+        }
+        tripReads+= 1
+        return json(route, {
+          id: 't1', vehicleCode: 'EB-014', status: 'ACTIVE', startHubCode: 'HUB-01',
+          startedAt: new Date(Date.now() - 12 * 60_000).toISOString(), endHubCode: null, endedAt: null,
+          billedMinutes: null, overtimeMinutes: null, pricePerMinute: null, overtimeRatePerMinute: null,
+          normalAmount: null, overtimeAmount: null, finalAmount: null,
+          vehiclePosition: { lat: 40.6418 + tripReads * 0.0004, lon: -8.6490 },
+        })
+      }
+      case 'GET /api/user/payment-method':
+        return paymentMethod
+          ? json(route, { type: 'MB_WAY', label: 'MB WAY ••• 789', createdAt: new Date().toISOString() })
+          : json(route, { message: 'No payment method registered.' }, 404)
+      case 'PUT /api/user/payment-method':
+        paymentMethod= true
+        return json(route, { type: 'MB_WAY', label: 'MB WAY ••• 789', createdAt: new Date().toISOString() })
       case 'GET /api/user/bookings/current':
         return booking ? json(route, booking) : json(route, { message: 'You have no active booking.' }, 404)
       case 'GET /api/user/vehicles/search': return json(route, VEHICLES)
       case 'GET /api/user/vehicles/suggestions': return json(route, [{ ...VEHICLES[0], distanceMetres: 1180 }])
       case 'POST /api/user/bookings': {
+        if (!paymentMethod) {
+          return json(route, { message: 'Add a payment method before booking a vehicle.' }, 409)
+        }
         const now= Date.now()
         booking= {
           id: 'b1', vehicleCode: request.postDataJSON().vehicleCode, hubCode: 'HUB-01', status: 'ACTIVE',
@@ -153,7 +177,8 @@ test('the menu opens the side panel and closes with Escape', async ({ page }, in
   await page.getByRole('button', { name: 'Menu' }).click()
   const drawer= page.getByRole('dialog')
   await expect(drawer.getByRole('heading', { name: 'Menu' })).toBeVisible()
-  await drawer.getByRole('button', { name: /Histórico/ }).click()
+  await expect(drawer.getByRole('listitem')).toHaveText(['Perfil', 'Reservas', 'Histórico', 'Pagamentos', 'Definições'])
+  await drawer.getByRole('button', { name: 'Histórico', exact: true }).click()
   await expect(drawer.getByText('Não fez viagens neste mês.')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-6-history.png` })
   await noSidewaysScroll(page)
@@ -161,4 +186,58 @@ test('the menu opens the side panel and closes with Escape', async ({ page }, in
   await page.keyboard.press('Escape')
   await expect(drawer).toBeHidden()
   await expect(page.getByRole('button', { name: 'Menu' })).toBeFocused()
+})
+
+test('the role switch fills a demo account and signs in with it', async ({ page }, info) => {
+  await fakeBackend(page)
+  await page.goto('/')
+
+  const roles= page.getByRole('group', { name: 'Entrar como' })
+  await expect(roles).toBeVisible()
+  await roles.getByText('Utilizador').click()
+  await expect(page.getByLabel('Email')).toHaveValue('utilizador@demo.penedomove.pt')
+  await expect(page.getByLabel('Palavra-passe')).toHaveValue('penedomove-demo')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-0-login-switch.png` })
+  await noSidewaysScroll(page)
+
+  const login= page.waitForRequest(request => request.url().endsWith('/api/auth/login'))
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  expect((await login).postDataJSON()).toEqual({ email: 'utilizador@demo.penedomove.pt', password: 'penedomove-demo' })
+  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis')).toBeVisible()
+})
+
+test('booking without a payment method asks for one in a dialog, then books', async ({ page }, info) => {
+  await fakeBackend(page, { noPaymentMethod: true })
+  await signIn(page)
+
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis').click()
+  const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
+  await bike.getByRole('button', { name: 'Reservar' }).click()
+  await bike.getByRole('button', { name: 'Confirmar reserva' }).click()
+
+  const dialog= page.getByRole('dialog', { name: 'Adicionar método de pagamento' })
+  await expect(dialog.getByText('Adicione um método de pagamento para reservar a bicicleta elétrica EB-001.')).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-8-payment-dialog.png` })
+  await noSidewaysScroll(page)
+  await dialog.getByText('MB WAY', { exact: true }).click()
+  await dialog.getByLabel('Número de telemóvel').fill('912 345 789')
+  await dialog.getByRole('button', { name: 'Guardar e reservar' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Reserva do veículo EB-001' })).toBeVisible()
+})
+
+test('during a trip the map shows the rider\'s own vehicle moving', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await expect(page.getByText('O seu veículo EB-014')).toBeVisible()
+  const dot= page.locator('path.own-vehicle')
+  const before= await dot.boundingBox()
+  await page.waitForTimeout(5_600)
+  const after= await dot.boundingBox()
+  expect(after!.y).not.toBe(before!.y)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-9-own-vehicle.png` })
+  await noSidewaysScroll(page)
 })

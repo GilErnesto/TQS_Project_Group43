@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.testdata.Fixtures;
 
 @SpringBootTest
@@ -56,7 +57,40 @@ class FleetQueryIT {
         // Como: base real com um cliente, dois hubs e três veículos, uma leitura na bicicleta e filtro só por esse cliente.
         // Espera: a linha da bicicleta com AVAILABLE, bateria 100, hub centro, nome do cliente e a data READ_AT.
         assertThat(registry.fleet(clients(client))).contains(new FleetRow(
-                bike, VehicleType.E_BIKE, null, VehicleState.AVAILABLE, 100, centre, client, "Fleet Query Org", READ_AT));
+                bike, VehicleType.E_BIKE, null, VehicleState.AVAILABLE, 100, centre, client, "Fleet Query Org", READ_AT,
+                null));
+    }
+
+    @Test
+    void eachRowCarriesTheLastReportedPosition() {
+        // Testa: que a consulta da frota traz a última posição de cada veículo, para os mapas da frota.
+        // Como: base real; grava uma posição na bicicleta e deixa a trotinete sem nenhuma.
+        // Espera: a bicicleta tem essa latitude e longitude; a trotinete tem posição null.
+        placeAt(bike, 41.5123, -7.6401);
+
+        var rows= registry.fleet(clients(client));
+
+        assertThat(rows).filteredOn(row -> row.code().equals(bike)).extracting(FleetRow::position)
+                .containsExactly(new Location(41.5123, -7.6401));
+        assertThat(rows).filteredOn(row -> row.code().equals(scooter)).extracting(FleetRow::position)
+                .containsOnlyNulls();
+    }
+
+    @Test
+    void lastPositionReadsOneVehicle() {
+        // Testa: que o registo devolve a última posição de um veículo pelo código.
+        // Como: base real; grava uma posição na bicicleta e pergunta pela bicicleta e pela trotinete.
+        // Espera: a bicicleta devolve a posição, a trotinete e um código desconhecido devolvem vazio.
+        placeAt(bike, 41.5123, -7.6401);
+
+        assertThat(registry.lastPosition(bike)).contains(new Location(41.5123, -7.6401));
+        assertThat(registry.lastPosition(scooter)).isEmpty();
+        assertThat(registry.lastPosition("NO-SUCH-CODE")).isEmpty();
+    }
+
+    private void placeAt(String code, double lat, double lon) {
+        jdbc.sql("UPDATE vehicle SET last_position= ST_SetSRID(ST_MakePoint(?, ?), 4326) WHERE code = ?")
+                .params(lon, lat, code).update();
     }
 
     @Test

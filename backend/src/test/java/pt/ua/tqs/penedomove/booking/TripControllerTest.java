@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.security.SecurityConfig;
 import pt.ua.tqs.penedomove.vehicle.UserProfile;
 
@@ -118,5 +119,22 @@ class TripControllerTest {
         mvc.perform(get("/api/user/trips/current").with(user(EMMA).roles("USER")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("You have no trip in progress."));
+    }
+
+    @Test
+    void theTripInProgressShowsWhereTheVehicleIs() throws Exception {
+        // Testa: GET /api/user/trips/current traz a última posição do veículo, para o mapa do utilizador.
+        // Como: a Emma está na viagem t1 e o serviço sabe a posição do EB-001; noutro pedido ainda não há posição.
+        // Espera: vehiclePosition com lat e lon; sem posição, vehiclePosition null.
+        given(service.current(EMMA)).willReturn(Optional.of(ACTIVE));
+        given(service.vehiclePosition(ACTIVE)).willReturn(Optional.of(new Location(41.5123, -7.6401)), Optional.empty());
+
+        mvc.perform(get("/api/user/trips/current").with(user(EMMA).roles("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vehiclePosition.lat").value(41.5123))
+                .andExpect(jsonPath("$.vehiclePosition.lon").value(-7.6401));
+        mvc.perform(get("/api/user/trips/current").with(user(EMMA).roles("USER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vehiclePosition").isEmpty());
     }
 }

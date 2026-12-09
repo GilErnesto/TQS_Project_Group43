@@ -46,11 +46,12 @@ class SchemaIT {
     }
 
     @Test
-    void demoDataHasFiftyVehiclesAtTheSimulatorHub() {
-        // Testa: que os dados de demo deixam pelo menos 50 veículos no HUB-01, com capacidade de 60.
-        // Como: conta os veículos com o hub_id do HUB-01 e lê a capacidade do HUB-01 com JdbcClient.
-        // Espera: a contagem é maior ou igual a 50 e a capacidade é exatamente 60.
-        assertThat(jdbc.sql("SELECT count(*) FROM vehicle WHERE hub_id = ?").param(UUID.fromString(HUB_ID))
+    void demoDataHasFiftyVehiclesAtTheSimulatorHubs() {
+        // Testa: que os dados de demo deixam pelo menos 50 veículos nos dois hubs do simulador.
+        // Como: conta os veículos com o hub_id do HUB-01 ou do HUB-02 e lê a capacidade do HUB-01 com JdbcClient.
+        // Espera: a contagem é maior ou igual a 50 e a capacidade do HUB-01 continua exatamente 60.
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM vehicle v JOIN hub h ON h.id = v.hub_id WHERE h.code IN ('HUB-01', 'HUB-02')""")
                 .query(Long.class).single()).isGreaterThanOrEqualTo(50L);
         assertThat(jdbc.sql("SELECT capacity FROM hub WHERE code = 'HUB-01'").query(Integer.class).single()).isEqualTo(60);
     }
