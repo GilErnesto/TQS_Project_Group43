@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.testdata;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Locale;
@@ -134,6 +135,23 @@ public final class Fixtures {
                 FROM vehicle v JOIN hub h ON h.code = ? WHERE v.code = ?""")
                 .params(id, UUID.fromString(accountId), pastRuleSetOf(vehicleCode), Timestamp.from(startedAt),
                         Timestamp.from(endedAt), hubCode, vehicleCode)
+                .update();
+        return id.toString();
+    }
+
+    public String endedTrip(String vehicleCode, String startHubCode, String endHubCode, String accountId,
+            Instant startedAt, Instant endedAt, int billedMinutes, BigDecimal overtimeAmount, BigDecimal finalAmount) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO trip (id, account_id, vehicle_id, rule_set_id, user_profile, start_hub_id, end_hub_id, status,
+                                  started_at, ended_at, billed_minutes, overtime_minutes, normal_amount, overtime_amount,
+                                  final_amount)
+                SELECT ?, ?, v.id, ?, 'TOURIST', s.id, e.id, 'ENDED', CAST(? AS timestamptz), CAST(? AS timestamptz),
+                       ?, 0, ? - ?, ?, ?
+                FROM vehicle v JOIN hub s ON s.code = ? JOIN hub e ON e.code = ? WHERE v.code = ?""")
+                .params(id, UUID.fromString(accountId), pastRuleSetOf(vehicleCode), Timestamp.from(startedAt),
+                        Timestamp.from(endedAt), billedMinutes, finalAmount, overtimeAmount, overtimeAmount, finalAmount,
+                        startHubCode, endHubCode, vehicleCode)
                 .update();
         return id.toString();
     }
