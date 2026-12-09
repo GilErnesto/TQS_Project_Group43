@@ -318,7 +318,7 @@ describe('trip card', () => {
       ...trip, status: 'ENDED', endHubCode: 'HUB-02', endedAt: minutesFromNow(0), billedMinutes: 135, overtimeMinutes: 5,
       pricePerMinute: 0.15, overtimeRatePerMinute: 0.4, normalAmount: 19.5, overtimeAmount: 2, finalAmount: 21.5,
     } as Trip
-    render(<Receipt trip={ended} onClose={vi.fn()} />)
+    render(<Receipt trip={ended} charge={null} onPaid={vi.fn()} onLater={vi.fn()} onClose={vi.fn()} />)
 
     expect(screen.getByText('135 min')).toBeInTheDocument()
     expect(screen.getByText(/19,50\s€/)).toBeInTheDocument()

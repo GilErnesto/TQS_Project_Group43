@@ -179,6 +179,17 @@ export interface ClosedTicket {
   vehicleState: VehicleState
 }
 
+export interface Charge {
+  id: string
+  kind: 'TRIP' | 'NO_SHOW' | 'DAMAGE'
+  tripId: string | null
+  bookingId: string | null
+  amount: number
+  status: 'PENDING' | 'PAID' | 'UNPAID' | 'REFUNDED'
+  createdAt: string
+  dueAt: string
+}
+
 export interface Notification {
   id: string
   type: string

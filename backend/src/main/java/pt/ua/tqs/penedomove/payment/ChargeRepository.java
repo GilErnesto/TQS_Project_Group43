@@ -22,6 +22,12 @@ public interface ChargeRepository {
     /** Marks a pending charge as paid at the given time. */
     void markPaid(String chargeId, Instant at);
 
+    /** The account's charges that are pending or unpaid, oldest first. */
+    List<OpenCharge> open(String accountId);
+
+    /** Marks a pending or unpaid charge as paid at the given time: the user settled it by hand (US4.3). */
+    void settle(String chargeId, Instant at);
+
     /** Pending charges whose payment window is still open at {@code now} and that were never sent to the gateway. */
     List<String> pendingWithoutAttempt(Instant now);
 
