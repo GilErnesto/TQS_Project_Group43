@@ -195,6 +195,21 @@ test('zooming out shows the zone line and its legend', async ({ page }, info) =>
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-5-zones.png` })
 })
 
+test('the notices button is a bell at the top right, with no visible text', async ({ page }, info) => {
+  await fakeBackend(page)
+  await signIn(page)
+
+  const notices= page.getByRole('button', { name: 'Avisos', exact: true })
+  await expect(notices.locator('svg.bell-glyph')).toBeVisible()
+  await expect(notices).toHaveText('')
+  const bar= await page.locator('.top-bar').boundingBox()
+  const box= await notices.boundingBox()
+  expect(box!.x + box!.width).toBeGreaterThan(bar!.x + bar!.width - 24)
+  expect(box!.width).toBeGreaterThanOrEqual(44)
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-c-bell.png` })
+})
+
 test('the menu opens the side panel and closes with Escape', async ({ page }, info) => {
   await fakeBackend(page)
   await signIn(page)
