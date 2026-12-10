@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.StringJoiner;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -396,5 +397,36 @@ public final class Fixtures {
                         Timestamp.from(chargedAt), Timestamp.from(chargedAt.plusSeconds(30 * 60L)))
                 .update();
         return booking.toString();
+    }
+
+    /** A path along the given points (latitude, longitude, latitude, longitude, ...), as long as it measures on the map. */
+    public String path(boolean approved, double slopePct, double... latLons) {
+        var id= UUID.randomUUID();
+        var line= new StringJoiner(", ", "LINESTRING(", ")");
+        for (var i= 0; i < latLons.length; i+= 2) {
+            line.add(latLons[i + 1] + " " + latLons[i]);
+        }
+        jdbc.sql("""
+                INSERT INTO path_segment (id, geom, length_m, slope_pct, approved)
+                SELECT ?, line, ST_Length(CAST(line AS geography)), ?, ?
+                FROM (SELECT ST_GeomFromText(?, 4326) AS line) AS drawn""")
+                .params(id, slopePct, approved, line.toString())
+                .update();
+        return id.toString();
+    }
+
+    public void pointOfInterest(String name, String kind, double lat, double lon) {
+        jdbc.sql("""
+                INSERT INTO point_of_interest (id, name, kind, location)
+                VALUES (?, ?, ?, ST_SetSRID(ST_MakePoint(?, ?), 4326))""")
+                .params(UUID.randomUUID(), name, kind, lon, lat)
+                .update();
+    }
+
+    /** Changes the maximum trip duration in the client's current rule set; the client must already have one. */
+    public void maximumDuration(String clientId, int minutes) {
+        jdbc.sql("UPDATE rule_set SET max_duration_min = ? WHERE client_id = ? AND valid_to IS NULL")
+                .params(minutes, UUID.fromString(clientId))
+                .update();
     }
 }
