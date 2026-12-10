@@ -1,9 +1,10 @@
 import L from 'leaflet'
 import { useEffect, useMemo } from 'react'
 import { CircleMarker, GeoJSON, MapContainer, Marker, Tooltip, useMap } from 'react-leaflet'
-import type { HubOnMap, Zone } from '../api/types'
+import type { HubOnMap, SuggestedRoute, Zone } from '../api/types'
 import { BaseLayers, FitPoints, FlyTo, KeepVisible } from '../map/MapParts'
 import type { Point } from '../map/motion'
+import { DestinationMarker, PickPoint, RouteLayer } from '../map/RouteLayer'
 import { pebbleSvg } from './pebbleSvg'
 
 export type { Point } from '../map/motion'
@@ -16,6 +17,10 @@ interface Props {
   vehicle: { code: string; position: Point } | null
   focus: { point: Point; at: number } | null
   showZones: boolean
+  route: SuggestedRoute | null
+  destination: Point | null
+  picking: boolean
+  onPick: (point: Point) => void
   onSelect: (code: string) => void
   onZoom: (zoom: number) => void
 }
@@ -57,7 +62,8 @@ function HubMarker({ hub, selected, onSelect }: { hub: HubOnMap; selected: boole
   )
 }
 
-export function HubMap({ hubs, zones, selected, me, vehicle, focus, showZones, onSelect, onZoom }: Props) {
+export function HubMap({ hubs, zones, selected, me, vehicle, focus, showZones, route, destination, picking, onPick,
+                        onSelect, onZoom }: Props) {
   return (
     <MapContainer className="map" center={PORTUGAL} zoom={7} zoomControl={false} attributionControl={false}>
       <BaseLayers />
@@ -66,6 +72,9 @@ export function HubMap({ hubs, zones, selected, me, vehicle, focus, showZones, o
       <FlyTo focus={focus} />
       <KeepVisible point={hubs.find(hub => hub.code === selected)} />
       {showZones && zones.map(zone => <GeoJSON key={zone.id} data={zone.area} style={ZONE_STYLE} interactive={false} />)}
+      <PickPoint active={picking} onPick={onPick} />
+      <RouteLayer route={route} />
+      <DestinationMarker point={destination} />
       {hubs.map(hub => (
         <HubMarker key={hub.code} hub={hub} selected={hub.code === selected} onSelect={onSelect} />
       ))}

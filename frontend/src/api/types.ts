@@ -40,6 +40,24 @@ export interface HubAvailability {
   vehicles: AvailableVehicle[]
 }
 
+export interface PointOfInterest {
+  name: string
+  kind: 'VIEWPOINT' | 'POI'
+  lat: number
+  lon: number
+}
+
+export interface SuggestedRoute {
+  endHubCode: string
+  endHubName: string
+  distanceMetres: number
+  climbMetres: number
+  estimatedMinutes: number
+  estimatedBatteryPercent: number
+  pointsOfInterest: PointOfInterest[]
+  path: { lat: number; lon: number }[]
+}
+
 export interface Zone {
   id: string
   clientId: string
