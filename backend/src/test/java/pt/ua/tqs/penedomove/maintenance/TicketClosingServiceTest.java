@@ -41,6 +41,7 @@ class TicketClosingServiceTest {
     private TicketRepository tickets;
     private Technicians technicians;
     private VehicleMaintenance vehicles;
+    private RiderTrips trips;
     private TicketClosingService service;
 
     @BeforeEach
@@ -51,7 +52,8 @@ class TicketClosingServiceTest {
         var clock= mock(Clock.class);
         given(clock.instant()).willReturn(NOW);
         given(clock.getZone()).willReturn(ZoneOffset.UTC);
-        service= new TicketClosingService(tickets, technicians, vehicles, clock);
+        trips= mock(RiderTrips.class);
+        service= new TicketClosingService(tickets, technicians, vehicles, trips, clock);
         given(technicians.findByEmail(SOFIA_EMAIL)).willReturn(Optional.of(SOFIA));
         given(vehicles.lock("EB-001")).willReturn(Optional.of(VEHICLE));
         given(vehicles.returnToService(VEHICLE, SOFIA_EMAIL, NOW_MICROS)).willReturn(VehicleState.AVAILABLE);
@@ -142,6 +144,16 @@ class TicketClosingServiceTest {
 
         assertThat(closed.closedWithinSla()).isFalse();
         verify(tickets).close(TICKET, "Replaced the brake pads", "Worn out by use", NOW_MICROS, false);
+    }
+
+    @Test
+    void vehicleStillInATripIsRefusedWith409() {
+        // Testa: BR10, o veículo de uma viagem em curso não volta ao serviço.
+        // Como: a avaria foi reportada durante a viagem e o EB-001 ainda está a ser usado; a Sofia tenta fechar t1.
+        // Espera: 409 a pedir para fechar depois da viagem; o ticket fica por fechar e o veículo não é tocado.
+        given(trips.vehicleInTrip("EB-001")).willReturn(true);
+
+        assertRefused(REQUEST, HttpStatus.CONFLICT, "The vehicle is still in a trip. Close the ticket after the trip ends.");
     }
 
     @Test

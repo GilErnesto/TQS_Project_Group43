@@ -24,4 +24,14 @@ class JdbcRiderTrips implements RiderTrips {
                 .query(String.class)
                 .optional();
     }
+
+    @Override
+    public boolean vehicleInTrip(String vehicleCode) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM trip t JOIN vehicle v ON v.id = t.vehicle_id
+                                       WHERE t.status = 'ACTIVE' AND v.code = :code)""")
+                .param("code", vehicleCode)
+                .query(Boolean.class)
+                .single();
+    }
 }

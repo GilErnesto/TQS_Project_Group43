@@ -153,6 +153,34 @@ class UserFaultFlowIT {
     }
 
     @Test
+    void theTicketIsNotClosedWhileTheTripGoesOn() throws Exception {
+        // Testa: BR10, fechar o ticket a meio da viagem deixaria o veículo disponível enquanto ainda está a ser usado.
+        // Como: a Rita reporta em viagem; a Sofia toma o ticket e tenta fechá-lo antes de a viagem acabar; depois a viagem acaba e fecha.
+        // Espera: 409 e o veículo continua em MAINTENANCE com o ticket ASSIGNED; depois de a viagem acabar, 200 e AVAILABLE.
+        assertThat(report("BRAKE", "BLOCKING")).isEqualTo(201);
+        var sofia= fixtures.staff("Sofia", "TECHNICIAN", "ACTIVE");
+        mvc.perform(post("/api/technician/tickets/%s/assign-to-me".formatted(ticketId())).with(csrf())
+                        .with(user(sofia.email()).roles("TECHNICIAN")))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/api/technician/tickets/%s/close".formatted(ticketId())).with(csrf())
+                        .with(user(sofia.email()).roles("TECHNICIAN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(CLOSING))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The vehicle is still in a trip. Close the ticket after the trip ends."));
+        assertThat(stateOfVehicle()).isEqualTo("MAINTENANCE");
+        assertThat(jdbc.sql("SELECT status FROM maintenance_ticket WHERE id = CAST(? AS uuid)")
+                .params(ticketId()).query(String.class).single()).isEqualTo("ASSIGNED");
+
+        endTheTrip();
+        mvc.perform(post("/api/technician/tickets/%s/close".formatted(ticketId())).with(csrf())
+                        .with(user(sofia.email()).roles("TECHNICIAN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(CLOSING))
+                .andExpect(status().isOk());
+        assertThat(stateOfVehicle()).isEqualTo("AVAILABLE");
+    }
+
+    @Test
     void reportingTwiceKeepsASingleTicket() throws Exception {
         // Testa: um veículo só tem um ticket aberto.
         // Como: a Rita reporta duas vezes na mesma viagem.
