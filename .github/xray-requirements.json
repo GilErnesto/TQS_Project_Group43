@@ -23,5 +23,6 @@
   {"story": "SCRUM-147", "classes": ["zone\\.UserZoneControllerTest$"]},
   {"story": "SCRUM-167", "classes": ["booking\\.TripHistory"]},
   {"story": "SCRUM-148", "classes": ["maintenance\\.RepairMap", "maintenance\\.JdbcVehiclesInMaintenanceIT$"]},
-  {"story": "SCRUM-154", "classes": ["route\\."]}
+  {"story": "SCRUM-154", "classes": ["route\\.(?!Fastest|Commute)"]},
+  {"story": "SCRUM-155", "classes": ["route\\.(Fastest|Commute)"]}
 ]
