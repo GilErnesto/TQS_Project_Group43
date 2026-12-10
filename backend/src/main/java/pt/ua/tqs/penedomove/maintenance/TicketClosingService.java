@@ -13,12 +13,15 @@ class TicketClosingService {
     private final TicketRepository tickets;
     private final Technicians technicians;
     private final VehicleMaintenance vehicles;
+    private final RiderTrips trips;
     private final Clock clock;
 
-    TicketClosingService(TicketRepository tickets, Technicians technicians, VehicleMaintenance vehicles, Clock clock) {
+    TicketClosingService(TicketRepository tickets, Technicians technicians, VehicleMaintenance vehicles,
+            RiderTrips trips, Clock clock) {
         this.tickets= tickets;
         this.technicians= technicians;
         this.vehicles= vehicles;
+        this.trips= trips;
         this.clock= clock;
     }
 
@@ -41,6 +44,11 @@ class TicketClosingService {
         var ticket= tickets.find(locked.id()).orElseThrow(() -> new TicketNotFoundException("Ticket not found"));
         var vehicle= vehicles.lock(ticket.vehicleCode())
                 .orElseThrow(() -> new TicketNotFoundException("Vehicle not found"));
+        // A fault reported during a trip leaves the trip going: returning the vehicle to service now would let someone
+        // else book it while it is still being ridden (BR10). The vehicle is locked, so the trip cannot end meanwhile.
+        if (trips.vehicleInTrip(vehicle.code())) {
+            throw new TicketConflictException("The vehicle is still in a trip. Close the ticket after the trip ends.");
+        }
         var now= clock.instant().truncatedTo(ChronoUnit.MICROS);
         var vehicleState= vehicles.returnToService(vehicle, technicianEmail, now);
         var withinSla= !now.isAfter(ticket.slaDeadline());

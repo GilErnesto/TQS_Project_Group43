@@ -75,4 +75,25 @@ class JdbcRiderTripsIT {
 
         assertThat(trips.vehicleOfActiveTrip(Fixtures.emailOf(rider).toUpperCase())).contains(vehicle);
     }
+
+    @Test
+    void aVehicleWithATripInProgressIsInTrip() {
+        // Testa: vehicleInTrip com uma viagem em curso, de qualquer utilizador.
+        // Como: viagem ativa de outro utilizador no veículo.
+        // Espera: true.
+        fixtures.startTrip(vehicle, hub, fixtures.user());
+
+        assertThat(trips.vehicleInTrip(vehicle)).isTrue();
+    }
+
+    @Test
+    void aVehicleWhoseTripsEndedIsNotInTrip() {
+        // Testa: vehicleInTrip depois da viagem acabar, e para um veículo sem viagens.
+        // Como: só uma viagem terminada no veículo; outro veículo sem viagens.
+        // Espera: false nos dois.
+        fixtures.endedTrip(vehicle, hub, rider, Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:20:00Z"));
+
+        assertThat(trips.vehicleInTrip(vehicle)).isFalse();
+        assertThat(trips.vehicleInTrip("NO-SUCH-VEHICLE")).isFalse();
+    }
 }
