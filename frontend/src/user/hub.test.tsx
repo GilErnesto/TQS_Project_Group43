@@ -30,7 +30,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('hub sheet', () => {
   test('lists the available vehicles of the hub with their battery, fullest first', async () => {
     fakeServer({ 'GET /api/user/vehicles/search': { body: SEARCH } })
-    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     const items= await screen.findAllByRole('listitem')
     expect(items).toHaveLength(2)
@@ -40,9 +40,46 @@ describe('hub sheet', () => {
     expect(within(items[1]).getByText('34 %')).toBeInTheDocument()
   })
 
+  test('an empty hub suggests the nearest hubs with vehicles and opens the chosen one', async () => {
+    const user= userEvent.setup()
+    const server= fakeServer({
+      'GET /api/user/vehicles/search': { body: [{ hubCode: 'HUB-02', hubName: 'Estação', distanceMetres: null, vehicles: [] }] },
+      'GET /api/user/vehicles/suggestions': { body: [{ ...SEARCH[0], distanceMetres: 648 }] },
+    })
+    const onChoose= vi.fn()
+    render(<HubSheet hub={OTHER} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={onChoose} />)
+
+    expect(await screen.findByText('Não há veículos disponíveis neste hub agora.')).toBeInTheDocument()
+    const nearby= await screen.findByRole('button', { name: /Largo da Feira/ })
+    expect(nearby).toHaveTextContent('650 m')
+    expect(nearby).toHaveTextContent('2 veículos')
+    expect(server.calls.at(-1)?.path).toBe('/api/user/vehicles/suggestions?hubCode=HUB-02')
+
+    await user.click(nearby)
+    expect(onChoose).toHaveBeenCalledWith('HUB-01')
+  })
+
+  test('an empty hub says so when no other hub has vehicles either', async () => {
+    fakeServer({
+      'GET /api/user/vehicles/search': { body: [] },
+      'GET /api/user/vehicles/suggestions': { body: [] },
+    })
+    render(<HubSheet hub={OTHER} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
+
+    expect(await screen.findByText('Também não há veículos noutros hubs agora.')).toBeInTheDocument()
+  })
+
+  test('a hub with vehicles asks for no suggestions', async () => {
+    const server= fakeServer({ 'GET /api/user/vehicles/search': { body: SEARCH } })
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
+
+    await screen.findAllByRole('listitem')
+    expect(server.calls.some(call => call.path.includes('suggestions'))).toBe(false)
+  })
+
   test('asks the search for this hub only', async () => {
     const server= fakeServer({ 'GET /api/user/vehicles/search': { body: SEARCH } })
-    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     await screen.findAllByRole('listitem')
     expect(server.calls[0].path).toBe('/api/user/vehicles/search?hubCode=HUB-01')
@@ -55,7 +92,7 @@ describe('hub sheet', () => {
       'POST /api/user/bookings': { status: 201, body: booking },
     })
     const onBooked= vi.fn()
-    render(<HubSheet hub={HUB} busy={false} onBooked={onBooked} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={onBooked} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     const bike= (await screen.findAllByRole('listitem'))[0]
     await userEvent.click(within(bike).getByRole('button', { name: 'Reservar' }))
@@ -66,12 +103,66 @@ describe('hub sheet', () => {
     expect(onBooked).toHaveBeenCalledWith(booking)
   })
 
+  test('booking without a payment method opens the payment form and books once it is saved', async () => {
+    const booking= { id: 'b1', vehicleCode: 'EB-001', hubCode: 'HUB-01', status: 'ACTIVE', startAt: minutesFromNow(0), holdUntil: minutesFromNow(20) }
+    let saved= false
+    const server= fakeServer({
+      'GET /api/user/vehicles/search': { body: SEARCH },
+      'GET /api/user/payment-method': () => saved ? { body: { type: 'MB_WAY' } } : { status: 404 },
+      'PUT /api/user/payment-method': () => {
+        saved= true
+        return { body: { type: 'MB_WAY', label: 'MB WAY ••• 789', createdAt: minutesFromNow(0) } }
+      },
+      'POST /api/user/bookings': () => saved
+        ? { status: 201, body: booking }
+        : { status: 409, body: { message: 'Add a payment method before booking a vehicle.' } },
+    })
+    const onBooked= vi.fn()
+    render(<HubSheet hub={HUB} busy={false} onBooked={onBooked} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
+
+    const bike= (await screen.findAllByRole('listitem'))[0]
+    await userEvent.click(within(bike).getByRole('button', { name: 'Reservar' }))
+    await userEvent.click(within(bike).getByRole('button', { name: 'Confirmar reserva' }))
+
+    const dialog= await screen.findByRole('dialog', { name: 'Adicionar método de pagamento' })
+    expect(within(dialog).getByText('Adicione um método de pagamento para reservar a bicicleta elétrica EB-001.')).toBeInTheDocument()
+    expect(onBooked).not.toHaveBeenCalled()
+    await userEvent.click(await within(dialog).findByLabelText('MB WAY'))
+    await userEvent.type(within(dialog).getByLabelText('Número de telemóvel'), '912 345 789')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar e reservar' }))
+
+    await vi.waitFor(() => expect(onBooked).toHaveBeenCalledWith(booking))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(server.calls.filter(call => call.method === 'POST')).toHaveLength(2)
+  })
+
+  test('the payment dialog closes with Escape and leaves the warning with a way back', async () => {
+    fakeServer({
+      'GET /api/user/vehicles/search': { body: SEARCH },
+      'GET /api/user/payment-method': { status: 404 },
+      'POST /api/user/trips': { status: 409, body: { message: 'Add a payment method before booking a vehicle.' } },
+    })
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
+
+    const scooter= (await screen.findAllByRole('listitem'))[1]
+    await userEvent.click(within(scooter).getByRole('button', { name: 'Usar agora' }))
+    const dialog= await screen.findByRole('dialog', { name: 'Adicionar método de pagamento' })
+    expect(within(dialog).getByRole('button', { name: 'Guardar e começar a viagem' })).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(scooter).getByRole('alert')).toHaveTextContent('Adicione um método de pagamento antes de reservar.')
+    await userEvent.click(within(scooter).getByRole('button', { name: 'Adicionar método de pagamento' }))
+    expect(await screen.findByRole('dialog', { name: 'Adicionar método de pagamento' })).toBeInTheDocument()
+  })
+
   test('booking for later sends the chosen start time', async () => {
     const server= fakeServer({
       'GET /api/user/vehicles/search': { body: SEARCH },
       'POST /api/user/bookings': { status: 201, body: {} },
     })
-    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     const bike= (await screen.findAllByRole('listitem'))[0]
     await userEvent.click(within(bike).getByRole('button', { name: 'Reservar' }))
@@ -93,7 +184,7 @@ describe('hub sheet', () => {
       'POST /api/user/trips': { status: 201, body: trip },
     })
     const onStarted= vi.fn()
-    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={onStarted} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={onStarted} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     const scooter= (await screen.findAllByRole('listitem'))[1]
     await userEvent.click(within(scooter).getByRole('button', { name: 'Usar agora' }))
@@ -104,7 +195,7 @@ describe('hub sheet', () => {
 
   test('a start time beyond 24 hours is not sent', async () => {
     const server= fakeServer({ 'GET /api/user/vehicles/search': { body: SEARCH } })
-    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     const bike= (await screen.findAllByRole('listitem'))[0]
     await userEvent.click(within(bike).getByRole('button', { name: 'Reservar' }))
@@ -120,7 +211,7 @@ describe('hub sheet', () => {
       'GET /api/user/vehicles/search': { body: SEARCH },
       'POST /api/user/bookings': { status: 409, body: { message: 'Add a payment method before booking a vehicle.' } },
     })
-    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     const bike= (await screen.findAllByRole('listitem'))[0]
     await userEvent.click(within(bike).getByRole('button', { name: 'Reservar' }))
@@ -131,7 +222,7 @@ describe('hub sheet', () => {
 
   test('with a booking or trip open the vehicles cannot be taken', async () => {
     fakeServer({ 'GET /api/user/vehicles/search': { body: SEARCH } })
-    render(<HubSheet hub={HUB} busy onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     await screen.findAllByRole('listitem')
     expect(screen.queryByRole('button', { name: 'Reservar' })).not.toBeInTheDocument()
@@ -140,7 +231,7 @@ describe('hub sheet', () => {
 
   test('a hub without vehicles says so', async () => {
     fakeServer({ 'GET /api/user/vehicles/search': { body: [{ ...SEARCH[0], vehicles: [] }] } })
-    render(<HubSheet hub={OTHER} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={OTHER} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     expect(await screen.findByText('Não há veículos disponíveis neste hub agora.')).toBeInTheDocument()
   })
@@ -148,7 +239,7 @@ describe('hub sheet', () => {
   test('a failed search can be tried again', async () => {
     let attempts= 0
     fakeServer({ 'GET /api/user/vehicles/search': () => (++attempts === 1 ? { status: 500 } : { body: SEARCH }) })
-    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} />)
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Tentar outra vez' }))
 
@@ -227,7 +318,7 @@ describe('trip card', () => {
       ...trip, status: 'ENDED', endHubCode: 'HUB-02', endedAt: minutesFromNow(0), billedMinutes: 135, overtimeMinutes: 5,
       pricePerMinute: 0.15, overtimeRatePerMinute: 0.4, normalAmount: 19.5, overtimeAmount: 2, finalAmount: 21.5,
     } as Trip
-    render(<Receipt trip={ended} onClose={vi.fn()} />)
+    render(<Receipt trip={ended} charge={null} onPaid={vi.fn()} onLater={vi.fn()} onClose={vi.fn()} />)
 
     expect(screen.getByText('135 min')).toBeInTheDocument()
     expect(screen.getByText(/19,50\s€/)).toBeInTheDocument()

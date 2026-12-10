@@ -1,29 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { api, messageOf } from '../api/client'
-import type { Booking, Cancellation, HubOnMap, Trip } from '../api/types'
+import { api } from '../api/client'
+import type { Booking, Cancellation, Charge, HubOnMap, Trip } from '../api/types'
+import { useAction } from '../api/useAction'
+import { FaultReport } from './FaultReport'
 import { clockTime, duration, euros } from './format'
+import { PayButton } from './PayButton'
 import { useNow } from './useNow'
 
 const FREE_CANCELLATION_MS= 15 * 60 * 1000
-
-function useAction() {
-  const [sending, setSending]= useState(false)
-  const [error, setError]= useState<string | null>(null)
-
-  async function run<T>(action: () => Promise<T>, done: (result: T) => void) {
-    setSending(true)
-    setError(null)
-    try {
-      done(await action())
-    } catch (e) {
-      setError(messageOf(e))
-    } finally {
-      setSending(false)
-    }
-  }
-
-  return { sending, error, run }
-}
 
 interface BookingProps {
   booking: Booking
@@ -118,12 +102,24 @@ export function TripCard({ trip, hubs, onEnded }: TripProps) {
           </div>
         </form>
       )}
+      <FaultReport vehicleCode={trip.vehicleCode} />
       {error && <p className="form-error" role="alert">{error}</p>}
     </section>
   )
 }
 
-export function Receipt({ trip, onClose }: { trip: Trip; onClose: () => void }) {
+interface ReceiptProps {
+  trip: Trip
+  charge: Charge | null
+  onPaid: (charge: Charge) => void
+  onLater: () => void
+  onClose: () => void
+}
+
+export function Receipt({ trip, charge, onPaid, onLater, onClose }: ReceiptProps) {
+  const [paid, setPaid]= useState(false)
+  const toPay= charge !== null && !paid
+
   return (
     <section className="section" aria-labelledby="receipt-title">
       <h2 id="receipt-title">Viagem terminada no hub {trip.endHubCode}</h2>
@@ -137,8 +133,14 @@ export function Receipt({ trip, onClose }: { trip: Trip; onClose: () => void }) 
         <dt className="total">Total</dt>
         <dd className="total">{euros(trip.finalAmount)}</dd>
       </dl>
+      {paid && <p role="status">Pagamento feito. Já pode reservar outra vez.</p>}
+      {charge === null && (trip.finalAmount ?? 0) > 0 && <p role="status">Valor cobrado ao seu método de pagamento.</p>}
       <div className="actions">
-        <button className="button primary" type="button" onClick={onClose}>Fechar</button>
+        {charge && toPay && (
+          <PayButton charge={charge} onPaid={paidCharge => { setPaid(true); onPaid(paidCharge) }} />
+        )}
+        {toPay && <button className="button quiet" type="button" onClick={onLater}>Pagar mais tarde</button>}
+        {!toPay && <button className="button primary" type="button" onClick={onClose}>Fechar</button>}
       </div>
     </section>
   )

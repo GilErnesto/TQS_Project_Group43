@@ -1,19 +1,19 @@
 import L from 'leaflet'
-import { useEffect, useMemo, useRef } from 'react'
-import { AttributionControl, CircleMarker, GeoJSON, MapContainer, Marker, TileLayer, ZoomControl, useMap } from 'react-leaflet'
+import { useEffect, useMemo } from 'react'
+import { CircleMarker, GeoJSON, MapContainer, Marker, Tooltip, useMap } from 'react-leaflet'
 import type { HubOnMap, Zone } from '../api/types'
+import { BaseLayers, FitPoints, FlyTo, KeepVisible } from '../map/MapParts'
+import type { Point } from '../map/motion'
 import { pebbleSvg } from './pebbleSvg'
 
-export interface Point {
-  lat: number
-  lon: number
-}
+export type { Point } from '../map/motion'
 
 interface Props {
   hubs: HubOnMap[]
   zones: Zone[]
   selected: string | null
   me: Point | null
+  vehicle: { code: string; position: Point } | null
   focus: { point: Point; at: number } | null
   showZones: boolean
   onSelect: (code: string) => void
@@ -27,23 +27,6 @@ function total(hub: HubOnMap): number {
   return hub.available.E_BIKE + hub.available.E_SCOOTER
 }
 
-function reducedMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-}
-
-function FitHubs({ hubs }: { hubs: HubOnMap[] }) {
-  const map= useMap()
-  const done= useRef(false)
-  useEffect(() => {
-    if (done.current || hubs.length === 0) {
-      return
-    }
-    done.current= true
-    map.fitBounds(L.latLngBounds(hubs.map(hub => [hub.lat, hub.lon])), { padding: [64, 64], maxZoom: 15 })
-  }, [hubs, map])
-  return null
-}
-
 function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
   const map= useMap()
   useEffect(() => {
@@ -54,42 +37,6 @@ function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
       map.off('zoomend', report)
     }
   }, [map, onZoom])
-  return null
-}
-
-function Focus({ focus }: { focus: Props['focus'] }) {
-  const map= useMap()
-  useEffect(() => {
-    if (!focus) {
-      return
-    }
-    const target: [number, number]= [focus.point.lat, focus.point.lon]
-    const zoom= Math.max(map.getZoom(), 15)
-    if (reducedMotion()) {
-      map.setView(target, zoom)
-    } else {
-      map.flyTo(target, zoom, { duration: 0.6 })
-    }
-  }, [focus, map])
-  return null
-}
-
-function KeepSelectedVisible({ hub }: { hub: HubOnMap | undefined }) {
-  const map= useMap()
-  useEffect(() => {
-    if (!hub) {
-      return
-    }
-    const size= map.getSize()
-    const point= map.latLngToContainerPoint([hub.lat, hub.lon])
-    const wide= size.x >= 900
-    const target= wide
-      ? { x: Math.max(point.x, 420 + (size.x - 420) / 2), y: point.y }
-      : { x: size.x / 2, y: size.y * 0.25 }
-    if (Math.abs(point.x - target.x) > 4 || Math.abs(point.y - target.y) > 4) {
-      map.panBy([point.x - target.x, point.y - target.y], { animate: !reducedMotion() })
-    }
-  }, [hub, map])
   return null
 }
 
@@ -110,20 +57,14 @@ function HubMarker({ hub, selected, onSelect }: { hub: HubOnMap; selected: boole
   )
 }
 
-export function HubMap({ hubs, zones, selected, me, focus, showZones, onSelect, onZoom }: Props) {
+export function HubMap({ hubs, zones, selected, me, vehicle, focus, showZones, onSelect, onZoom }: Props) {
   return (
     <MapContainer className="map" center={PORTUGAL} zoom={7} zoomControl={false} attributionControl={false}>
-      <TileLayer
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        maxZoom={19}
-      />
-      <AttributionControl position="topright" />
-      <ZoomControl position="topright" zoomInTitle="Aproximar" zoomOutTitle="Afastar" />
+      <BaseLayers />
       <ZoomWatcher onZoom={onZoom} />
-      <FitHubs hubs={hubs} />
-      <Focus focus={focus} />
-      <KeepSelectedVisible hub={hubs.find(hub => hub.code === selected)} />
+      <FitPoints points={hubs} />
+      <FlyTo focus={focus} />
+      <KeepVisible point={hubs.find(hub => hub.code === selected)} />
       {showZones && zones.map(zone => <GeoJSON key={zone.id} data={zone.area} style={ZONE_STYLE} interactive={false} />)}
       {hubs.map(hub => (
         <HubMarker key={hub.code} hub={hub} selected={hub.code === selected} onSelect={onSelect} />
@@ -131,6 +72,12 @@ export function HubMap({ hubs, zones, selected, me, focus, showZones, onSelect, 
       {me && (
         <CircleMarker center={[me.lat, me.lon]} radius={9} interactive={false}
                       pathOptions={{ color: '#FFFFFF', weight: 3, fillColor: '#2B3A42', fillOpacity: 1 }} />
+      )}
+      {vehicle && (
+        <CircleMarker center={[vehicle.position.lat, vehicle.position.lon]} radius={10} interactive={false}
+                      pathOptions={{ className: 'own-vehicle', color: '#F3C433', weight: 4, fillColor: '#2B3A42', fillOpacity: 1 }}>
+          <Tooltip permanent direction="top" offset={[0, -10]}>{`O seu veículo ${vehicle.code}`}</Tooltip>
+        </CircleMarker>
       )}
     </MapContainer>
   )

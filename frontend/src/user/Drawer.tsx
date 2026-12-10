@@ -3,20 +3,21 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 export interface DrawerSection {
   id: string
   title: string
-  hint: string
   content: ReactNode
 }
 
 interface Props {
   sections: DrawerSection[]
   initial: string | null
+  side?: 'left' | 'right'
   onClose: () => void
 }
 
-export function Drawer({ sections, initial, onClose }: Props) {
+export function Drawer({ sections, initial, side= 'left', onClose }: Props) {
   const [open, setOpen]= useState<string | null>(initial)
   const closeRef= useRef<HTMLButtonElement>(null)
   const section= sections.find(s => s.id === open)
+  const hasMenu= sections.length > 1
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -35,9 +36,9 @@ export function Drawer({ sections, initial, onClose }: Props) {
   return (
     <>
       <button className="backdrop" type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} />
-      <div className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <div className={side === 'right' ? 'drawer right' : 'drawer'} role="dialog" aria-modal="true" aria-labelledby="drawer-title">
         <div className="drawer-head">
-          {section
+          {section && hasMenu
             ? <button className="button quiet" type="button" onClick={() => setOpen(null)}>Voltar</button>
             : <span />}
           <h2 id="drawer-title">{section?.title ?? 'Menu'}</h2>
@@ -49,8 +50,7 @@ export function Drawer({ sections, initial, onClose }: Props) {
               {sections.map(s => (
                 <li key={s.id}>
                   <button type="button" onClick={() => setOpen(s.id)}>
-                    <span>{s.title}</span>
-                    <small>{s.hint}</small>
+                    {s.title}
                   </button>
                 </li>
               ))}

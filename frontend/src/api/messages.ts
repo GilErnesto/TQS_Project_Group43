@@ -26,6 +26,11 @@ const exact: Record<string, string>= {
   'The request body is not valid.': 'O pedido não é válido.',
   'The month must be written as YYYY-MM.': 'Escolha um mês válido.',
   'No payment method registered.': 'Ainda não tem método de pagamento.',
+  'Add a payment method before paying.': 'Adicione um método de pagamento antes de pagar.',
+  'There is no charge to pay with this id.': 'Este pagamento já não está em falta.',
+  'The payment waits for your approval. Approve it and check again.': 'O pagamento espera a sua aprovação. Aprove-o e volte a verificar.',
+  'The payment was refused. Try again or change the payment method.':
+    'O pagamento foi recusado. Tente outra vez ou mude o método de pagamento.',
   'The expiry month and year are required.': 'Indique o mês e o ano de validade.',
   'The expiry month must be between 1 and 12.': 'O mês de validade vai de 1 a 12.',
   'The expiry year must have four digits.': 'O ano de validade tem quatro algarismos.',
@@ -37,6 +42,66 @@ const exact: Record<string, string>= {
   'The card was declined by the payment sandbox.': 'O cartão foi recusado.',
   'The MB WAY number was declined by the payment sandbox.': 'O número MB WAY foi recusado.',
   'The request body is not valid JSON.': 'O pedido não é válido.',
+  'The type of fault is required.': 'Escolha o tipo de avaria.',
+  'The vehicle has no trip before this ticket, so the repair cannot be charged.':
+    'Este veículo não teve viagens antes do ticket, por isso a reparação não pode ser cobrada.',
+  'Only a closed ticket can be marked free or charged.': 'Só um ticket fechado pode ser cobrado ou gratuito.',
+  'The type of fault has at most 64 characters.': 'O tipo de avaria tem no máximo 64 caracteres.',
+  'The severity is required.': 'Escolha a gravidade.',
+  'Vehicle not found': 'Não há nenhum veículo com esse código.',
+  'A retired vehicle cannot have a maintenance ticket.': 'Este veículo saiu da frota e já não leva tickets.',
+  'The vehicle is in use; open the ticket after the trip ends.':
+    'O veículo está numa viagem. Abra o ticket quando a viagem acabar.',
+  'Ticket not found': 'Este ticket já não existe.',
+  'A closed ticket cannot be taken.': 'Este ticket já foi fechado.',
+  'A closed ticket cannot be assigned.': 'Este ticket já foi fechado.',
+  'The ticket is already assigned.': 'Outro técnico já ficou com este ticket.',
+  'The ticket is already assigned to this technician.': 'Já está com este ticket.',
+  'The technician is not active.': 'A sua conta de técnico não está ativa.',
+  'What was repaired is required.': 'Escreva o que foi reparado.',
+  'The cause of the damage is required.': 'Escreva a causa da avaria.',
+  'The ticket is already closed.': 'Este ticket já foi fechado.',
+  'The ticket must be taken before it is closed.': 'Fique com o ticket antes de o fechar.',
+  'The ticket is assigned to another technician.': 'Este ticket está com outro técnico.',
+  'A client with this name already exists': 'Já existe um cliente com este nome.',
+  'Client not found': 'Este cliente já não existe.',
+  'The client still has hubs, vehicles or active bookings':
+    'O cliente ainda tem hubs, veículos ou reservas ativas. Retire-os primeiro.',
+  'Unknown client': 'Este cliente já não existe.',
+  'A hub with this code already exists': 'Já houve um hub com este código. Escolha outro.',
+  'Hub not found': 'Este hub já não existe.',
+  'The capacity cannot be lower than the vehicles at the hub':
+    'A capacidade não pode ficar abaixo dos veículos que estão no hub.',
+  'The hub still has vehicles or active bookings': 'O hub ainda tem veículos ou reservas ativas.',
+  'Unknown hub': 'Este hub já não existe.',
+  'The hub belongs to another client': 'O hub pertence a outro cliente.',
+  'A vehicle with this identifier already exists': 'Já existe um veículo com este código.',
+  'The hub has no free space': 'O hub está cheio.',
+  'The vehicle has an open maintenance ticket and stays in maintenance until the ticket is closed.':
+    'O veículo tem um ticket aberto e fica em manutenção até o ticket fechar.',
+  'The vehicle is already at this hub': 'O veículo já está neste hub.',
+  'Zone not found': 'Esta zona já não existe.',
+  'The area must be a valid GeoJSON Polygon or MultiPolygon':
+    'A área não é válida. Marque pelo menos três pontos, sem as linhas se cruzarem.',
+  'Alert not found': 'Este alerta já não existe.',
+  'The alert is already closed': 'Este alerta já foi fechado.',
+  'Only client manager and technician accounts can be created here':
+    'Aqui só se criam contas de gestor de cliente e de técnico.',
+  'A client manager must be linked to a client': 'Um gestor de cliente precisa de um cliente.',
+  'A technician cannot belong to a client': 'Um técnico não pertence a nenhum cliente.',
+  'An admin cannot deactivate their own account': 'Não pode desativar a sua própria conta.',
+  'The technician is required.': 'Escolha um técnico.',
+  'Technician not found.': 'Este técnico já não existe.',
+  'The account is not a technician.': 'Esta conta não é de técnico.',
+}
+
+const stateWord: Record<string, string>= {
+  AVAILABLE: 'disponível',
+  RESERVED: 'reservado',
+  IN_USE: 'em viagem',
+  UNAVAILABLE: 'com bateria baixa',
+  MAINTENANCE: 'em manutenção',
+  RETIRED: 'fora da frota',
 }
 
 const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
@@ -46,6 +111,13 @@ const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
     m => `Reservou o veículo ${m[1]}. Use-o ou cancele a reserva primeiro.`],
   [/^The vehicle is not at this hub\. It is at (.+)\.$/,
     m => `O veículo não está neste hub. Está em ${m[1]}.`],
+  [/^The vehicle already has an open ticket: .+$/, () => 'Este veículo já tem um ticket aberto.'],
+  [/^A vehicle cannot go from (\w+) to (\w+) by hand$/,
+    m => `Um veículo ${stateWord[m[1]] ?? m[1]} não pode passar a ${stateWord[m[2]] ?? m[2]} à mão.`],
+  [/^A (\w+) vehicle cannot be moved$/, m => `Um veículo ${stateWord[m[1]] ?? m[1]} não pode mudar de hub.`],
+  [/^Unknown client: .+$/, () => 'Este cliente já não existe.'],
+  [/^The email (.+) is already registered$/, m => `O email ${m[1]} já tem conta.`],
+  [/^Account not found: .+$/, () => 'Esta conta já não existe.'],
 ]
 
 export function inPortuguese(message: string): string {

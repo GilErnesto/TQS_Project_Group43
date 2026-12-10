@@ -50,3 +50,9 @@ export function duration(ms: number): string {
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
+
+const kmFormat= new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 1 })
+
+export function distanceText(metres: number): string {
+  return metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${kmFormat.format(metres / 1000)} km`
+}

@@ -7,11 +7,13 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -124,5 +126,48 @@ class AccountAdminControllerTest {
         mvc.perform(post("/api/admin/accounts/me/deactivate").with(csrf()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("An admin cannot deactivate their own account"));
+    }
+
+    @Test
+    void accountsAreListedWithoutPasswordHashes() throws Exception {
+        // Testa: que o admin recebe a lista de contas sem hashes de palavra-passe.
+        // Como: o serviço mockado devolve duas contas para o pedido sem papel; faz GET /api/admin/accounts.
+        // Espera: HTTP 200 com as duas contas, os seus papéis, cliente e estado, e sem passwordHash.
+        given(service.accounts(null)).willReturn(List.of(
+                new Account("a1", "Ana", "ana@org.test", "secret-hash", Role.CLIENT_MANAGER, "org-a", AccountStatus.ACTIVE),
+                new Account("a2", "Rui", "rui@org.test", "secret-hash", Role.TECHNICIAN, null, AccountStatus.DEACTIVATED)));
+
+        mvc.perform(get("/api/admin/accounts"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("a1"))
+                .andExpect(jsonPath("$[0].role").value("CLIENT_MANAGER"))
+                .andExpect(jsonPath("$[0].clientId").value("org-a"))
+                .andExpect(jsonPath("$[1].status").value("DEACTIVATED"))
+                .andExpect(content().string(not(containsString("secret-hash"))));
+    }
+
+    @Test
+    void accountsCanBeFilteredByRole() throws Exception {
+        // Testa: que o parâmetro role chega ao serviço como filtro.
+        // Como: o serviço mockado devolve uma conta para TECHNICIAN; faz GET com role=TECHNICIAN e depois com role=BOSS.
+        // Espera: 200 com a conta do técnico no primeiro, 400 no papel inexistente.
+        given(service.accounts(Role.TECHNICIAN)).willReturn(List.of(
+                new Account("a2", "Rui", "rui@org.test", null, Role.TECHNICIAN, null, AccountStatus.ACTIVE)));
+
+        mvc.perform(get("/api/admin/accounts").param("role", "TECHNICIAN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].email").value("rui@org.test"));
+        mvc.perform(get("/api/admin/accounts").param("role", "BOSS"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(roles= "TECHNICIAN")
+    void onlyAdminsCanListAccounts() throws Exception {
+        // Testa: que só o admin pode ver a lista de contas.
+        // Como: faz GET /api/admin/accounts com um utilizador de papel TECHNICIAN.
+        // Espera: HTTP 403 e o serviço nunca é chamado.
+        mvc.perform(get("/api/admin/accounts")).andExpect(status().isForbidden());
+        verify(service, never()).accounts(any());
     }
 }

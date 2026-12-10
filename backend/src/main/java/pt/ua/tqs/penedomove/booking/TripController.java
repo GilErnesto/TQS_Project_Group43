@@ -33,11 +33,11 @@ class TripController {
         return TripResponse.of(service.start(user.getName(), request.hubCode(), request.vehicleCode()));
     }
 
-    @Operation(summary= "Show my trip in progress")
+    @Operation(summary= "Show my trip in progress, with the last reported position of the vehicle")
     @GetMapping("/current")
     TripResponse current(Authentication user) {
         return service.current(user.getName())
-                .map(TripResponse::of)
+                .map(trip -> TripResponse.of(trip, service.vehiclePosition(trip).orElse(null)))
                 .orElseThrow(() -> BookingException.notFound("You have no trip in progress."));
     }
 

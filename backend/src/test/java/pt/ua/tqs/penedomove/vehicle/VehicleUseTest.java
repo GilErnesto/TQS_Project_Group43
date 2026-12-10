@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
+import pt.ua.tqs.penedomove.hub.Location;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -186,5 +187,15 @@ class VehicleUseTest {
         given(registry.lockHub("HUB-02")).willReturn(Optional.of(slot));
 
         assertThat(use.lockHub("hub-02")).contains(slot);
+    }
+
+    @Test
+    void positionIsTheLastReportedOneOfTheCode() {
+        // Testa: a posição de um veículo para a viagem vem do registo, com o código em maiúsculas.
+        // Como: o registo sabe a última posição do EB-001.
+        // Espera: pedir eb-001 devolve essa posição.
+        given(registry.lastPosition("EB-001")).willReturn(Optional.of(new Location(41.5, -7.6)));
+
+        assertThat(use.position("eb-001")).contains(new Location(41.5, -7.6));
     }
 }

@@ -530,4 +530,27 @@ class JdbcTicketRepositoryIT {
         assertThat(detail.repairNotes()).isNull();
         assertThat(detail.damageCause()).isNull();
     }
+
+    @Test
+    void closedTicketsComeNewestClosedFirstWithTheirBilling() {
+        // Testa: closedTickets lista só os tickets fechados, do fecho mais recente para o mais antigo.
+        // Como: um veículo novo com dois tickets fechados em dias diferentes e um ticket aberto.
+        // Espera: só os dois fechados, o mais recente primeiro, com o cliente, billing FREE e sem viagem.
+        var vehicle= fixtures.vehicle();
+        var earlier= Instant.parse("2026-11-20T10:00:00Z");
+        var later= Instant.parse("2026-11-25T10:00:00Z");
+        fixtures.ticket(vehicle, earlier.plus(Duration.ofHours(2)), earlier);
+        fixtures.ticket(vehicle, later.minus(Duration.ofHours(2)), later);
+        fixtures.openTicket(vehicle, "MINOR", Instant.now().plus(Duration.ofHours(10)));
+
+        var closed= repository.closedTickets().stream().filter(ticket -> ticket.vehicleCode().equals(vehicle)).toList();
+
+        assertThat(closed).extracting(ClosedTicketView::closedAt).containsExactly(later, earlier);
+        assertThat(closed).extracting(ClosedTicketView::closedWithinSla).containsExactly(false, true);
+        assertThat(closed).allSatisfy(ticket -> {
+            assertThat(ticket.clientName()).isEqualTo("Demo Municipality");
+            assertThat(ticket.billing()).isEqualTo(Billing.FREE);
+            assertThat(ticket.chargedTrip()).isNull();
+        });
+    }
 }

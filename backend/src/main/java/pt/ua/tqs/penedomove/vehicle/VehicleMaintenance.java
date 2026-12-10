@@ -33,6 +33,21 @@ public class VehicleMaintenance {
     }
 
     /**
+     * Like {@link #putInMaintenance}, but also for a vehicle in a trip, as when telemetry reports a fault during one:
+     * the trip goes on, and ending it leaves the vehicle in maintenance.
+     */
+    public void putInMaintenanceDuringTrip(RegisteredVehicle vehicle, String changedBy, Instant at) {
+        if (vehicle.state() != VehicleState.IN_USE) {
+            putInMaintenance(vehicle, changedBy, at);
+            return;
+        }
+        registry.changeState(vehicle.code(), VehicleState.MAINTENANCE, at);
+        registry.recordChange(
+                vehicle.code(), VehicleState.IN_USE, VehicleState.MAINTENANCE, vehicle.hubCode(), changedBy,
+                StateChangeCause.TICKET, at);
+    }
+
+    /**
      * Puts the vehicle in maintenance, recording the ticket as the cause. A vehicle already in maintenance is left as
      * it is. A reserved vehicle loses its reservation's guarantee, as when telemetry reports a fault.
      */

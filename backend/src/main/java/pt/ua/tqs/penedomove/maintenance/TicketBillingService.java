@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.maintenance;
 
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,5 +30,9 @@ class TicketBillingService {
         }
         tickets.markBilling(locked.id(), billing, trip == null ? null : trip.id());
         return new TicketBilling(locked.id(), ticket.vehicleCode(), billing, trip);
+    }
+
+    List<ClosedTicketView> closed() {
+        return tickets.closedTickets();
     }
 }

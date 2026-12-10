@@ -27,8 +27,12 @@ function json(route: Route, body: unknown, status= 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-async function fakeBackend(page: Page) {
+async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onTrip?: boolean }= {}) {
   let booking: unknown= null
+  let paymentMethod= !options.noPaymentMethod
+  let tripReads= 0
+  let tripEnded= false
+  const charges: Record<string, unknown>[]= []
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request= route.request()
     const path= new URL(request.url()).pathname
@@ -41,11 +45,62 @@ async function fakeBackend(page: Page) {
       case 'POST /api/auth/login': return json(route, EMMA)
       case 'GET /api/user/hubs/map': return json(route, HUBS)
       case 'GET /api/user/zones': return json(route, [ZONE])
-      case 'GET /api/user/trips/current': return json(route, { message: 'You have no trip in progress.' }, 404)
+      case 'GET /api/user/trips/current': {
+        if (!options.onTrip || tripEnded) {
+          return json(route, { message: 'You have no trip in progress.' }, 404)
+        }
+        tripReads+= 1
+        return json(route, {
+          id: 't1', vehicleCode: 'EB-014', status: 'ACTIVE', startHubCode: 'HUB-01',
+          startedAt: new Date(Date.now() - 12 * 60_000).toISOString(), endHubCode: null, endedAt: null,
+          billedMinutes: null, overtimeMinutes: null, pricePerMinute: null, overtimeRatePerMinute: null,
+          normalAmount: null, overtimeAmount: null, finalAmount: null,
+          vehiclePosition: { lat: 40.6418 + tripReads * 0.0004, lon: -8.6490 },
+        })
+      }
+      case 'POST /api/user/trips/current/end': {
+        tripEnded= true
+        const now= Date.now()
+        charges.push({
+          id: 'c1', kind: 'TRIP', tripId: 't1', bookingId: null, amount: 1.8, status: 'PENDING',
+          createdAt: new Date(now).toISOString(), dueAt: new Date(now + 30 * 60_000).toISOString(),
+        })
+        return json(route, {
+          id: 't1', vehicleCode: 'EB-014', status: 'ENDED', startHubCode: 'HUB-01', endHubCode: request.postDataJSON().hubCode,
+          startedAt: new Date(now - 12 * 60_000).toISOString(), endedAt: new Date(now).toISOString(),
+          billedMinutes: 12, overtimeMinutes: 0, pricePerMinute: 0.15, overtimeRatePerMinute: 0.4,
+          normalAmount: 1.8, overtimeAmount: 0, finalAmount: 1.8,
+        })
+      }
+      case 'POST /api/user/faults': return json(route, {
+        id: 'k1', vehicleCode: 'EB-014', hubCode: 'HUB-01', faultCode: request.postDataJSON().faultCode,
+        severity: request.postDataJSON().severity, status: 'OPEN', openedAt: new Date().toISOString(),
+        slaDeadline: new Date(Date.now() + 24 * 3_600_000).toISOString(),
+      }, 201)
+      case 'GET /api/user/notifications': return json(route, [{
+        id: 'n1', type: 'ZONE_EXIT', message: 'Saiu da zona permitida com o veículo EB-014.',
+        createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), readAt: null,
+      }])
+      case 'GET /api/user/charges': return json(route, charges)
+      case 'POST /api/user/charges/c1/pay': {
+        const paid= charges.splice(0, charges.length)[0]
+        return json(route, { ...paid, status: 'PAID' })
+      }
+      case 'GET /api/user/payment-method':
+        return paymentMethod
+          ? json(route, { type: 'MB_WAY', label: 'MB WAY ••• 789', createdAt: new Date().toISOString() })
+          : json(route, { message: 'No payment method registered.' }, 404)
+      case 'PUT /api/user/payment-method':
+        paymentMethod= true
+        return json(route, { type: 'MB_WAY', label: 'MB WAY ••• 789', createdAt: new Date().toISOString() })
       case 'GET /api/user/bookings/current':
         return booking ? json(route, booking) : json(route, { message: 'You have no active booking.' }, 404)
       case 'GET /api/user/vehicles/search': return json(route, VEHICLES)
+      case 'GET /api/user/vehicles/suggestions': return json(route, [{ ...VEHICLES[0], distanceMetres: 1180 }])
       case 'POST /api/user/bookings': {
+        if (!paymentMethod) {
+          return json(route, { message: 'Add a payment method before booking a vehicle.' }, 409)
+        }
         const now= Date.now()
         booking= {
           id: 'b1', vehicleCode: request.postDataJSON().vehicleCode, hubCode: 'HUB-01', status: 'ACTIVE',
@@ -111,6 +166,23 @@ test('a rider signs in, opens a hub, sees the batteries and books a bike', async
   await noSidewaysScroll(page)
 })
 
+test('an empty hub points to the nearest hub with vehicles', async ({ page }, info) => {
+  await fakeBackend(page)
+  await signIn(page)
+
+  await page.getByTitle('Estação: 0 veículos disponíveis').click()
+  await expect(page.getByText('Não há veículos disponíveis neste hub agora.')).toBeVisible()
+  const nearby= page.locator('.hub-panel').getByRole('button', { name: /Largo da Feira/ })
+  await expect(nearby).toContainText('1,2 km, 3 veículos')
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-7-nearby.png` })
+  await noSidewaysScroll(page)
+
+  await nearby.click()
+  await expect(page.getByRole('heading', { name: 'Largo da Feira' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'EB-001' })).toBeVisible()
+})
+
 test('zooming out shows the zone line and its legend', async ({ page }, info) => {
   await fakeBackend(page)
   await signIn(page)
@@ -128,6 +200,21 @@ test('zooming out shows the zone line and its legend', async ({ page }, info) =>
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-5-zones.png` })
 })
 
+test('the notices button is a bell at the top right, with no visible text', async ({ page }, info) => {
+  await fakeBackend(page)
+  await signIn(page)
+
+  const notices= page.getByRole('button', { name: 'Avisos', exact: true })
+  await expect(notices.locator('svg.bell-glyph')).toBeVisible()
+  await expect(notices).toHaveText('')
+  const bar= await page.locator('.top-bar').boundingBox()
+  const box= await notices.boundingBox()
+  expect(box!.x + box!.width).toBeGreaterThan(bar!.x + bar!.width - 24)
+  expect(box!.width).toBeGreaterThanOrEqual(44)
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-c-bell.png` })
+})
+
 test('the menu opens the side panel and closes with Escape', async ({ page }, info) => {
   await fakeBackend(page)
   await signIn(page)
@@ -135,7 +222,8 @@ test('the menu opens the side panel and closes with Escape', async ({ page }, in
   await page.getByRole('button', { name: 'Menu' }).click()
   const drawer= page.getByRole('dialog')
   await expect(drawer.getByRole('heading', { name: 'Menu' })).toBeVisible()
-  await drawer.getByRole('button', { name: /Histórico/ }).click()
+  await expect(drawer.getByRole('listitem')).toHaveText(['Perfil', 'Reservas', 'Histórico', 'Pagamentos', 'Definições'])
+  await drawer.getByRole('button', { name: 'Histórico', exact: true }).click()
   await expect(drawer.getByText('Não fez viagens neste mês.')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-6-history.png` })
   await noSidewaysScroll(page)
@@ -143,4 +231,136 @@ test('the menu opens the side panel and closes with Escape', async ({ page }, in
   await page.keyboard.press('Escape')
   await expect(drawer).toBeHidden()
   await expect(page.getByRole('button', { name: 'Menu' })).toBeFocused()
+})
+
+test('the role switch fills a demo account and signs in with it', async ({ page }, info) => {
+  await fakeBackend(page)
+  await page.goto('/')
+
+  const roles= page.getByRole('group', { name: 'Entrar como' })
+  await expect(roles).toBeVisible()
+  await roles.getByText('Utilizador').click()
+  await expect(page.getByLabel('Email')).toHaveValue('utilizador@demo.penedomove.pt')
+  await expect(page.getByLabel('Palavra-passe')).toHaveValue('penedomove-demo')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-0-login-switch.png` })
+  await noSidewaysScroll(page)
+
+  const login= page.waitForRequest(request => request.url().endsWith('/api/auth/login'))
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  expect((await login).postDataJSON()).toEqual({ email: 'utilizador@demo.penedomove.pt', password: 'penedomove-demo' })
+  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis')).toBeVisible()
+})
+
+test('booking without a payment method asks for one in a dialog, then books', async ({ page }, info) => {
+  await fakeBackend(page, { noPaymentMethod: true })
+  await signIn(page)
+
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis').click()
+  const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
+  await bike.getByRole('button', { name: 'Reservar' }).click()
+  await bike.getByRole('button', { name: 'Confirmar reserva' }).click()
+
+  const dialog= page.getByRole('dialog', { name: 'Adicionar método de pagamento' })
+  await expect(dialog.getByText('Adicione um método de pagamento para reservar a bicicleta elétrica EB-001.')).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-8-payment-dialog.png` })
+  await noSidewaysScroll(page)
+  await dialog.getByText('MB WAY', { exact: true }).click()
+  await dialog.getByLabel('Número de telemóvel').fill('912 345 789')
+  await dialog.getByRole('button', { name: 'Guardar e reservar' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Reserva do veículo EB-001' })).toBeVisible()
+})
+
+test('during a trip the map shows the rider\'s own vehicle moving', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await expect(page.getByText('O seu veículo EB-014')).toBeVisible()
+  const dot= page.locator('path.own-vehicle')
+  const before= await dot.boundingBox()
+  await page.waitForTimeout(5_600)
+  const after= await dot.boundingBox()
+  expect(after!.y).not.toBe(before!.y)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-9-own-vehicle.png` })
+  await noSidewaysScroll(page)
+})
+
+test('ending a trip offers to pay now, and paying settles the charge', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await expect(page.getByRole('button', { name: 'Centrar em mim' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Terminar viagem' }).click()
+  await page.getByRole('button', { name: 'Terminar aqui' }).click()
+
+  await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-a-receipt-pay.png` })
+  await noSidewaysScroll(page)
+  await page.getByRole('button', { name: /Pagar\s1,80\s€/ }).click()
+
+  await expect(page.getByText('Pagamento feito. Já pode reservar outra vez.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Avisos' })).toBeVisible()
+  await page.getByRole('button', { name: 'Fechar' }).click()
+  await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeHidden()
+})
+
+test('during a trip the rider reports a fault of the vehicle, and the receipt no longer offers it', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await page.getByRole('button', { name: 'Reportar avaria' }).click()
+  const form= page.getByRole('form', { name: 'Reportar avaria do EB-014' })
+  await form.getByLabel('Tipo de avaria').selectOption('BRAKE')
+  await form.getByLabel('Não dá para andar').check()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-d-fault-form.png` })
+  await noSidewaysScroll(page)
+  const sent= page.waitForRequest(request => request.url().endsWith('/api/user/faults'))
+  await form.getByRole('button', { name: 'Enviar reporte' }).click()
+
+  expect((await sent).postDataJSON()).toEqual({ faultCode: 'BRAKE', severity: 'BLOCKING' })
+  await expect(page.getByRole('status').filter({ hasText: 'Avaria reportada.' })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-e-fault-sent.png` })
+  await noSidewaysScroll(page)
+
+  await page.getByRole('button', { name: 'Terminar viagem' }).click()
+  await page.getByRole('button', { name: 'Terminar aqui' }).click()
+  await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reportar avaria' })).toHaveCount(0)
+})
+
+test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {
+  await fakeBackend(page, { onTrip: true })
+  await signIn(page)
+
+  await page.getByRole('button', { name: 'Terminar viagem' }).click()
+  await page.getByRole('button', { name: 'Terminar aqui' }).click()
+  await page.getByRole('button', { name: 'Pagar mais tarde' }).click()
+
+  await expect(page.getByText('Pode pagar mais tarde em Avisos.')).toBeVisible()
+  const notices= page.getByRole('button', { name: 'Avisos, 1 por pagar' })
+  await expect(notices).toBeVisible()
+  const bar= await page.locator('.top-bar').boundingBox()
+  const button= await notices.boundingBox()
+  expect(button!.x + button!.width).toBeGreaterThan(bar!.x + bar!.width - 24)
+
+  await notices.click()
+  const panel= page.getByRole('dialog', { name: 'Avisos' })
+  await expect(panel.getByRole('heading', { name: 'Por pagar' })).toBeVisible()
+  await expect(panel.getByText('Viagem terminada')).toBeVisible()
+  await expect(panel.getByText(/Até pagar, não pode reservar/)).toBeVisible()
+  const drawer= await panel.boundingBox()
+  const viewport= page.viewportSize()!
+  expect(drawer!.x + drawer!.width).toBeGreaterThanOrEqual(viewport.width - 1)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-b-notices-owed.png` })
+  await noSidewaysScroll(page)
+
+  await panel.getByRole('button', { name: /Pagar\s1,80\s€/ }).click()
+  await expect(panel.getByText('Não tem pagamentos em falta.')).toBeVisible()
+
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Avisos', exact: true })).toBeFocused()
 })
