@@ -4,7 +4,7 @@
   {"story": "SCRUM-158", "classes": ["account\\.RegistrationFlowIT$", "account\\.RegistrationServiceIT$", "account\\.AccountControllerTest$"]},
   {"story": "SCRUM-159", "classes": ["resident\\.", "account\\.ProfileResidentControllerTest$", "vehicle\\.UserVehicle", "client\\.ClientBackoffice"]},
   {"story": "SCRUM-160", "classes": ["client\\.ClientBackoffice"]},
-  {"story": "SCRUM-161", "classes": ["security\\.LoginFlowIT$", "security\\.AccessControlIT$", "account\\.RoleChange", "account\\.JpaRoleChangeRepositoryIT$", "account\\.AccountUserDetailsServiceIT$"]},
+  {"story": "SCRUM-161", "classes": ["security\\.LoginFlowIT$", "security\\.AccessControlIT$", "account\\.RoleChange", "account\\.JpaRoleChangeRepositoryIT$", "account\\.AccountUserDetailsServiceIT$", "account\\.CurrentAccountFlowIT$"]},
   {"story": "SCRUM-162", "classes": ["account\\.AccountAdminControllerTest$", "account\\.AccountAdministrationServiceIT$", "account\\.PasswordSetup", "account\\.JpaPasswordSetupTokenRepositoryIT$", "account\\.TokenHashTest$", "security\\.StaffAccountFlowIT$", "mail\\."]},
   {"story": "SCRUM-44", "classes": ["kpi\\.UsageKpiServiceTest$", "kpi\\.JdbcUsageKpiRepositoryIT$", "kpi\\.KpiPeriodTest$", "client\\.ClientKpiControllerTest$", "client\\.ClientKpiFlowIT$"]},
   {"story": "SCRUM-45", "classes": ["kpi\\.SlaServiceTest$", "kpi\\.JdbcSlaRepositoryIT$", "kpi\\.KpiPeriodTest$", "client\\.ClientSlaControllerTest$", "client\\.ClientSlaFlowIT$"]},
@@ -19,5 +19,7 @@
   {"story": "SCRUM-179", "classes": ["maintenance\\.TechnicianTicket", "maintenance\\.TicketTakingTest$"]},
   {"story": "SCRUM-180", "classes": ["maintenance\\.TicketClosing", "maintenance\\.TechnicianTicketControllerTest$", "vehicle\\.VehicleMaintenanceTest$"]},
   {"story": "SCRUM-181", "classes": ["maintenance\\.TicketBilling", "maintenance\\.AdminTicketBilling"]},
-  {"story": "SCRUM-182", "classes": ["client\\.ClientTicket"]}
+  {"story": "SCRUM-182", "classes": ["client\\.ClientTicket"]},
+  {"story": "SCRUM-147", "classes": ["zone\\.UserZoneControllerTest$"]},
+  {"story": "SCRUM-167", "classes": ["booking\\.TripHistory"]}
 ]
