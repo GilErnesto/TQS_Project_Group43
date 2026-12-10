@@ -62,8 +62,9 @@ class ScenicRouteServiceTest {
         hubs= mock(HubRepository.class);
         network= mock(PathNetwork.class);
         limits= mock(DurationLimits.class);
-        service= new ScenicRouteService(accounts, residents, vehicles, vehicleUse, hubs, network, limits,
-                new RideEstimator(12, 2, 5, 3, 7), SAFETY_MARGIN, MAXIMUM);
+        service= new ScenicRouteService(
+                new ReadyRides(accounts, residents, vehicles, vehicleUse, hubs, limits, SAFETY_MARGIN),
+                network, new RideEstimator(12, 2, 5, 3, 7), MAXIMUM);
         given(accounts.findByEmail(EMAIL)).willReturn(Optional.of(
                 new Account("a1", "Emma", EMAIL, "hash", Role.USER, null, AccountStatus.ACTIVE)));
         given(limits.maximumMinutes(CLIENT)).willReturn(Optional.of(120));

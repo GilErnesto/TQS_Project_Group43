@@ -19,7 +19,6 @@ final class RouteFinder {
 
     /** Ends closer than this are the same place, so that a hub does not have to be exactly on the path. */
     private static final double SAME_PLACE_METRES= 25;
-    private static final double METRES_PER_DEGREE= 111_320;
 
     private final List<Hub> ends;
     private final List<PathSegment> network;
@@ -59,10 +58,7 @@ final class RouteFinder {
         }
     }
 
-    /** Over a few metres the earth is flat enough to measure with Pythagoras. */
     private static boolean samePlace(Location a, Location b) {
-        var north= (a.lat() - b.lat()) * METRES_PER_DEGREE;
-        var east= (a.lon() - b.lon()) * METRES_PER_DEGREE * Math.cos(Math.toRadians(a.lat()));
-        return Math.hypot(north, east) <= SAME_PLACE_METRES;
+        return Distance.metres(a, b) <= SAME_PLACE_METRES;
     }
 }

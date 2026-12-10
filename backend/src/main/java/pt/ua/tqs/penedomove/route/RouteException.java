@@ -12,6 +12,10 @@ class RouteException extends RuntimeException {
         this.status= status;
     }
 
+    static RouteException invalid(String message) {
+        return new RouteException(HttpStatus.BAD_REQUEST, message);
+    }
+
     static RouteException notFound(String message) {
         return new RouteException(HttpStatus.NOT_FOUND, message);
     }
