@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { ApiError, api, messageOf } from '../api/client'
+import type { Booking, Cancellation, HubOnMap, Trip, Zone } from '../api/types'
+import { useAuth } from '../auth/session'
+import { Drawer, type DrawerSection } from './Drawer'
+import { euros } from './format'
+import { HistoryPanel } from './HistoryPanel'
+import { HubMap, type Point } from './HubMap'
+import { HubSheet } from './HubSheet'
+import { PaymentPanel } from './PaymentPanel'
+import { ProfilePanel } from './ProfilePanel'
+import { SettingsPanel } from './SettingsPanel'
+import { BookingCard, Receipt, TripCard } from './StatusCards'
+
+const ZONES_UP_TO_ZOOM= 13
+const LOCATE_KEY= 'penedomove.locate-on-open'
+
+type Hubs= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; hubs: HubOnMap[] }
+
+function orNull<T>(request: Promise<T>): Promise<T | null> {
+  return request.catch(e => {
+    if (e instanceof ApiError && e.status === 404) {
+      return null
+    }
+    throw e
+  })
+}
+
+export function UserHome() {
+  const { account, logout }= useAuth()
+  const navigate= useNavigate()
+  const menuRef= useRef<HTMLButtonElement>(null)
+  const [hubs, setHubs]= useState<Hubs>({ state: 'loading' })
+  const [zones, setZones]= useState<Zone[]>([])
+  const [booking, setBooking]= useState<Booking | null>(null)
+  const [trip, setTrip]= useState<Trip | null>(null)
+  const [receipt, setReceipt]= useState<Trip | null>(null)
+  const [notice, setNotice]= useState<string | null>(null)
+  const [selected, setSelected]= useState<string | null>(null)
+  const [zoom, setZoom]= useState(7)
+  const [me, setMe]= useState<Point | null>(null)
+  const [focus, setFocus]= useState<{ point: Point; at: number } | null>(null)
+  const [locationError, setLocationError]= useState<string | null>(null)
+  const [drawer, setDrawer]= useState<{ section: string | null } | null>(null)
+  const [locateOnOpen, setLocateOnOpen]= useState(() => localStorage.getItem(LOCATE_KEY) === 'on')
+
+  const loadHubs= useCallback(() => {
+    api.get<HubOnMap[]>('/api/user/hubs/map')
+      .then(list => setHubs({ state: 'ready', hubs: list }))
+      .catch(e => setHubs(current => current.state === 'ready' ? current : { state: 'error', message: messageOf(e) }))
+  }, [])
+
+  const loadStatus= useCallback(() => {
+    orNull(api.get<Booking>('/api/user/bookings/current')).then(setBooking).catch(() => undefined)
+    orNull(api.get<Trip>('/api/user/trips/current')).then(setTrip).catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    loadHubs()
+    loadStatus()
+    api.get<Zone[]>('/api/user/zones').then(setZones).catch(() => setZones([]))
+    const timer= setInterval(() => {
+      loadHubs()
+      loadStatus()
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [loadHubs, loadStatus])
+
+  const locate= useCallback((center: boolean) => {
+    if (!navigator.geolocation) {
+      setLocationError('Este navegador não indica a localização.')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        const point= { lat: position.coords.latitude, lon: position.coords.longitude }
+        setMe(point)
+        setLocationError(null)
+        if (center) {
+          setFocus({ point, at: Date.now() })
+        }
+      },
+      () => setLocationError('Não foi possível saber onde está. Autorize a localização no navegador e tente outra vez.'),
+      { enableHighAccuracy: true, timeout: 10_000 },
+    )
+  }, [])
+
+  useEffect(() => {
+    if (localStorage.getItem(LOCATE_KEY) === 'on' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        position => setMe({ lat: position.coords.latitude, lon: position.coords.longitude }),
+        () => undefined,
+      )
+    }
+  }, [])
+
+  const hubList= hubs.state === 'ready' ? hubs.hubs : []
+  const selectedHub= hubList.find(hub => hub.code === selected) ?? null
+  const hubName= (code: string) => hubList.find(hub => hub.code === code)?.name ?? code
+  const showZones= zones.length > 0 && zoom <= ZONES_UP_TO_ZOOM
+
+  function select(code: string) {
+    setSelected(code)
+    setNotice(null)
+    setReceipt(null)
+  }
+
+  function booked(next: Booking) {
+    setBooking(next)
+    setSelected(null)
+    loadHubs()
+  }
+
+  function started(next: Trip) {
+    setTrip(next)
+    setBooking(null)
+    setSelected(null)
+    setDrawer(null)
+    loadHubs()
+  }
+
+  function cancelled(cancellation: Cancellation) {
+    setBooking(null)
+    setNotice(cancellation.fee > 0
+      ? `Reserva cancelada. Foi cobrada a taxa de ${euros(cancellation.fee)}.`
+      : 'Reserva cancelada sem custo.')
+    loadHubs()
+  }
+
+  function ended(next: Trip) {
+    setTrip(null)
+    setReceipt(next)
+    setSelected(null)
+    loadHubs()
+  }
+
+  function changeLocateOnOpen(on: boolean) {
+    localStorage.setItem(LOCATE_KEY, on ? 'on' : 'off')
+    setLocateOnOpen(on)
+    if (on) {
+      locate(false)
+    }
+  }
+
+  function closeDrawer() {
+    setDrawer(null)
+    menuRef.current?.focus()
+  }
+
+  async function leave() {
+    await logout()
+    navigate('/entrar', { replace: true })
+  }
+
+  const bookingCard= booking && (
+    <BookingCard booking={booking} hubName={hubName(booking.hubCode)} onStarted={started} onCancelled={cancelled} />
+  )
+
+  const sections: DrawerSection[]= account ? [
+    { id: 'profile', title: 'Perfil', hint: 'Conta e residência', content: <ProfilePanel account={account} /> },
+    {
+      id: 'bookings',
+      title: 'Reservas',
+      hint: booking ? 'Uma reserva ativa' : 'Nenhuma ativa',
+      content: bookingCard ?? <p className="section">Não tem reservas ativas. Toque num hub no mapa para reservar um veículo.</p>,
+    },
+    { id: 'history', title: 'Histórico', hint: 'Viagens por mês', content: <HistoryPanel /> },
+    { id: 'payments', title: 'Pagamentos', hint: 'Cartão ou MB WAY', content: <PaymentPanel /> },
+    {
+      id: 'settings',
+      title: 'Definições',
+      hint: 'Localização, avisos e sessão',
+      content: <SettingsPanel locateOnOpen={locateOnOpen} onLocateOnOpen={changeLocateOnOpen} onLogout={leave} />,
+    },
+  ] : []
+
+  return (
+    <main className="user-home">
+      <h1 className="visually-hidden">Mapa de hubs</h1>
+      <HubMap hubs={hubList} zones={zones} selected={selected} me={me} focus={focus} showZones={showZones}
+              onSelect={select} onZoom={setZoom} />
+      <div className="top-bar">
+        <button ref={menuRef} className="button" type="button" aria-haspopup="dialog"
+                onClick={() => setDrawer({ section: null })}>
+          <span className="menu-glyph" aria-hidden="true"><span /><span /><span /></span>
+          Menu
+        </button>
+        <button className="button" type="button" onClick={() => locate(true)}>Centrar em mim</button>
+      </div>
+      {showZones && <p className="zone-legend">Circule dentro da linha vermelha</p>}
+      {locationError && (
+        <div className="map-message notice" role="alert">
+          <p>{locationError}</p>
+          <button className="button quiet" type="button" onClick={() => setLocationError(null)}>Fechar</button>
+        </div>
+      )}
+      <div className="sheet">
+        {notice && <p className="notice" role="status">{notice}</p>}
+        {receipt && <Receipt trip={receipt} onClose={() => setReceipt(null)} />}
+        {trip && <TripCard trip={trip} hubs={hubList} onEnded={ended} />}
+        {!trip && bookingCard}
+        {selectedHub && (
+          <HubSheet key={selectedHub.code} hub={selectedHub} busy={Boolean(booking || trip)}
+                    onBooked={booked} onStarted={started} onClose={() => setSelected(null)} />
+        )}
+        {!selectedHub && !trip && !booking && !receipt && <MapHint hubs={hubs} onRetry={loadHubs} />}
+      </div>
+      {drawer && <Drawer sections={sections} initial={drawer.section} onClose={closeDrawer} />}
+    </main>
+  )
+}
+
+function MapHint({ hubs, onRetry }: { hubs: Hubs; onRetry: () => void }) {
+  if (hubs.state === 'loading') {
+    return <p className="muted" role="status">A carregar os hubs…</p>
+  }
+  if (hubs.state === 'error') {
+    return (
+      <div className="form">
+        <p className="form-error" role="alert">{hubs.message}</p>
+        <div className="actions"><button className="button" type="button" onClick={onRetry}>Tentar outra vez</button></div>
+      </div>
+    )
+  }
+  if (hubs.hubs.length === 0) {
+    return <p>Ainda não há hubs no mapa.</p>
+  }
+  return <p>Toque num hub amarelo para ver os veículos disponíveis e a bateria de cada um.</p>
+}
