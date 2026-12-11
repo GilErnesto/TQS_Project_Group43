@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +24,9 @@ class OpenApiIT {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private DocumentedErrors documented;
 
     private JsonNode docs;
 
@@ -97,5 +102,81 @@ class OpenApiIT {
         }
 
         assertThat(untagged).isEmpty();
+    }
+
+    private List<String> errorsOf(String method, String path) {
+        return docs.path("paths").path(path).path(method).path("responses").propertyNames().stream()
+                .filter(status -> status.startsWith("4"))
+                .sorted()
+                .toList();
+    }
+
+    private String reason(String method, String path, String status) {
+        return docs.path("paths").path(path).path(method).path("responses").path(status).path("description").asString();
+    }
+
+    @Test
+    void anEndpointListsTheErrorsItCanAnswerWith() {
+        // Testa: que a documentação diz os erros de cada pedido e porquê.
+        // Como: lê as respostas de um GET de um utilizador, de um GET com parâmetros e de um POST.
+        // Espera: os erros de cada um, com a razão e o formato da mensagem.
+        assertThat(errorsOf("get", "/api/user/bookings/current")).containsExactly("401", "403", "404");
+        assertThat(reason("get", "/api/user/bookings/current", "404")).isEqualTo("The user has no active booking.");
+        assertThat(errorsOf("get", "/api/user/routes/fastest")).containsExactly("400", "401", "403", "404", "409");
+        assertThat(errorsOf("post", "/api/user/bookings")).containsExactly("400", "401", "403", "404", "409");
+        assertThat(docs.path("paths").path("/api/user/bookings/current").path("get").path("responses").path("404")
+                .path("content").path("application/json").path("schema").path("$ref").asString())
+                .isEqualTo("#/components/schemas/Error");
+        assertThat(docs.path("components").path("schemas").path("Error").path("properties").has("message")).isTrue();
+    }
+
+    @Test
+    void severalReasonsForTheSameErrorBecomeAList() {
+        // Testa: um erro com mais do que uma razão.
+        // Como: o 403 de um POST de administrador, que falha pelo papel ou pelo cabeçalho CSRF.
+        // Espera: as duas razões em lista.
+        assertThat(reason("post", "/api/admin/hubs", "403")).isEqualTo("""
+                - The account does not have the role admin.
+                - The X-XSRF-TOKEN header is missing or wrong.""");
+    }
+
+    @Test
+    void aPublicEndpointDoesNotAskForASession() {
+        // Testa: que os pedidos públicos não mostram o erro de falta de sessão.
+        // Como: lê a lista pública de clientes e o pedido da conta atual, que precisa de sessão.
+        // Espera: nenhum erro no primeiro, 401 no segundo; o login só fala do cabeçalho e das credenciais.
+        assertThat(errorsOf("get", "/api/clients")).isEmpty();
+        assertThat(errorsOf("get", "/api/auth/me")).containsExactly("401");
+        assertThat(errorsOf("post", "/api/auth/login")).containsExactly("400", "401");
+        assertThat(reason("post", "/api/auth/login", "401")).isEqualTo("""
+                - The X-XSRF-TOKEN header is missing or wrong.
+                - The email or the password is wrong, or the account is not active.""");
+    }
+
+    @Test
+    void everyEndpointSaysWhoMayCallIt() {
+        // Testa: que cada pedido diz que papel é preciso, incluindo o logout, que não tem controller.
+        // Como: percorre as operações e lê a descrição de algumas.
+        // Espera: todas com descrição, e a do papel certo.
+        for (var path : docs.path("paths").propertyNames()) {
+            for (var method : docs.path("paths").path(path).propertyNames()) {
+                assertThat(docs.path("paths").path(path).path(method).path("description").asString())
+                        .as(method + " " + path).isNotBlank();
+            }
+        }
+        assertThat(docs.path("paths").path("/api/client/kpis").path("get").path("description").asString())
+                .isEqualTo("Only for the role **client manager**.");
+        assertThat(docs.path("paths").has("/api/auth/logout")).isTrue();
+    }
+
+    @Test
+    void everyDocumentedErrorIsOfAnEndpointThatExists() {
+        // Testa: que api-errors.txt não fica com pedidos que mudaram de nome ou foram apagados.
+        // Como: procura cada pedido do ficheiro na documentação gerada.
+        // Espera: todos existem.
+        assertThat(documented.endpoints()).isNotEmpty().allSatisfy(endpoint -> {
+            var parts= endpoint.split(" ");
+            assertThat(docs.path("paths").path(parts[1]).has(parts[0].toLowerCase(Locale.ROOT))).isTrue();
+        });
     }
 }
