@@ -1,4 +1,5 @@
 [
+  {"story": "SCRUM-153", "classes": ["payment\\.ChargeRefund", "payment\\.AdminCharge", "payment\\.JdbcRevenueShare", "payment\\.CommissionFlow"]},
   {"story": "SCRUM-156", "classes": ["telemetry\\.", "vehicle\\.VehicleStateIT$", "vehicle\\.VehicleStateServiceIT$"]},
   {"story": "SCRUM-157", "classes": ["alert\\."]},
   {"story": "SCRUM-158", "classes": ["account\\.RegistrationFlowIT$", "account\\.RegistrationServiceIT$", "account\\.AccountControllerTest$"]},

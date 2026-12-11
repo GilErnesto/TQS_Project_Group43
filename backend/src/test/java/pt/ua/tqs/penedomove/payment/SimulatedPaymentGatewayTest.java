@@ -1,6 +1,7 @@
 package pt.ua.tqs.penedomove.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -232,5 +233,34 @@ class SimulatedPaymentGatewayTest {
         var declining= referenceOf(card(SimulatedPaymentGateway.CHARGE_DECLINED_CARD));
 
         assertThatNoException().isThrownBy(() -> gateway.remove(declining));
+    }
+
+    @Test
+    void aTransactionOfTheSandboxCanBeRefunded() {
+        // Testa: a sandbox devolve o dinheiro de uma cobrança sua.
+        // Como: cobra um cartão e devolve essa transação.
+        // Espera: nenhuma exceção.
+        var transaction= gateway.charge(referenceOf(card("4242424242424242")), AMOUNT, CHARGE_ID).transactionReference();
+
+        assertThatCode(() -> gateway.refund(transaction, AMOUNT, "refund-1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void aRefundThatMakesNoSenseIsAProgrammingError() {
+        // Testa: uma devolução sem transação da sandbox, sem valor ou sem chave é um erro de programação.
+        // Como: cada um dos três em falta.
+        // Espera: IllegalArgumentException com a razão.
+        refundRefused(null, AMOUNT, "k", "Not a payment sandbox transaction.");
+        refundRefused("pi_other", AMOUNT, "k", "Not a payment sandbox transaction.");
+        refundRefused("sim_tx_1", null, "k", "The amount to refund must be more than zero.");
+        refundRefused("sim_tx_1", BigDecimal.ZERO, "k", "The amount to refund must be more than zero.");
+        refundRefused("sim_tx_1", AMOUNT, null, "A refund needs an idempotency key.");
+        refundRefused("sim_tx_1", AMOUNT, " ", "A refund needs an idempotency key.");
+    }
+
+    private void refundRefused(String transaction, BigDecimal amount, String key, String message) {
+        assertThatThrownBy(() -> gateway.refund(transaction, amount, key))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(message);
     }
 }

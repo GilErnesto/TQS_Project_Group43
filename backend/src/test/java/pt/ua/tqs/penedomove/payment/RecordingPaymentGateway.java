@@ -104,6 +104,11 @@ public class RecordingPaymentGateway implements PaymentGateway {
         return answer;
     }
 
+    @Override
+    public void refund(String transactionReference, BigDecimal amount, String idempotencyKey) {
+        sandbox.refund(transactionReference, amount, idempotencyKey);
+    }
+
     /** Charges sent to the sandbox, in order. */
     public List<SentCharge> charges() {
         return List.copyOf(charges);

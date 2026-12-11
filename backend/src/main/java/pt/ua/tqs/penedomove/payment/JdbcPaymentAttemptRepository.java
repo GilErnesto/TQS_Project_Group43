@@ -2,6 +2,7 @@ package pt.ua.tqs.penedomove.payment;
 
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -36,6 +37,17 @@ class JdbcPaymentAttemptRepository implements PaymentAttemptRepository {
                 .param("charge", UUID.fromString(chargeId))
                 .query(Boolean.class)
                 .single();
+    }
+
+    @Override
+    public Optional<String> successfulReference(String chargeId) {
+        return jdbc.sql("""
+                        SELECT gateway_reference FROM payment_attempt
+                        WHERE charge_id = :charge AND status = 'SUCCEEDED'
+                        ORDER BY created_at DESC LIMIT 1""")
+                .param("charge", UUID.fromString(chargeId))
+                .query(String.class)
+                .optional();
     }
 
     @Override

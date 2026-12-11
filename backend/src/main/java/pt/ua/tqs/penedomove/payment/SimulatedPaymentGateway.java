@@ -38,6 +38,8 @@ import pt.ua.tqs.penedomove.payment.GatewayRegistration.Refused;
  *             provider would not; PenedoMove itself never sends a charge a second time
  *             ({@link ChargePaymentService}).</li>
  *       </ul></li>
+ *   <li>Refund: always accepted for a transaction of this sandbox ("sim_tx_"), with an amount of more than zero and an
+ *       idempotency key; anything else is a programming error ({@link IllegalArgumentException}).</li>
  *   <li>Removal: idempotent. Any reference that starts with "sim_pm_" is accepted, whether this sandbox issued it,
  *       already removed it, or never saw it; any other reference, null or empty included, is a programming error
  *       ({@link IllegalArgumentException}).</li>
@@ -96,6 +98,19 @@ public class SimulatedPaymentGateway implements PaymentGateway {
             return new GatewayCharge.Pending(transaction);
         }
         return new GatewayCharge.Succeeded(transaction);
+    }
+
+    @Override
+    public void refund(String transactionReference, BigDecimal amount, String idempotencyKey) {
+        if (transactionReference == null || !transactionReference.startsWith(TRANSACTION_PREFIX)) {
+            throw new IllegalArgumentException("Not a payment sandbox transaction.");
+        }
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("The amount to refund must be more than zero.");
+        }
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("A refund needs an idempotency key.");
+        }
     }
 
     private static void requireSandboxReference(String reference) {

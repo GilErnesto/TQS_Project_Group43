@@ -26,4 +26,13 @@ public interface PaymentGateway {
      * @param idempotencyKey identifies the request; PenedoMove sends the id of the charge
      */
     GatewayCharge charge(String reference, BigDecimal amount, String idempotencyKey);
+
+    /**
+     * Gives the money of a charge back. A provider that has already seen the idempotency key does nothing more.
+     *
+     * @param transactionReference the charge's reference, as {@link GatewayCharge.Succeeded} carried it
+     * @param amount more than zero, in euros
+     * @param idempotencyKey identifies the request, apart from the one of the charge
+     */
+    void refund(String transactionReference, BigDecimal amount, String idempotencyKey);
 }

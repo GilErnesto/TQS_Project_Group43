@@ -42,6 +42,7 @@ class ChargePaymentServiceTest {
     private ChargeRepository charges;
     private PaymentAttemptRepository attempts;
     private PaymentMethodRepository methods;
+    private RevenueShareRepository revenue;
     private PaymentGateway gateway;
 
     @BeforeEach
@@ -49,13 +50,14 @@ class ChargePaymentServiceTest {
         charges= mock(ChargeRepository.class);
         attempts= mock(PaymentAttemptRepository.class);
         methods= mock(PaymentMethodRepository.class);
+        revenue= mock(RevenueShareRepository.class);
         gateway= mock(PaymentGateway.class);
         given(methods.active(ACCOUNT)).willReturn(Optional.of(CARD));
     }
 
     private ChargePaymentService serviceAt(Instant now) {
-        return new ChargePaymentService(charges, attempts, methods, gateway, TransactionOperations.withoutTransaction(),
-                Clock.fixed(now, ZoneOffset.UTC));
+        return new ChargePaymentService(charges, attempts, methods, revenue, gateway,
+                TransactionOperations.withoutTransaction(), Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private ChargePaymentService service() {
@@ -98,13 +100,14 @@ class ChargePaymentServiceTest {
 
         service().collect(CHARGE);
 
-        var order= inOrder(charges, attempts, methods, gateway);
+        var order= inOrder(charges, attempts, methods, gateway, revenue);
         order.verify(charges).lock(CHARGE);
         order.verify(attempts).hasAny(CHARGE);
         order.verify(methods).active(ACCOUNT);
         order.verify(gateway).charge("sim_pm_card", AMOUNT, CHARGE);
         order.verify(attempts).add(any());
         order.verify(charges).markPaid(CHARGE, NOW);
+        order.verify(revenue).record(CHARGE, NOW);
     }
 
     @Test
@@ -118,6 +121,7 @@ class ChargePaymentServiceTest {
         assertThat(recordedAttempt().status()).isEqualTo(PaymentAttemptStatus.REFUSED);
         assertThat(recordedAttempt().gatewayReference()).isEqualTo("sim_tx_2");
         verify(charges, never()).markPaid(anyString(), any());
+        verifyNoInteractions(revenue);
         verify(charges, never()).markUnpaid(any());
     }
 
@@ -130,6 +134,7 @@ class ChargePaymentServiceTest {
 
         assertThat(recordedAttempt().status()).isEqualTo(PaymentAttemptStatus.PENDING);
         verify(charges, never()).markPaid(anyString(), any());
+        verifyNoInteractions(revenue);
     }
 
     @Test
@@ -142,6 +147,7 @@ class ChargePaymentServiceTest {
         verifyNoInteractions(gateway);
         verify(attempts, never()).add(any());
         verify(charges, never()).markPaid(anyString(), any());
+        verifyNoInteractions(revenue);
     }
 
     @Test
@@ -228,6 +234,7 @@ class ChargePaymentServiceTest {
 
         verify(attempts, never()).add(any());
         verify(charges, never()).markPaid(anyString(), any());
+        verifyNoInteractions(revenue);
     }
 
     @Test

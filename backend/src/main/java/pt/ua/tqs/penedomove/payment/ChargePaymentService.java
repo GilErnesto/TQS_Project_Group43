@@ -77,15 +77,18 @@ public class ChargePaymentService {
     private final ChargeRepository charges;
     private final PaymentAttemptRepository attempts;
     private final PaymentMethodRepository methods;
+    private final RevenueShareRepository revenue;
     private final PaymentGateway gateway;
     private final TransactionOperations transactions;
     private final Clock clock;
 
     public ChargePaymentService(ChargeRepository charges, PaymentAttemptRepository attempts,
-            PaymentMethodRepository methods, PaymentGateway gateway, TransactionOperations transactions, Clock clock) {
+            PaymentMethodRepository methods, RevenueShareRepository revenue, PaymentGateway gateway,
+            TransactionOperations transactions, Clock clock) {
         this.charges= charges;
         this.attempts= attempts;
         this.methods= methods;
+        this.revenue= revenue;
         this.gateway= gateway;
         this.transactions= transactions;
         this.clock= clock;
@@ -141,6 +144,7 @@ public class ChargePaymentService {
         return switch (answer) {
             case Succeeded s -> {
                 charges.markPaid(chargeId, now);
+                revenue.record(chargeId, now);
                 yield Outcome.PAID;
             }
             case Refused refused -> {
