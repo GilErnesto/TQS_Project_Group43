@@ -45,7 +45,7 @@ class ApiErrors implements OpenApiCustomizer {
     public void customise(OpenAPI api) {
         api.getComponents().addSchemas(ERROR_SCHEMA, new ObjectSchema()
                 .description("Why the request was refused. A value that cannot be read (400) may come without a message.")
-                .addProperty("message", new StringSchema().example("The vehicle is not available.")));
+                .addProperty("message", new StringSchema().example("The reason the request was refused.")));
         api.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
             var role= roleFor(path);
             var open= role == null && isPublic(method, path);
