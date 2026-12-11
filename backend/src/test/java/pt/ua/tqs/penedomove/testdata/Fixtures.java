@@ -429,4 +429,34 @@ public final class Fixtures {
                 .params(minutes, UUID.fromString(clientId))
                 .update();
     }
+
+    /** A TRIP charge for the trip; a paid one was paid when it was made. Returns its id. */
+    public String tripCharge(String accountId, String tripId, Instant chargedAt, String amount, String status) {
+        var id= UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO charge (id, account_id, kind, trip_id, amount, status, created_at, due_at, paid_at)
+                VALUES (?, ?, 'TRIP', ?, CAST(? AS numeric), ?, ?, ?, CAST(? AS timestamptz))""")
+                .params(id, UUID.fromString(accountId), UUID.fromString(tripId), amount, status,
+                        Timestamp.from(chargedAt), Timestamp.from(chargedAt.plusSeconds(30 * 60L)),
+                        "PAID".equals(status) ? Timestamp.from(chargedAt) : null)
+                .update();
+        return id.toString();
+    }
+
+    /** The revenue recorded for a paid charge; {@code reversedAt} is null unless it was refunded. */
+    public void revenueShare(String chargeId, String clientId, Instant recordedAt, String gross, String commission,
+            Instant reversedAt) {
+        jdbc.sql("""
+                INSERT INTO revenue_share (charge_id, client_id, gross, commission_pct, commission_amount, client_net,
+                                           recorded_at, reversed_at)
+                VALUES (?, ?, CAST(? AS numeric), 10, CAST(? AS numeric), CAST(? AS numeric) - CAST(? AS numeric), ?,
+                        CAST(? AS timestamptz))""")
+                .params(UUID.fromString(chargeId), UUID.fromString(clientId), gross, commission, gross, commission,
+                        Timestamp.from(recordedAt), reversedAt == null ? null : Timestamp.from(reversedAt))
+                .update();
+    }
+
+    public void commission(String clientId, int pct) {
+        jdbc.sql("UPDATE client SET commission_pct = ? WHERE id = ?").params(pct, UUID.fromString(clientId)).update();
+    }
 }

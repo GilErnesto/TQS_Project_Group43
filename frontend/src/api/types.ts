@@ -447,3 +447,23 @@ export interface TicketBilling {
   billing: Billing
   chargedTrip: ChargedTrip | null
 }
+
+export interface UnpaidCharge {
+  id: string
+  kind: 'TRIP' | 'NO_SHOW'
+  vehicleCode: string
+  chargedAt: string
+  amount: number
+  status: 'PENDING' | 'UNPAID'
+}
+
+export interface ClientRevenue {
+  month: string
+  commissionPct: number
+  paidCharges: number
+  totalCharged: number
+  commission: number
+  net: number
+  unpaidTotal: number
+  unpaid: UnpaidCharge[]
+}
