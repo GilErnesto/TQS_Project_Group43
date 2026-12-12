@@ -46,6 +46,7 @@ class ChargeServiceTest {
     private ChargeRepository charges;
     private PaymentAttemptRepository attempts;
     private PaymentMethodRepository methods;
+    private RevenueShareRepository revenue;
     private PaymentGateway gateway;
     private ChargeService service;
 
@@ -54,6 +55,7 @@ class ChargeServiceTest {
         charges= mock(ChargeRepository.class);
         attempts= mock(PaymentAttemptRepository.class);
         methods= mock(PaymentMethodRepository.class);
+        revenue= mock(RevenueShareRepository.class);
         gateway= mock(PaymentGateway.class);
         var accounts= mock(AccountRepository.class);
         given(accounts.findByEmail(EMAIL)).willReturn(Optional.of(
@@ -61,7 +63,8 @@ class ChargeServiceTest {
         given(charges.lock(CHARGE)).willReturn(Optional.of(STORED));
         given(charges.open(ACCOUNT)).willReturn(List.of(OPEN));
         given(methods.active(ACCOUNT)).willReturn(Optional.of(METHOD));
-        service= new ChargeService(charges, attempts, methods, gateway, accounts, Clock.fixed(NOW, ZoneOffset.UTC));
+        service= new ChargeService(charges, attempts, methods, revenue, gateway, accounts,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -89,6 +92,7 @@ class ChargeServiceTest {
         assertThat(attempt.getValue().gatewayReference()).isEqualTo("sim_tx_1");
         assertThat(attempt.getValue().status()).isEqualTo(PaymentAttemptStatus.SUCCEEDED);
         verify(charges).settle(CHARGE, NOW);
+        verify(revenue).record(CHARGE, NOW);
         assertThat(paid.status()).isEqualTo(ChargeStatus.PAID);
         assertThat(paid.amount()).isEqualByComparingTo("4.50");
     }
@@ -128,6 +132,7 @@ class ChargeServiceTest {
         verify(attempts).add(attempt.capture());
         assertThat(attempt.getValue().status()).isEqualTo(PaymentAttemptStatus.REFUSED);
         verify(charges, never()).settle(anyString(), any());
+        verify(revenue, never()).record(anyString(), any());
     }
 
     @Test
@@ -147,6 +152,7 @@ class ChargeServiceTest {
         verify(attempts).add(attempt.capture());
         assertThat(attempt.getValue().status()).isEqualTo(PaymentAttemptStatus.PENDING);
         verify(charges, never()).settle(anyString(), any());
+        verify(revenue, never()).record(anyString(), any());
     }
 
     @Test

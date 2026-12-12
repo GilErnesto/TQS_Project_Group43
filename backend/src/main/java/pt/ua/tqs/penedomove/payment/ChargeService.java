@@ -23,15 +23,17 @@ public class ChargeService {
     private final ChargeRepository charges;
     private final PaymentAttemptRepository attempts;
     private final PaymentMethodRepository methods;
+    private final RevenueShareRepository revenue;
     private final PaymentGateway gateway;
     private final AccountRepository accounts;
     private final Clock clock;
 
     public ChargeService(ChargeRepository charges, PaymentAttemptRepository attempts, PaymentMethodRepository methods,
-            PaymentGateway gateway, AccountRepository accounts, Clock clock) {
+            RevenueShareRepository revenue, PaymentGateway gateway, AccountRepository accounts, Clock clock) {
         this.charges= charges;
         this.attempts= attempts;
         this.methods= methods;
+        this.revenue= revenue;
         this.gateway= gateway;
         this.accounts= accounts;
         this.clock= clock;
@@ -70,6 +72,7 @@ public class ChargeService {
                 var shown= charges.open(accountId).stream().filter(open -> open.id().equals(charge.id())).findFirst()
                         .orElseThrow();
                 charges.settle(charge.id(), now);
+                revenue.record(charge.id(), now);
                 yield shown.paid();
             }
             case GatewayCharge.Refused r -> throw ChargeException.refused(

@@ -28,6 +28,9 @@ public interface ChargeRepository {
     /** Marks a pending or unpaid charge as paid at the given time: the user settled it by hand (US4.3). */
     void settle(String chargeId, Instant at);
 
+    /** Marks a paid charge as refunded. */
+    void markRefunded(String chargeId);
+
     /** Pending charges whose payment window is still open at {@code now} and that were never sent to the gateway. */
     List<String> pendingWithoutAttempt(Instant now);
 

@@ -5,7 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes= ChargeController.class)
+@RestControllerAdvice(assignableTypes= {ChargeController.class, AdminChargeController.class})
 class ChargeExceptionHandler {
 
     @ExceptionHandler(ChargeException.class)

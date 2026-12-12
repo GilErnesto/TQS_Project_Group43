@@ -103,6 +103,13 @@ class JdbcChargeRepository implements ChargeRepository {
     }
 
     @Override
+    public void markRefunded(String chargeId) {
+        jdbc.sql("UPDATE charge SET status = 'REFUNDED' WHERE id = :id AND status = 'PAID'")
+                .param("id", UUID.fromString(chargeId))
+                .update();
+    }
+
+    @Override
     public List<String> pendingWithoutAttempt(Instant now) {
         return jdbc.sql("""
                         SELECT c.id::text FROM charge c
