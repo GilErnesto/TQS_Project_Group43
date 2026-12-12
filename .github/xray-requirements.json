@@ -21,6 +21,8 @@
   {"story": "SCRUM-181", "classes": ["maintenance\\.TicketBilling", "maintenance\\.AdminTicketBilling"]},
   {"story": "SCRUM-182", "classes": ["client\\.ClientTicket"]},
   {"story": "SCRUM-147", "classes": ["zone\\.UserZoneControllerTest$"]},
+  {"story": "SCRUM-149", "classes": ["client\\.ClientHubControllerTest$", "client\\.ClientFleetFlowIT$"]},
+  {"story": "SCRUM-169", "classes": ["client\\.ClientRevenue", "client\\.JdbcRevenue"]},
   {"story": "SCRUM-167", "classes": ["booking\\.TripHistory"]},
   {"story": "SCRUM-148", "classes": ["maintenance\\.RepairMap", "maintenance\\.JdbcVehiclesInMaintenanceIT$"]},
   {"story": "SCRUM-154", "classes": ["route\\.(?!Fastest|Commute)"]},

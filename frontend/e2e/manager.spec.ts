@@ -84,6 +84,13 @@ async function fakeBackend(page: Page) {
           slaDeadline: new Date(Date.now() - 2 * 3_600_000).toISOString(), closedAt: null, closedWithinSla: null,
         },
       ])
+      case 'GET /api/client/revenue': return json(route, {
+        month: '2026-12', commissionPct: 10, paidCharges: 128, totalCharged: 642.5, commission: 64.25, net: 578.25, unpaidTotal: 8.5,
+        unpaid: [
+          { id: 'x1', kind: 'TRIP', vehicleCode: 'EB-002', chargedAt: '2026-12-03T10:00:00Z', amount: 4.5, status: 'UNPAID' },
+          { id: 'x2', kind: 'NO_SHOW', vehicleCode: 'ES-003', chargedAt: '2026-12-04T10:00:00Z', amount: 4, status: 'PENDING' },
+        ],
+      })
       case 'GET /api/client/resident-requests': return json(route, [{
         id: 'r1', accountId: 'u1', name: 'Marta Silva', email: 'marta@example.com',
         status: decided ? 'APPROVED' : 'PENDING', requestedAt: '2026-12-08T10:00:00Z',
@@ -133,6 +140,13 @@ test('a client manager reads the indicators, the fleet and the tickets, and appr
   await page.getByRole('link', { name: 'Tickets' }).click()
   await expect(page.getByText('Prazo ultrapassado')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-m3-tickets.png`, fullPage: true })
+  await noSidewaysScroll(page)
+
+  await page.getByRole('link', { name: 'Receitas' }).click()
+  await expect(page.getByRole('heading', { name: 'Receitas de dezembro de 2026' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Valor líquido/ })).toContainText('578,25')
+  await expect(page.getByRole('region', { name: 'Por pagar' }).getByRole('listitem')).toHaveCount(2)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-m7-revenue.png`, fullPage: true })
   await noSidewaysScroll(page)
 
   await page.getByRole('link', { name: 'Residentes, 1 à espera' }).click()

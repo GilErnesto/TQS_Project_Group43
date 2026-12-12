@@ -1,12 +1,13 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ClientHub, ClientTicket, ClientVehicle, ResidentRequestView, SlaReport, UsageKpis } from '../api/types'
+import type { ClientHub, ClientRevenue, ClientTicket, ClientVehicle, ResidentRequestView, SlaReport, UsageKpis } from '../api/types'
 import { fakeServer } from '../test/http'
 import { Fleet } from './Fleet'
 import { Indicators } from './Indicators'
 import { minutesText, percentOf, periodText } from './labels'
 import { Residents } from './Residents'
+import { Revenue } from './Revenue'
 import { Tickets } from './Tickets'
 import { Users } from './Users'
 
@@ -414,5 +415,76 @@ describe('users', () => {
 
     expect(await screen.findByText('Carlos Antunes')).toBeInTheDocument()
     expect(server.calls).toHaveLength(2)
+  })
+})
+
+describe('revenue', () => {
+  const DECEMBER: ClientRevenue= {
+    month: '2026-12', commissionPct: 10, paidCharges: 3, totalCharged: 30, commission: 3, net: 27, unpaidTotal: 8.5,
+    unpaid: [
+      { id: 'x1', kind: 'TRIP', vehicleCode: 'EB-002', chargedAt: '2026-12-03T10:00:00Z', amount: 4.5, status: 'UNPAID' },
+      { id: 'x2', kind: 'NO_SHOW', vehicleCode: 'ES-004', chargedAt: '2026-12-04T10:00:00Z', amount: 4, status: 'PENDING' },
+    ],
+  }
+  const money= (text: string) => new RegExp(text.replace(/ /g, '\\s'))
+
+  test('shows the total charged, the commission and the net amount of this month', async () => {
+    const server= fakeServer({ 'GET /api/client/revenue': { body: DECEMBER } })
+    render(<Revenue thisMonth="2026-12" />)
+
+    expect(await screen.findByRole('heading', { name: 'Receitas de dezembro de 2026' })).toBeInTheDocument()
+    const paid= screen.getByRole('region', { name: 'Pago pelos utilizadores' })
+    expect(within(paid).getByRole('row', { name: /Total cobrado/ })).toHaveTextContent(money('30,00 €'))
+    expect(within(paid).getByRole('row', { name: /Comissão da PenedoMove/ })).toHaveTextContent(money('3,00 €'))
+    expect(within(paid).getByRole('row', { name: /Valor líquido/ })).toHaveTextContent(money('27,00 €'))
+    expect(document.querySelector('.lead')).toHaveTextContent('3 pagamentos recebidos. Comissão atual da PenedoMove: 10 %.')
+    expect(server.calls[0].path).toBe('/api/client/revenue?month=2026-12')
+  })
+
+  test('lists what was not paid apart', async () => {
+    fakeServer({ 'GET /api/client/revenue': { body: DECEMBER } })
+    render(<Revenue thisMonth="2026-12" />)
+
+    const unpaid= await screen.findByRole('region', { name: 'Por pagar' })
+    expect(unpaid).toHaveTextContent(money('2 cobranças, 8,50 €'))
+    const [trip, fee]= within(unpaid).getAllByRole('listitem')
+    expect(trip).toHaveTextContent('Viagem, EB-002')
+    expect(trip).toHaveTextContent('Não paga')
+    expect(fee).toHaveTextContent('Taxa de não comparência, ES-004')
+    expect(fee).toHaveTextContent('À espera de pagamento')
+  })
+
+  test('another month can be chosen, and a month without debts says so', async () => {
+    const server= fakeServer({
+      'GET /api/client/revenue': call => ({
+        body: call.path.endsWith('2026-11') ? { ...DECEMBER, month: '2026-11', unpaid: [], unpaidTotal: 0 } : DECEMBER,
+      }),
+    })
+    render(<Revenue thisMonth="2026-12" />)
+    await screen.findByRole('heading', { name: 'Receitas de dezembro de 2026' })
+
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-11' } })
+
+    expect(await screen.findByRole('heading', { name: 'Receitas de novembro de 2026' })).toBeInTheDocument()
+    expect(screen.getByText('Nada por pagar neste mês.')).toBeInTheDocument()
+    expect(server.calls.at(-1)?.path).toBe('/api/client/revenue?month=2026-11')
+  })
+
+  test('a failed load can be tried again', async () => {
+    let failed= false
+    fakeServer({
+      'GET /api/client/revenue': () => {
+        if (!failed) {
+          failed= true
+          return { status: 500 }
+        }
+        return { body: DECEMBER }
+      },
+    })
+    render(<Revenue thisMonth="2026-12" />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar outra vez' }))
+
+    expect(await screen.findByRole('heading', { name: 'Receitas de dezembro de 2026' })).toBeInTheDocument()
   })
 })
