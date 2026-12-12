@@ -1,40 +1,66 @@
-# k6 load tests (T5)
+# Performance checks (T5)
 
-Two scripts check the performance SLOs of the Product Specification (section 4.2). Each fails the run (exit code 99) when its threshold is crossed.
+Four scripts check the performance SLOs of the Product Specification (section 4.2). Each fails the run (non-zero exit code) when its threshold is crossed.
 
 | Script | SLO | What it does | Threshold |
 |---|---|---|---|
-| `search.js` | SLO4 | 50 users search available vehicles by hub and type, one request per second each | p95 of `search` below 300 ms, errors below 1% |
-| `booking.js` | SLO1 | 50 users list the free vehicles, book one starting in 2 hours, then cancel it (free) | p95 of `book` below 500 ms, errors below 1% |
+| `k6/search.js` | SLO4 | 50 users search available vehicles by hub and type, one request per second each | p95 of `search` below 300 ms, errors below 1% |
+| `k6/booking.js` | SLO1 | 50 users list the free vehicles, book one starting in 2 hours, then cancel it (free) | p95 of `book` below 500 ms, errors below 1% |
+| `k6/telemetry-lag.js` | SLO2 | watches the fleet while the simulator reports 50 vehicles every 5 s, and measures the time from each reading to the backend showing it | p95 of `telemetry_lag_ms` below 5 s, at least 8 readings per second seen |
+| `simulator/zone_exit_check.py` | SLO3 | puts a vehicle on a trip, moves it out of the demo zone and back 20 times over MQTT, and measures the time from each exit reading to the alert | p95 below 10 s |
 
 A booking refused because another user took the vehicle first (409) is the expected answer to a race, so it is counted in `bookings_refused_taken` and not as an error. Any other status counts as a failure.
 
-Not covered here: SLO2 (telemetry lag) and SLO3 (zone exit alert), because k6 has no MQTT client without an extension. SLO3 is measured with a simulator scenario.
-
 ## Run
 
-Start the stack with the simulator, so vehicles are available (`docker compose up -d db mqtt backend simulator`), then:
+Start the stack (`docker compose up -d db mqtt backend`). The admin account is the one in `.env` (`PENEDOMOVE_ADMIN_EMAIL`, `PENEDOMOVE_ADMIN_PASSWORD`). Use a disposable database: every run leaves accounts behind.
+
+SLO4 and SLO1 need the simulator running, so vehicles are available (`docker compose up -d simulator`):
 
 ```
 docker run --rm --network host -v "$PWD/k6:/scripts:ro" grafana/k6 run /scripts/search.js
 docker run --rm --network host -v "$PWD/k6:/scripts:ro" grafana/k6 run /scripts/booking.js
 ```
 
+SLO2 needs the simulator at 50 vehicles. The compose file starts it with 10, so start it by hand:
+
+```
+docker compose run -d --no-deps -e VEHICLE_COUNT=50 simulator
+docker run --rm --network host -v "$PWD/k6:/scripts:ro" -e DURATION=60s -e ADMIN_EMAIL=... -e ADMIN_PASSWORD=... grafana/k6 run /scripts/telemetry-lag.js
+```
+
+SLO3 plays the simulator itself, so stop the simulator first (it would also publish the test vehicle). From `simulator/`, with `pip install -r requirements.txt`:
+
+```
+ADMIN_EMAIL=... ADMIN_PASSWORD=... python zone_exit_check.py
+```
+
 | Variable | Default | Meaning |
 |---|---|---|
-| `BASE_URL` | `http://localhost:8080` | backend address |
-| `USERS` | `50` | concurrent users |
-| `DURATION` | `1m` | length of the load phase |
+| `BASE_URL` | `http://localhost:8080` | backend address (k6) |
+| `USERS` | `50` | concurrent users (`search.js`, `booking.js`) |
+| `DURATION` | `1m` | length of the load phase (k6) |
 | `SEARCH_P95_MS` | `300` | p95 limit of `search.js` |
 | `BOOKING_P95_MS` | `500` | p95 limit of `booking.js` |
+| `TELEMETRY_P95_MS` | `5000` | p95 limit of `telemetry-lag.js` |
+| `MIN_READINGS_PER_SECOND` | `8` | readings `telemetry-lag.js` must see per second (50 vehicles every 5 s is 10) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | admin account (`telemetry-lag.js`, `zone_exit_check.py`) |
+| `API_URL`, `MQTT_HOST`, `MQTT_PORT` | `http://localhost:8080`, `localhost`, `1883` | where `zone_exit_check.py` connects |
+| `VEHICLE`, `SAMPLES`, `LIMIT_SECONDS` | `EB-050`, `20`, `10` | vehicle, number of exits and p95 limit of `zone_exit_check.py` |
 
-Each run registers `USERS` accounts (`k6-<run>-<n>@load.test`; with a card for `booking.js`) and leaves them behind. Run it on a disposable database, not on production. Bookings are cancelled free of charge, so nobody is billed.
+## How it is measured
+
+- `search.js`, `booking.js`: the response time k6 sees, with 50 virtual users. Each registers its own account first. Bookings are cancelled free of charge, so nobody is billed.
+- `telemetry-lag.js`: the backend stores the timestamp of the reading as the vehicle's last reading. The script polls the fleet every 100 ms and, when that timestamp changes, takes the current time minus it. The simulator stamps whole seconds and the poll adds up to 100 ms, so the result is an upper bound: the real lag is smaller.
+- `zone_exit_check.py`: the alert time is its `raisedAt` minus its `readingAt` (the timestamp of the exit reading, in milliseconds). The script also checks that the alert closes when the vehicle comes back. A missing alert counts as a failure. Run it on a fresh stack: it needs the vehicle to start `AVAILABLE`.
 
 ## Last result
 
-2026-12-12, local Docker stack with the simulator, 50 users for 1 minute:
+2026-12-12, local Docker stack:
 
-| Script | p95 | Errors | Requests |
-|---|---|---|---|
-| `search.js` | 19 ms | 0% | 3000 searches |
-| `booking.js` | 30 ms | 0% | 2575 bookings, 325 refused (vehicle taken) |
+| Script | Result | Limit |
+|---|---|---|
+| `search.js` (50 users, 1 min) | p95 19 ms, 0% errors, 3000 searches | 300 ms |
+| `booking.js` (50 users, 1 min) | p95 30 ms, 0% errors, 2575 bookings, 325 refused (vehicle taken) | 500 ms |
+| `telemetry-lag.js` (50 vehicles, 1 min) | p95 1.19 s, 10 readings per second | 5 s |
+| `zone_exit_check.py` (20 exits) | p95 25 ms, max 26 ms | 10 s |
