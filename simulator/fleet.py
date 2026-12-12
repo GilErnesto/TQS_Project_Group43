@@ -5,7 +5,16 @@ from datetime import datetime, timezone
 
 FAULT_CODES= ("MOTOR", "BRAKE", "BATTERY", "GPS")
 SCENARIOS= ("normal", "fault", "low-battery")
-HUBS= (("HUB-01", (41.5006, -7.6447)), ("HUB-02", (41.542, -7.603)))
+HUBS= (
+    ("HUB-01", (41.5006, -7.6447)),
+    ("HUB-02", (41.542, -7.603)),
+    ("HUB-03", (41.475, -7.69)),
+    ("HUB-04", (41.45, -7.54)),
+    ("HUB-05", (41.575, -7.70)),
+)
+FIRST_NEWER_HUB= 2
+PARKED_PER_NEWER_HUB= 2
+FIRST_NEWER_INDEX= 9
 DRAIN_PER_TICK= 1
 CHARGE_PER_TICK= 2
 FULL_BATTERY= 100
@@ -52,7 +61,7 @@ class Fleet:
 
     def _spawn(self, index):
         low_battery= self._scenario == "low-battery"
-        hub_id, (lat, lon)= HUBS[1] if index % 4 == 3 else HUBS[0]
+        hub_id, (lat, lon)= self._hub_of(index)
         in_use= low_battery or index % 2 == 0
         return SimVehicle(
             vehicle_id=f"EB-{index + 1:03d}",
@@ -63,6 +72,15 @@ class Fleet:
             lon=lon,
             goes_out=in_use,
         )
+
+    @staticmethod
+    def _hub_of(index):
+        if index % 4 == 3:
+            return HUBS[1]
+        slot= (index - FIRST_NEWER_INDEX) // 4
+        if index % 4 == 1 and 0 <= slot < PARKED_PER_NEWER_HUB * (len(HUBS) - FIRST_NEWER_HUB):
+            return HUBS[FIRST_NEWER_HUB + slot // PARKED_PER_NEWER_HUB]
+        return HUBS[0]
 
     def _advance(self, vehicle, now):
         self._maybe_break(vehicle)
