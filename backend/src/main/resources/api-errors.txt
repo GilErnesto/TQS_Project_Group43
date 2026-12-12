@@ -1,0 +1,236 @@
+# The errors each endpoint can answer with, shown in the Swagger page (see ApiErrors).
+# One endpoint per block, then one line per error: the status and when it happens.
+# Left out, because ApiErrors adds them to every endpoint they apply to: the unreadable request (400), the missing
+# session (401) and the wrong role or missing X-XSRF-TOKEN header (403).
+
+POST /api/accounts
+400 The password has fewer than the minimum number of characters, or the client of the resident request does not exist.
+409 The email is already registered.
+
+POST /api/auth/login
+401 The email or the password is wrong, or the account is not active.
+
+GET /api/auth/password-setup/{token}
+404 The link is not known.
+410 The link has expired or was already used.
+
+POST /api/auth/password-setup
+400 The password has fewer than the minimum number of characters.
+404 The link is not known.
+410 The link has expired or was already used.
+
+POST /api/user/resident-requests
+400 The client does not exist.
+409 There is already a pending or approved request for this client.
+
+POST /api/user/bookings
+400 The vehicle code is missing, or the start time is in the past or too far ahead.
+404 The vehicle does not exist.
+409 The vehicle cannot be booked: it is not available, its battery is too low, the user's profile may not use it or its client has no rules yet.
+409 The user already has a booking or a trip, has a charge to pay, or has no payment method.
+
+GET /api/user/bookings/current
+404 The user has no active booking.
+
+DELETE /api/user/bookings/current
+404 The user has no active booking.
+
+POST /api/user/recurring-bookings
+400 The hub, the days, the time or the consent is missing.
+404 The hub does not exist.
+
+POST /api/user/recurring-bookings/{id}/pause
+404 The user has no recurring booking with this id.
+
+POST /api/user/recurring-bookings/{id}/resume
+404 The user has no recurring booking with this id.
+
+DELETE /api/user/recurring-bookings/{id}
+404 The user has no recurring booking with this id.
+
+GET /api/user/trips
+400 The month is not in the form yyyy-MM.
+
+POST /api/user/trips
+400 The hub code is missing.
+404 The vehicle does not exist.
+409 There is no booking to start, it has expired, or it is for another vehicle.
+409 The vehicle is at another hub, or can no longer be used.
+409 The user already has a trip, has a charge to pay, or has no payment method.
+
+GET /api/user/trips/current
+404 The user has no trip in progress.
+
+POST /api/user/trips/current/end
+400 The hub code is missing.
+404 The hub does not exist.
+409 The user has no trip in progress, the hub has no free space, or it belongs to another client.
+
+POST /api/user/faults
+400 The type of fault or the severity is missing, or the type of fault is too long.
+404 The user has no trip in progress.
+409 The vehicle already has an open ticket.
+
+POST /api/user/charges/{id}/pay
+404 The user has no charge to pay with this id.
+409 The user has no payment method, or the payment waits for approval in MB WAY.
+422 The payment was refused.
+
+GET /api/user/payment-method
+404 The user has no payment method.
+
+PUT /api/user/payment-method
+400 The card or MB WAY details are not valid, or the type is not CARD or MB_WAY.
+409 Another request changed the payment method at the same time.
+422 The payment provider refused the payment method.
+
+GET /api/user/routes/fastest
+400 The destination is out of range.
+404 The vehicle does not exist, or the user may not use it.
+409 The vehicle is not at a hub ready to be used, or its client has no rules yet.
+
+GET /api/user/routes/scenic
+404 The vehicle does not exist, or the user may not use it.
+409 The vehicle is not at a hub ready to be used, or its client has no rules yet.
+
+GET /api/user/vehicles/search
+400 Only one of lat and lon was sent, or the position is out of range.
+
+GET /api/user/vehicles/suggestions
+400 Neither a hub nor a position was sent, only one of lat and lon was, or the position is out of range.
+404 The hub does not exist.
+
+GET /api/client/hubs/{code}
+404 The organisation has no hub with this code.
+
+GET /api/client/users/{id}
+404 The organisation has no user with this id.
+
+GET /api/client/vehicles/{id}
+404 The organisation has no vehicle with this id.
+
+GET /api/client/tickets/{id}
+404 The organisation has no ticket with this id.
+
+GET /api/client/rules
+404 The organisation has not set its rules yet.
+
+PUT /api/client/rules
+400 The maximum duration, a price or a rate is missing or not valid, or a rate is repeated.
+
+POST /api/client/resident-requests/{id}/approve
+404 The organisation has no request with this id.
+409 The request was already approved or rejected.
+
+POST /api/client/resident-requests/{id}/reject
+404 The organisation has no request with this id.
+409 The request was already approved or rejected.
+
+POST /api/technician/alerts/{id}/ticket
+400 The severity is missing.
+404 The alert or its vehicle does not exist.
+409 The alert or its vehicle already has a ticket, or the vehicle is retired or in use.
+
+POST /api/technician/tickets
+400 The vehicle, the type of fault or the severity is missing, or the type of fault is too long.
+404 The vehicle does not exist.
+409 The vehicle already has an open ticket, is retired, or is in use.
+
+GET /api/technician/tickets/{id}
+404 The ticket does not exist.
+
+POST /api/technician/tickets/{id}/assign-to-me
+404 The ticket does not exist.
+409 The ticket is closed or already assigned.
+
+POST /api/technician/tickets/{id}/close
+400 What was repaired or the cause of the damage is missing.
+404 The ticket does not exist.
+409 The ticket is closed, not taken, or assigned to another technician, or its vehicle is still in a trip.
+
+POST /api/admin/accounts
+400 The role is not client manager or technician, or the client is missing, unknown or not allowed for the role.
+409 The email is already registered.
+
+POST /api/admin/accounts/{id}/deactivate
+404 The account does not exist.
+409 Admins cannot deactivate their own account.
+
+PUT /api/admin/accounts/{id}/role
+400 A client manager must be linked to a client.
+404 The account does not exist.
+
+POST /api/admin/clients
+409 A client with this name already exists.
+
+GET /api/admin/clients/{id}
+404 The client does not exist.
+
+PUT /api/admin/clients/{id}
+404 The client does not exist.
+409 A client with this name already exists.
+
+DELETE /api/admin/clients/{id}
+404 The client does not exist.
+409 The client still has hubs, vehicles or active bookings.
+
+POST /api/admin/hubs
+400 The client does not exist.
+409 A hub with this code already exists.
+
+GET /api/admin/hubs/{code}
+404 The hub does not exist.
+
+PUT /api/admin/hubs/{code}
+404 The hub does not exist.
+409 The capacity is lower than the number of vehicles at the hub.
+
+DELETE /api/admin/hubs/{code}
+404 The hub does not exist.
+409 The hub still has vehicles or active bookings.
+
+POST /api/admin/vehicles
+400 The client or the hub does not exist, or the hub belongs to another client.
+409 A vehicle with this identifier already exists, or the hub is full.
+
+GET /api/admin/vehicles/{code}
+404 The vehicle does not exist.
+
+POST /api/admin/vehicles/{code}/state
+404 The vehicle does not exist.
+409 The vehicle cannot go to this state by hand, or it has an open maintenance ticket.
+
+POST /api/admin/vehicles/{code}/retire
+404 The vehicle does not exist.
+409 The vehicle cannot be retired in its state, or it has an open maintenance ticket.
+
+POST /api/admin/vehicles/{code}/move
+400 The hub does not exist.
+404 The vehicle does not exist.
+409 The vehicle cannot be moved in its state or is already at the hub, or the hub is full.
+
+GET /api/admin/vehicles/{code}/history
+404 The vehicle does not exist.
+
+PUT /api/admin/tickets/{id}/assignee
+400 The technician is missing, unknown or not active.
+404 The ticket does not exist.
+409 The ticket is closed or already assigned to this technician.
+
+GET /api/admin/tickets/{id}/assignments
+404 The ticket does not exist.
+
+PUT /api/admin/tickets/{id}/billing
+400 The billing is missing.
+404 The ticket does not exist.
+409 The ticket is not closed, or it has no earlier trip to charge.
+
+POST /api/admin/zones
+400 The client does not exist, or the area is not a valid GeoJSON Polygon or MultiPolygon.
+
+DELETE /api/admin/zones/{id}
+404 The zone does not exist.
+
+POST /api/admin/zone-alerts/{id}/close
+404 The alert does not exist.
+409 The alert is already closed.
