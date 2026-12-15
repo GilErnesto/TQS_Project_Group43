@@ -175,6 +175,24 @@ describe('vehicle detail', () => {
     expect(screen.getByText('O veículo fica indisponível até a bateria carregar.')).toBeInTheDocument()
   })
 
+  test('closing while the vehicle is still in a trip is refused in Portuguese', async () => {
+    fakeServer({
+      'POST /api/technician/tickets/t1/close': {
+        status: 409,
+        body: { message: 'The vehicle is still in a trip. Close the ticket after the trip ends.' },
+      },
+    })
+    render(<VehicleDetail vehicle={vehicle({ ticket: ticket({ status: 'ASSIGNED', assignee: { id: ME, name: 'Sofia' } }) })}
+                          alert={null} me={ME} onChanged={vi.fn()} onClose={vi.fn()} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar ticket' }))
+    await userEvent.type(screen.getByLabelText('O que foi reparado'), 'a')
+    await userEvent.type(screen.getByLabelText('Causa da avaria'), 'b')
+    await userEvent.click(screen.getByRole('button', { name: 'Registar e fechar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('O veículo ainda está numa viagem. Feche o ticket quando a viagem acabar.')
+  })
+
   test("another technician's ticket shows who has it and offers no action", () => {
     render(<VehicleDetail vehicle={vehicle({ ticket: ticket({ status: 'ASSIGNED', assignee: { id: 'x', name: 'Ana' } }) })}
                           alert={null} me={ME} onChanged={vi.fn()} onClose={vi.fn()} />)

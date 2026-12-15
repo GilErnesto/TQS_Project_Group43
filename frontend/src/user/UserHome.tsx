@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api, messageOf } from '../api/client'
-import type { Booking, Cancellation, Charge, HubOnMap, Trip, Zone } from '../api/types'
+import type { AvailableVehicle, Booking, Cancellation, Charge, HubOnMap, SuggestedRoute, Trip, Zone } from '../api/types'
 import { LIVE_EVERY_MS, usePolling } from '../api/usePolling'
 import { useAuth } from '../auth/session'
 import { Drawer, type DrawerSection } from './Drawer'
@@ -12,6 +12,7 @@ import { HubSheet } from './HubSheet'
 import { NoticesPanel } from './NoticesPanel'
 import { PaymentPanel } from './PaymentPanel'
 import { ProfilePanel } from './ProfilePanel'
+import { RoutesPanel } from './RoutesPanel'
 import { SettingsPanel } from './SettingsPanel'
 import { BookingCard, Receipt, TripCard } from './StatusCards'
 
@@ -19,6 +20,7 @@ const ZONES_UP_TO_ZOOM= 13
 const LOCATE_KEY= 'penedomove.locate-on-open'
 
 type Hubs= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; hubs: HubOnMap[] }
+type Routes= { vehicle: AvailableVehicle; drawn: SuggestedRoute | null; destination: Point | null; picking: boolean }
 
 function orNull<T>(request: Promise<T>): Promise<T | null> {
   return request.catch(e => {
@@ -43,6 +45,7 @@ export function UserHome() {
   const [noticesOpen, setNoticesOpen]= useState(false)
   const [notice, setNotice]= useState<string | null>(null)
   const [selected, setSelected]= useState<string | null>(null)
+  const [routes, setRoutes]= useState<Routes | null>(null)
   const [zoom, setZoom]= useState(7)
   const [me, setMe]= useState<Point | null>(null)
   const [focus, setFocus]= useState<{ point: Point; at: number } | null>(null)
@@ -112,8 +115,33 @@ export function UserHome() {
   const hubName= (code: string) => hubList.find(hub => hub.code === code)?.name ?? code
   const showZones= zones.length > 0 && zoom <= ZONES_UP_TO_ZOOM
 
+  const draw= useCallback((route: SuggestedRoute | null) => {
+    setRoutes(current => current && current.drawn !== route ? { ...current, drawn: route } : current)
+  }, [])
+
+  const setPicking= useCallback((picking: boolean) => {
+    setRoutes(current => current && current.picking !== picking ? { ...current, picking } : current)
+  }, [])
+
+  function pickDestination(point: Point) {
+    setRoutes(current => current && { ...current, destination: point, picking: false })
+  }
+
+  function closeHub() {
+    setSelected(null)
+    setRoutes(null)
+  }
+
   function select(code: string) {
+    if (routes?.picking) {
+      const hub= hubList.find(other => other.code === code)
+      if (hub) {
+        pickDestination({ lat: hub.lat, lon: hub.lon })
+      }
+      return
+    }
     setSelected(code)
+    setRoutes(null)
     setNotice(null)
     setReceipt(null)
   }
@@ -128,14 +156,14 @@ export function UserHome() {
 
   function booked(next: Booking) {
     setBooking(next)
-    setSelected(null)
+    closeHub()
     loadHubs()
   }
 
   function started(next: Trip) {
     setTrip(next)
     setBooking(null)
-    setSelected(null)
+    closeHub()
     setDrawer(null)
     loadHubs()
   }
@@ -150,7 +178,7 @@ export function UserHome() {
 
   function ended(next: Trip) {
     setTrip(null)
-    setSelected(null)
+    closeHub()
     loadHubs()
     loadCharges().finally(() => setReceipt(next))
   }
@@ -208,11 +236,12 @@ export function UserHome() {
   ] : []
 
   return (
-    <main className="user-home">
+    <main className={routes?.picking ? 'user-home picking' : 'user-home'}>
       <h1 className="visually-hidden">Mapa de hubs</h1>
       <HubMap hubs={hubList} zones={zones} selected={selected} me={me} focus={focus} showZones={showZones}
               vehicle={trip?.vehiclePosition ? { code: trip.vehicleCode, position: trip.vehiclePosition } : null}
-              onSelect={select} onZoom={setZoom} />
+              route={routes?.drawn ?? null} destination={routes?.destination ?? null} picking={routes?.picking ?? false}
+              onPick={pickDestination} onSelect={select} onZoom={setZoom} />
       <div className="top-bar">
         <button ref={menuRef} className="button" type="button" aria-haspopup="dialog"
                 onClick={() => setDrawer({ section: null })}>
@@ -244,9 +273,15 @@ export function UserHome() {
         )}
         {trip && <TripCard trip={trip} hubs={hubList} onEnded={ended} />}
         {!trip && bookingCard}
-        {selectedHub && (
+        {selectedHub && !routes && (
           <HubSheet key={selectedHub.code} hub={selectedHub} busy={Boolean(booking || trip)}
-                    onBooked={booked} onStarted={started} onClose={() => setSelected(null)} onChoose={choose} />
+                    onBooked={booked} onStarted={started} onClose={closeHub} onChoose={choose}
+                    onRoutes={vehicle => setRoutes({ vehicle, drawn: null, destination: null, picking: false })} />
+        )}
+        {selectedHub && routes && (
+          <RoutesPanel key={routes.vehicle.code} vehicle={routes.vehicle} hubCode={selectedHub.code}
+                       destination={routes.destination} picking={routes.picking} onDraw={draw}
+                       onPicking={setPicking} onBack={() => setRoutes(null)} />
         )}
         {!selectedHub && !trip && !booking && !receipt && <MapHint hubs={hubs} onRetry={loadHubs} />}
       </div>

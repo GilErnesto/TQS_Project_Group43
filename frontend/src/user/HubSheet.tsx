@@ -17,13 +17,14 @@ interface Props {
   onStarted: (trip: Trip) => void
   onClose: () => void
   onChoose: (code: string) => void
+  onRoutes: (vehicle: AvailableVehicle) => void
 }
 
 type Load= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; vehicles: AvailableVehicle[] }
 
 const MAX_ADVANCE_MS= 24 * 60 * 60 * 1000
 
-export function HubSheet({ hub, busy, onBooked, onStarted, onClose, onChoose }: Props) {
+export function HubSheet({ hub, busy, onBooked, onStarted, onClose, onChoose, onRoutes }: Props) {
   const [load, setLoad]= useState<Load>({ state: 'loading' })
 
   const fetchVehicles= useCallback(() => {
@@ -74,7 +75,7 @@ export function HubSheet({ hub, busy, onBooked, onStarted, onClose, onChoose }: 
           <ul className="vehicles">
             {load.vehicles.map(vehicle => (
               <VehicleRow key={vehicle.code} hubCode={hub.code} vehicle={vehicle} busy={busy}
-                          onBooked={onBooked} onStarted={onStarted} />
+                          onBooked={onBooked} onStarted={onStarted} onRoutes={onRoutes} />
             ))}
           </ul>
         </>
@@ -124,9 +125,10 @@ interface RowProps {
   busy: boolean
   onBooked: (booking: Booking) => void
   onStarted: (trip: Trip) => void
+  onRoutes: (vehicle: AvailableVehicle) => void
 }
 
-function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted }: RowProps) {
+function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted, onRoutes }: RowProps) {
   const id= useId()
   const [booking, setBooking]= useState(false)
   const [later, setLater]= useState(false)
@@ -193,6 +195,7 @@ function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted }: RowProps) {
         <div className="actions">
           <button className="button primary" type="button" onClick={() => setBooking(true)}>Reservar</button>
           <button className="button" type="button" onClick={startNow} disabled={sending}>Usar agora</button>
+          <button className="button quiet" type="button" onClick={() => onRoutes(vehicle)}>Ver percursos</button>
         </div>
       )}
       {!busy && booking && (

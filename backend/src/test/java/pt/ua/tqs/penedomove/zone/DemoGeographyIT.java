@@ -46,6 +46,38 @@ class DemoGeographyIT {
     }
 
     @Test
+    void threeMoreDemoHubsExistInsideTheSameZone() {
+        // Testa: os hubs demo HUB-03, HUB-04 e HUB-05 existem na Demo Municipality e ficam dentro da zona demo.
+        // Como: base de dados real com as migrações; lê nome e capacidade e faz ST_Within contra as zonas ativas.
+        // Espera: os três hubs têm 20 lugares, os nomes das aldeias e estão dentro da zona de Vila Pouca de Aguiar.
+        var hubs= jdbc.sql("""
+                SELECT h.code || ' ' || h.name || ' ' || h.capacity || ' ' || bool_or(ST_Within(h.location, z.area))
+                FROM hub h JOIN restricted_zone z ON z.client_id = h.client_id AND z.removed_at IS NULL
+                WHERE h.code IN ('HUB-03', 'HUB-04', 'HUB-05') AND h.client_id = '11111111-1111-1111-1111-111111111111'
+                GROUP BY h.code, h.name, h.capacity ORDER BY h.code
+                """).query(String.class).list();
+
+        assertThat(hubs).containsExactly(
+                "HUB-03 Bornes de Aguiar 20 true",
+                "HUB-04 Sabroso de Aguiar 20 true",
+                "HUB-05 Soutelo de Aguiar 20 true");
+    }
+
+    @Test
+    void sixParkedDemoVehiclesStartAtTheThreeNewHubs() {
+        // Testa: os veículos que o simulador estaciona nos hubs novos já começam lá.
+        // Como: base de dados real; lê o hub de EB-010, EB-014, EB-018, EB-022, EB-026 e EB-030.
+        // Espera: dois veículos em cada um de HUB-03, HUB-04 e HUB-05.
+        var placed= jdbc.sql("""
+                SELECT v.code || ' ' || h.code FROM vehicle v JOIN hub h ON h.id = v.hub_id
+                WHERE v.code IN ('EB-010', 'EB-014', 'EB-018', 'EB-022', 'EB-026', 'EB-030') ORDER BY v.code
+                """).query(String.class).list();
+
+        assertThat(placed).containsExactly("EB-010 HUB-03", "EB-014 HUB-03", "EB-018 HUB-04",
+                "EB-022 HUB-04", "EB-026 HUB-05", "EB-030 HUB-05");
+    }
+
+    @Test
     void everyFourthDemoVehicleStartsAtTheSecondHub() {
         // Testa: os veículos que o simulador estaciona no HUB-02 já começam lá.
         // Como: base de dados real; conta os veículos demo EB-004, EB-008, ... e o hub de cada um.

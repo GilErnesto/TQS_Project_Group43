@@ -19,6 +19,10 @@ const exact: Record<string, string>= {
   'The vehicle can no longer be used. Book another vehicle.': 'Este veículo já não pode ser usado. Reserve outro.',
   'You have no trip in progress.': 'Não tem nenhuma viagem em curso.',
   'Hub not found.': 'Este hub já não existe.',
+  'The destination is out of range.': 'Escolha um destino dentro do mapa.',
+  'The vehicle is not at a hub ready to be used.': 'Este veículo não está num hub pronto a ser usado.',
+  'The vehicle is still in a trip. Close the ticket after the trip ends.':
+    'O veículo ainda está numa viagem. Feche o ticket quando a viagem acabar.',
   'End the trip at a hub of the client that owns the vehicle.':
     'Termine a viagem num hub da mesma rede do veículo.',
   'The hub has no free space. End the trip at another hub.': 'Este hub está cheio. Termine a viagem noutro hub.',

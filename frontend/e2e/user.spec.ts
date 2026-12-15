@@ -21,13 +21,27 @@ const VEHICLES= [{
     { code: 'ES-002', type: 'E_SCOOTER', batteryPercent: 63 },
   ],
 }]
+const ROUTES= [
+  {
+    endHubCode: 'HUB-02', endHubName: 'Estação', distanceMetres: 1900, climbMetres: 12, estimatedMinutes: 11,
+    estimatedBatteryPercent: 5,
+    pointsOfInterest: [{ name: 'Jardim do Rossio', kind: 'POI', lat: 40.6421, lon: -8.6479 }],
+    path: [{ lat: 40.6405, lon: -8.6538 }, { lat: 40.6421, lon: -8.6479 }, { lat: 40.6437, lon: -8.6406 }],
+  },
+  {
+    endHubCode: 'HUB-01', endHubName: 'Largo da Feira', distanceMetres: 4200, climbMetres: 30, estimatedMinutes: 24,
+    estimatedBatteryPercent: 10,
+    pointsOfInterest: [{ name: 'Miradouro da Ria', kind: 'VIEWPOINT', lat: 40.652, lon: -8.645 }],
+    path: [{ lat: 40.6405, lon: -8.6538 }, { lat: 40.652, lon: -8.645 }, { lat: 40.6405, lon: -8.6538 }],
+  },
+]
 const SHOTS= process.env.SHOTS ?? 'test-results/shots'
 
 function json(route: Route, body: unknown, status= 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onTrip?: boolean }= {}) {
+async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onTrip?: boolean; asked?: string[] }= {}) {
   let booking: unknown= null
   let paymentMethod= !options.noPaymentMethod
   let tripReads= 0
@@ -95,6 +109,12 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
         return json(route, { type: 'MB_WAY', label: 'MB WAY ••• 789', createdAt: new Date().toISOString() })
       case 'GET /api/user/bookings/current':
         return booking ? json(route, booking) : json(route, { message: 'You have no active booking.' }, 404)
+      case 'GET /api/user/routes/scenic':
+        options.asked?.push(new URL(request.url()).search)
+        return json(route, ROUTES)
+      case 'GET /api/user/routes/fastest':
+        options.asked?.push(new URL(request.url()).search)
+        return json(route, [ROUTES[0]])
       case 'GET /api/user/vehicles/search': return json(route, VEHICLES)
       case 'GET /api/user/vehicles/suggestions': return json(route, [{ ...VEHICLES[0], distanceMetres: 1180 }])
       case 'POST /api/user/bookings': {
@@ -328,6 +348,46 @@ test('during a trip the rider reports a fault of the vehicle, and the receipt no
   await page.getByRole('button', { name: 'Terminar aqui' }).click()
   await expect(page.getByRole('heading', { name: /Viagem terminada no hub/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reportar avaria' })).toHaveCount(0)
+})
+
+test('a rider sees the scenic routes of a bike on the map, then marks a destination for the fastest ones', async ({ page }, info) => {
+  const asked: string[]= []
+  await fakeBackend(page, { asked })
+  await signIn(page)
+
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis').click()
+  const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
+  await bike.getByRole('button', { name: 'Ver percursos' }).click()
+
+  const panel= page.getByRole('region', { name: 'Percursos' })
+  await expect(panel.getByRole('button', { name: /Até Estação/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByText('Passa por Jardim do Rossio.')).toBeVisible()
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(3)
+  expect(asked[0]).toBe('?vehicleCode=EB-001')
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r1-scenic.png` })
+  await noSidewaysScroll(page)
+
+  await panel.getByRole('button', { name: /Volta a este hub/ }).click()
+  await expect(panel.getByRole('button', { name: /Volta a este hub/ })).toHaveAttribute('aria-pressed', 'true')
+
+  await panel.getByLabel('Mais rápidos').check()
+  await panel.getByRole('button', { name: 'Marcar destino no mapa' }).click()
+  await expect(panel.getByRole('status')).toHaveText('Toque no mapa onde quer chegar.')
+  const viewport= page.viewportSize()!
+  await page.mouse.click(viewport.width - 60, 220)
+
+  await expect(panel.getByRole('button', { name: 'Mudar destino' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: /Até Estação/ })).toBeVisible()
+  expect(asked.at(-1)).toMatch(/^\?vehicleCode=EB-001&lat=40\.\d+&lon=-8\.\d+$/)
+  await expect(page.getByText('Destino', { exact: true })).toBeVisible()
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r2-fastest.png` })
+  await noSidewaysScroll(page)
+
+  await panel.getByRole('button', { name: 'Voltar aos veículos' }).click()
+  await expect(page.getByRole('heading', { name: 'Largo da Feira' })).toBeVisible()
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(0)
 })
 
 test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {

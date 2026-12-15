@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from fleet import FAULT_CODES, Fleet
+from fleet import FAULT_CODES, HUBS, Fleet
 
 SCHEMA_PATH= Path(__file__).resolve().parents[2] / "contracts" / "telemetry.schema.json"
 START= datetime(2026, 11, 22, 18, 0, 0, tzinfo=timezone.utc)
@@ -159,6 +159,25 @@ def test_parked_vehicles_are_split_between_the_two_demo_hubs():
     assert hubs == {"EB-002": "HUB-01", "EB-004": "HUB-02", "EB-006": "HUB-01", "EB-008": "HUB-02"}
     second= next(r for r in readings if r["vehicleId"] == "EB-004")
     assert second["position"] == {"lat": 41.542, "lon": -7.603}
+
+
+def test_six_parked_vehicles_start_at_the_three_newer_demo_hubs():
+    readings= Fleet(32, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
+    hubs= {r["vehicleId"]: r["hubId"] for r in readings if r["hubId"]}
+    assert {code: hubs[code] for code in ("EB-010", "EB-014", "EB-018", "EB-022", "EB-026", "EB-030")} == {
+        "EB-010": "HUB-03", "EB-014": "HUB-03", "EB-018": "HUB-04",
+        "EB-022": "HUB-04", "EB-026": "HUB-05", "EB-030": "HUB-05",
+    }
+    assert hubs["EB-002"] == "HUB-01"
+    assert hubs["EB-004"] == "HUB-02"
+    fourth= next(r for r in readings if r["vehicleId"] == "EB-018")
+    assert fourth["position"] == {"lat": 41.45, "lon": -7.54}
+
+
+def test_every_demo_hub_lies_inside_the_vila_pouca_de_aguiar_zone():
+    for _, (lat, lon) in HUBS:
+        assert 41.40 < lat < 41.60
+        assert -7.78 < lon < -7.50
 
 
 def faults_of(readings):
