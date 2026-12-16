@@ -12,6 +12,7 @@ import { HubSheet } from './HubSheet'
 import { NoticesPanel } from './NoticesPanel'
 import { PaymentPanel } from './PaymentPanel'
 import { ProfilePanel } from './ProfilePanel'
+import { RecurringPanel } from './RecurringPanel'
 import { RoutesPanel } from './RoutesPanel'
 import { SettingsPanel } from './SettingsPanel'
 import { BookingCard, Receipt, TripCard } from './StatusCards'
@@ -226,6 +227,7 @@ export function UserHome() {
       title: 'Reservas',
       content: bookingCard ?? <p className="section">Não tem reservas ativas. Toque num hub no mapa para reservar um veículo.</p>,
     },
+    { id: 'recurring', title: 'Reservas semanais', content: <RecurringPanel /> },
     { id: 'history', title: 'Histórico', content: <HistoryPanel /> },
     { id: 'payments', title: 'Pagamentos', content: <PaymentPanel /> },
     {

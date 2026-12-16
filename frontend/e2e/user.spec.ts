@@ -58,6 +58,7 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
       })
       case 'POST /api/auth/login': return json(route, EMMA)
       case 'GET /api/user/hubs/map': return json(route, HUBS)
+      case 'GET /api/user/recurring-bookings': return json(route, [])
       case 'GET /api/user/zones': return json(route, [ZONE])
       case 'GET /api/user/trips/current': {
         if (!options.onTrip || tripEnded) {
@@ -242,7 +243,10 @@ test('the menu opens the side panel and closes with Escape', async ({ page }, in
   await page.getByRole('button', { name: 'Menu' }).click()
   const drawer= page.getByRole('dialog')
   await expect(drawer.getByRole('heading', { name: 'Menu' })).toBeVisible()
-  await expect(drawer.getByRole('listitem')).toHaveText(['Perfil', 'Reservas', 'Histórico', 'Pagamentos', 'Definições'])
+  await expect(drawer.getByRole('listitem')).toHaveText(['Perfil', 'Reservas', 'Reservas semanais', 'Histórico', 'Pagamentos', 'Definições'])
+  await drawer.getByRole('button', { name: 'Reservas semanais', exact: true }).click()
+  await expect(drawer.getByText('Ainda não tem reservas semanais.')).toBeVisible()
+  await drawer.getByRole('button', { name: 'Voltar', exact: true }).click()
   await drawer.getByRole('button', { name: 'Histórico', exact: true }).click()
   await expect(drawer.getByText('Não fez viagens neste mês.')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-6-history.png` })

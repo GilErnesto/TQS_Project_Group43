@@ -485,3 +485,40 @@ export interface ClientRevenue {
   unpaidTotal: number
   unpaid: UnpaidCharge[]
 }
+
+export type Weekday= 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+
+export interface RecurringBooking {
+  id: string
+  hubCode: string
+  vehicleType: VehicleType | null
+  days: Weekday[]
+  time: string
+  timeZone: string
+  status: 'ACTIVE' | 'PAUSED' | 'DELETED'
+  nextStartAt: string | null
+}
+
+export type RateProfile= 'RESIDENT' | 'TOURIST'
+
+export interface RuleRate {
+  vehicleType: VehicleType
+  userProfile: RateProfile
+  pricePerMinute: number
+}
+
+export interface ClientRules {
+  validFrom: string
+  maxDurationMinutes: number
+  overtimeRatePerMinute: number
+  noShowFee: number
+  rates: RuleRate[]
+}
+
+export interface RefundedCharge {
+  id: string
+  kind: Charge['kind']
+  amount: number
+  status: Charge['status']
+  refundedAt: string
+}
