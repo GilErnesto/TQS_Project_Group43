@@ -39,7 +39,17 @@ class MaintenanceTicketService implements TicketOpener {
         var faultCode= faultCode(request.faultCode());
         var severity= severity(request.severity());
         var vehicle= vehicles.lock(code).orElseThrow(() -> new TicketNotFoundException("Vehicle not found"));
-        return openFor(vehicle, vehicle.hubCode(), faultCode, severity, technician);
+        return openFor(vehicle, vehicle.hubCode(), faultCode, severity, technician, false);
+    }
+
+    /** A rider reports the fault during the trip: unlike {@link #open}, a vehicle in use is accepted. */
+    @Transactional
+    MaintenanceTicket openDuringTrip(String rider, OpenTicketRequest request) {
+        var code= required(request.vehicleCode(), "The vehicle code is required.").toUpperCase(Locale.ROOT);
+        var faultCode= faultCode(request.faultCode());
+        var severity= severity(request.severity());
+        var vehicle= vehicles.lock(code).orElseThrow(() -> new TicketNotFoundException("Vehicle not found"));
+        return openFor(vehicle, vehicle.hubCode(), faultCode, severity, rider, true);
     }
 
     @Override
@@ -47,7 +57,7 @@ class MaintenanceTicketService implements TicketOpener {
     public String open(FaultAlert alert, Severity severity, String openedBy) {
         severity(severity);
         var vehicle= vehicles.lock(alert.vehicleId()).orElseThrow(() -> new TicketNotFoundException("Vehicle not found"));
-        return openFor(vehicle, alert.hubId(), alert.faultCode(), severity, openedBy).id();
+        return openFor(vehicle, alert.hubId(), alert.faultCode(), severity, openedBy, false).id();
     }
 
     MaintenanceTicket find(String id) {
@@ -55,11 +65,12 @@ class MaintenanceTicketService implements TicketOpener {
     }
 
     private MaintenanceTicket openFor(
-            RegisteredVehicle vehicle, String hubCode, String faultCode, Severity severity, String technician) {
+            RegisteredVehicle vehicle, String hubCode, String faultCode, Severity severity, String technician,
+            boolean duringTrip) {
         if (vehicle.state() == VehicleState.RETIRED) {
             throw new TicketConflictException("A retired vehicle cannot have a maintenance ticket.");
         }
-        if (vehicle.state() == VehicleState.IN_USE) {
+        if (vehicle.state() == VehicleState.IN_USE && !duringTrip) {
             throw new TicketConflictException("The vehicle is in use; open the ticket after the trip ends.");
         }
         tickets.openTicketOf(vehicle.code()).ifPresent(open -> {
@@ -70,7 +81,11 @@ class MaintenanceTicketService implements TicketOpener {
         var ticket= new MaintenanceTicket(
                 UUID.randomUUID().toString(), vehicle.code(), hubCode, faultCode, severity, TicketStatus.OPEN, now,
                 sla.deadline(severity, now));
-        vehicles.putInMaintenance(vehicle, technician, now);
+        if (duringTrip) {
+            vehicles.putInMaintenanceDuringTrip(vehicle, technician, now);
+        } else {
+            vehicles.putInMaintenance(vehicle, technician, now);
+        }
         tickets.add(ticket, technician);
         return ticket;
     }

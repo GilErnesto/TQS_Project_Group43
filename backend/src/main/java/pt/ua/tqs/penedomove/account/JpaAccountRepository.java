@@ -37,6 +37,11 @@ class JpaAccountRepository implements AccountRepository {
     }
 
     @Override
+    public List<Account> findAll() {
+        return accounts.findAllByOrderByNameAscEmailAsc().stream().map(AccountEntity::toDomain).toList();
+    }
+
+    @Override
     @Transactional
     public boolean add(Account account) {
         if (accounts.existsByEmail(account.email())) {

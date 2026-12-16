@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
+import pt.ua.tqs.penedomove.hub.Location;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,8 @@ class FleetServiceTest {
     }
 
     private static FleetRow row(VehicleState state, Instant lastReadingAt) {
-        return new FleetRow("EB-001", VehicleType.E_BIKE, "Riese 3", state, 80, "HUB-01", "c1", "Penedo", lastReadingAt);
+        return new FleetRow("EB-001", VehicleType.E_BIKE, "Riese 3", state, 80, "HUB-01", "c1", "Penedo", lastReadingAt,
+                new Location(41.5, -7.6));
     }
 
     private boolean overdue(FleetRow row) {
@@ -85,6 +87,7 @@ class FleetServiceTest {
         given(registry.fleet(FILTER)).willReturn(List.of(row(VehicleState.MAINTENANCE, NOW)));
 
         assertThat(service.fleet(FILTER)).containsExactly(new FleetVehicle(
-                "EB-001", VehicleType.E_BIKE, "Riese 3", VehicleState.MAINTENANCE, 80, "HUB-01", "c1", "Penedo", NOW, false));
+                "EB-001", VehicleType.E_BIKE, "Riese 3", VehicleState.MAINTENANCE, 80, "HUB-01", "c1", "Penedo", NOW, false,
+                new Location(41.5, -7.6)));
     }
 }

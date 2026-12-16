@@ -9,6 +9,7 @@ class Config:
     interval_seconds: float
     seed: int
     scenario: str
+    fault_rate: float
 
     @classmethod
     def from_env(cls, env):
@@ -19,4 +20,5 @@ class Config:
             interval_seconds=float(env.get("INTERVAL_SECONDS", "5")),
             seed=int(env.get("SEED", "1")),
             scenario=env.get("SCENARIO", "normal"),
+            fault_rate=float(env.get("FAULT_RATE", "0.0003")),
         )

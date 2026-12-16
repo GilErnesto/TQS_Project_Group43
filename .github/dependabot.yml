@@ -5,6 +5,9 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: com.github.librepdf:openpdf
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /frontend
@@ -32,6 +35,9 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: postgis/postgis
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

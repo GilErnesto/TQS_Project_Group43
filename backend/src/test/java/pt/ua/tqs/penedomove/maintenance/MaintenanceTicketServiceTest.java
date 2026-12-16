@@ -167,6 +167,35 @@ class MaintenanceTicketServiceTest {
     }
 
     @Test
+    void aRiderReportingDuringTheTripOpensTheTicketAndTheVehicleLeavesService() {
+        // Testa: o utilizador reporta a avaria durante a viagem, o ticket abre-se mesmo com o veículo IN_USE.
+        // Como: EB-001 IN_USE; a Rita pede um ticket MINOR de MOTOR com openDuringTrip.
+        // Espera: ticket OPEN com prazo de 72 h, guardado em nome da Rita, e putInMaintenanceDuringTrip chamado (nunca putInMaintenance).
+        var riding= current("EB-001", VehicleState.IN_USE);
+
+        var ticket= service.openDuringTrip("rita@penedomove.pt", new OpenTicketRequest("EB-001", "MOTOR", Severity.MINOR));
+
+        assertThat(ticket.status()).isEqualTo(TicketStatus.OPEN);
+        assertThat(ticket.slaDeadline()).isEqualTo(NOW_MICROS.plus(Duration.ofHours(72)));
+        verify(vehicles).putInMaintenanceDuringTrip(riding, "rita@penedomove.pt", NOW_MICROS);
+        verify(vehicles, never()).putInMaintenance(any(), any(), any());
+        verify(tickets).add(ticket, "rita@penedomove.pt");
+    }
+
+    @Test
+    void aRiderReportingForAVehicleThatAlreadyHasATicketIsRefused() {
+        // Testa: um veículo só tem um ticket aberto, também quando o reporte é feito em viagem.
+        // Como: EB-001 IN_USE com um ticket aberto.
+        // Espera: TicketConflictException e nada gravado.
+        current("EB-001", VehicleState.IN_USE);
+        given(tickets.openTicketOf("EB-001")).willReturn(Optional.of("t0"));
+
+        assertThatThrownBy(() -> service.openDuringTrip("rita@penedomove.pt", new OpenTicketRequest("EB-001", "MOTOR", Severity.MINOR)))
+                .isInstanceOf(TicketConflictException.class);
+        verify(tickets, never()).add(any(), any());
+    }
+
+    @Test
     void vehicleInUseCannotHaveATicketUntilTheTripEnds() {
         // Testa: decisão do PO, um veículo IN_USE recusa o ticket.
         // Como: EB-001 IN_USE.

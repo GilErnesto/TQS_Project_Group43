@@ -7,9 +7,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,5 +44,11 @@ class AuthController {
         context.setAuthentication(authentication);
         contextRepository.saveContext(context, httpRequest, httpResponse);
         return AccountResponse.of(accounts.findByEmail(authentication.getName()).orElseThrow());
+    }
+
+    @Operation(summary= "Show the account of the open session")
+    @GetMapping("/me")
+    AccountResponse me(Authentication user) {
+        return AccountResponse.of(accounts.findByEmail(user.getName()).orElseThrow());
     }
 }

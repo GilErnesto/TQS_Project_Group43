@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -64,6 +65,10 @@ class AccountAdministrationService {
         }
         sendPasswordSetupEmail(account);
         return account;
+    }
+
+    List<Account> accounts(Role role) {
+        return accounts.findAll().stream().filter(account -> role == null || account.role() == role).toList();
     }
 
     Account deactivate(String accountId, String authorEmail) {

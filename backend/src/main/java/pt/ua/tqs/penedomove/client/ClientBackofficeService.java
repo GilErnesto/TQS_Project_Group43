@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import pt.ua.tqs.penedomove.account.Account;
 import pt.ua.tqs.penedomove.account.AccountRepository;
 import pt.ua.tqs.penedomove.hub.Hub;
 import pt.ua.tqs.penedomove.hub.HubRepository;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.kpi.ExportFormat;
 import pt.ua.tqs.penedomove.kpi.KpiExport;
 import pt.ua.tqs.penedomove.kpi.KpiExportService;
@@ -20,6 +22,10 @@ import pt.ua.tqs.penedomove.kpi.SlaReport;
 import pt.ua.tqs.penedomove.kpi.SlaService;
 import pt.ua.tqs.penedomove.kpi.UsageKpiService;
 import pt.ua.tqs.penedomove.kpi.UsageKpis;
+import pt.ua.tqs.penedomove.maintenance.ClientTicket;
+import pt.ua.tqs.penedomove.maintenance.ClientTicketDetail;
+import pt.ua.tqs.penedomove.maintenance.OrganisationTickets;
+import pt.ua.tqs.penedomove.maintenance.TicketStatus;
 import pt.ua.tqs.penedomove.resident.ResidentRequest;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.vehicle.FleetFilter;
@@ -37,6 +43,7 @@ class ClientBackofficeService {
     private final UsageKpiService kpis;
     private final SlaService sla;
     private final KpiExportService exports;
+    private final OrganisationTickets tickets;
 
     ClientBackofficeService(
             AccountRepository accounts,
@@ -45,7 +52,8 @@ class ClientBackofficeService {
             ResidentService residents,
             UsageKpiService kpis,
             SlaService sla,
-            KpiExportService exports) {
+            KpiExportService exports,
+            OrganisationTickets tickets) {
         this.accounts= accounts;
         this.vehicles= vehicles;
         this.hubs= hubs;
@@ -53,6 +61,15 @@ class ClientBackofficeService {
         this.kpis= kpis;
         this.sla= sla;
         this.exports= exports;
+        this.tickets= tickets;
+    }
+
+    List<ClientTicket> tickets(String managerEmail, Set<TicketStatus> only) {
+        return tickets.list(organisationOf(managerEmail), only);
+    }
+
+    ClientTicketDetail ticket(String managerEmail, String ticketId) {
+        return tickets.find(organisationOf(managerEmail), ticketId).orElseThrow(ResourceNotFoundException::new);
     }
 
     List<FleetRow> vehicles(String managerEmail) {
@@ -64,6 +81,10 @@ class ClientBackofficeService {
         return vehicles.find(vehicleId.toUpperCase(Locale.ROOT))
                 .filter(vehicle -> clientId.equals(vehicle.clientId()))
                 .orElseThrow(ResourceNotFoundException::new);
+    }
+
+    Optional<Location> position(String vehicleCode) {
+        return vehicles.lastPosition(vehicleCode);
     }
 
     List<Hub> hubs(String managerEmail) {

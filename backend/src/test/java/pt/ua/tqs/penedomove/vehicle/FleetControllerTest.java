@@ -19,6 +19,7 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import pt.ua.tqs.penedomove.hub.Location;
 import pt.ua.tqs.penedomove.security.SecurityConfig;
 
 @WebMvcTest(FleetController.class)
@@ -28,7 +29,7 @@ class FleetControllerTest {
 
     private static final FleetVehicle VEHICLE= new FleetVehicle(
             "EB-001", VehicleType.E_BIKE, "Riese 3", VehicleState.UNAVAILABLE, 12, "HUB-01", "c1", "Penedo",
-            Instant.parse("2026-12-01T09:00:00Z"), true);
+            Instant.parse("2026-12-01T09:00:00Z"), true, new Location(41.5123, -7.6401));
 
     @Autowired
     private MockMvc mvc;
@@ -38,7 +39,7 @@ class FleetControllerTest {
 
     @Test
     void listShowsStateBatteryHubClientLastReadingAndTheHighlight() throws Exception {
-        // Testa: que a listagem da frota expõe todos os campos do veículo, incluindo o destaque de telemetria.
+        // Testa: que a listagem da frota expõe todos os campos do veículo, incluindo o destaque de telemetria e a posição.
         // Como: mock do FleetService a devolver o veículo EB-001 com FleetFilter.none(), pedido GET sem filtros.
         // Espera: 200 OK e, no primeiro elemento, code EB-001, estado UNAVAILABLE, bateria 12 e telemetryOverdue true.
         given(service.fleet(FleetFilter.none())).willReturn(List.of(VEHICLE));
@@ -54,7 +55,9 @@ class FleetControllerTest {
                 .andExpect(jsonPath("$[0].clientId").value("c1"))
                 .andExpect(jsonPath("$[0].clientName").value("Penedo"))
                 .andExpect(jsonPath("$[0].lastReadingAt").value("2026-12-01T09:00:00Z"))
-                .andExpect(jsonPath("$[0].telemetryOverdue").value(true));
+                .andExpect(jsonPath("$[0].telemetryOverdue").value(true))
+                .andExpect(jsonPath("$[0].position.lat").value(41.5123))
+                .andExpect(jsonPath("$[0].position.lon").value(-7.6401));
     }
 
     @Test

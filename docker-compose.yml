@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgis/postgis:16-3.5
+    image: postgis/postgis:18-3.7
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -52,6 +52,10 @@ services:
 
   frontend:
     build: ./frontend
+    # Nginx resolves "backend" when it starts, so it must start after the backend is up
+    depends_on:
+      backend:
+        condition: service_healthy
     ports:
       - "5173:80"
     healthcheck:

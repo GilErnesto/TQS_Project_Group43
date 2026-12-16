@@ -22,7 +22,7 @@ def main():
     client= mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.connect(config.mqtt_host, config.mqtt_port)
     client.loop_start()
-    fleet= Fleet(count=config.vehicle_count, seed=config.seed, scenario=config.scenario)
+    fleet= Fleet(count=config.vehicle_count, seed=config.seed, scenario=config.scenario, fault_rate=config.fault_rate)
     run(fleet, MqttPublisher(client), config.interval_seconds)
 
 
