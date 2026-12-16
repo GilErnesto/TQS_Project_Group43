@@ -97,6 +97,23 @@ const exact: Record<string, string>= {
   'The technician is required.': 'Escolha um técnico.',
   'Technician not found.': 'Este técnico já não existe.',
   'The account is not a technician.': 'Esta conta não é de técnico.',
+  'The maximum duration must be between 1 and 1440 minutes.': 'A duração máxima tem de estar entre 1 e 1440 minutos.',
+  'The overtime rate per minute must be an amount of euros from 0 up to 2 decimal places.':
+    'O preço por minuto do tempo extra tem de ser um valor em euros, a partir de 0 e com até 2 casas decimais.',
+  'The no-show fee must be an amount of euros from 0 up to 2 decimal places.':
+    'A taxa de não comparência tem de ser um valor em euros, a partir de 0 e com até 2 casas decimais.',
+  'Let at least one user profile use one vehicle type.':
+    'Permita pelo menos um tipo de veículo a um perfil de utilizador.',
+  'Each rate needs a vehicle type and a user profile.': 'Cada preço precisa de um tipo de veículo e de um perfil.',
+  'The rules are required.': 'Indique as regras.',
+  'Choose at least one day of the week.': 'Escolha pelo menos um dia da semana.',
+  'The time is required.': 'Indique a hora.',
+  'Confirm that bookings will be made on your behalf.': 'Confirme que autoriza as reservas em seu nome.',
+  'Recurring booking not found.': 'Esta reserva semanal já não existe.',
+  'Charge not found.': 'Não há nenhuma cobrança com esse identificador.',
+  'The charge was already refunded.': 'Esta cobrança já foi reembolsada.',
+  'Only a paid charge can be refunded.': 'Só é possível reembolsar uma cobrança paga.',
+  'The payment of this charge was not found.': 'Não foi encontrado o pagamento desta cobrança.',
 }
 
 const stateWord: Record<string, string>= {
@@ -122,6 +139,8 @@ const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
   [/^Unknown client: .+$/, () => 'Este cliente já não existe.'],
   [/^The email (.+) is already registered$/, m => `O email ${m[1]} já tem conta.`],
   [/^Account not found: .+$/, () => 'Esta conta já não existe.'],
+  [/^The price per minute of .+ for .+ must be an amount of euros from 0 up to 2 decimal places\.$/,
+    () => 'O preço por minuto tem de ser um valor em euros, a partir de 0 e com até 2 casas decimais.'],
 ]
 
 export function inPortuguese(message: string): string {

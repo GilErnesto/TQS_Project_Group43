@@ -7,6 +7,7 @@ import { Accounts } from './Accounts'
 import { ClientDetail } from './ClientDetail'
 import { Clients } from './Clients'
 import { Fleet } from './Fleet'
+import { Refunds } from './Refunds'
 import { Tickets } from './Tickets'
 import { VehicleDetail } from './VehicleDetail'
 import { Zones } from './Zones'
@@ -19,6 +20,7 @@ export function AdminRoutes({ me }: { me: Account }) {
       <Route path="frota" element={<Fleet />} />
       <Route path="frota/:code" element={<VehicleDetail />} />
       <Route path="contas" element={<Accounts me={me} />} />
+      <Route path="reembolsos" element={<Refunds />} />
       <Route path="tickets" element={<Tickets />} />
       <Route path="zonas" element={<Zones />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
@@ -68,6 +70,7 @@ export function AdminHome() {
           <Link to="/admin" aria-current={onClients ? 'page' : undefined}>Clientes</Link>
           <NavLink to="/admin/frota">Frota</NavLink>
           <NavLink to="/admin/contas">Contas</NavLink>
+          <NavLink to="/admin/reembolsos">Reembolsos</NavLink>
           <Tab to="/admin/tickets" label="Tickets" waiting={overdue} words={['atrasado', 'atrasados']} />
           <Tab to="/admin/zonas" label="Zonas" waiting={alerts} words={['alerta aberto', 'alertas abertos']} />
         </nav>
