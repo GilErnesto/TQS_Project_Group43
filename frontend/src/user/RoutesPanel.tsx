@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { api, messageOf } from '../api/client'
 import type { AvailableVehicle, SuggestedRoute } from '../api/types'
 import type { Point } from '../map/motion'
+import { sameRoute, type ChosenRoute, type RouteKind } from './chosenRoute'
 import { distanceText, vehicleName } from './format'
 
-type Kind= 'scenic' | 'fastest'
 type Outcome= { key: string; routes: SuggestedRoute[] } | { key: string; error: string }
 
 interface Props {
@@ -12,7 +12,9 @@ interface Props {
   hubCode: string
   destination: Point | null
   picking: boolean
-  onDraw: (route: SuggestedRoute | null) => void
+  chosen: ChosenRoute | null
+  onChoose: (route: SuggestedRoute, kind: RouteKind) => void
+  onClear: () => void
   onPicking: (picking: boolean) => void
   onBack: () => void
 }
@@ -30,7 +32,7 @@ function around(degrees: number): number {
   return Number(degrees.toFixed(5))
 }
 
-function urlOf(kind: Kind, code: string, destination: Point | null): string | null {
+function urlOf(kind: RouteKind, code: string, destination: Point | null): string | null {
   const vehicle= `vehicleCode=${encodeURIComponent(code)}`
   if (kind === 'scenic') {
     return `/api/user/routes/scenic?${vehicle}`
@@ -38,17 +40,16 @@ function urlOf(kind: Kind, code: string, destination: Point | null): string | nu
   return destination ? `/api/user/routes/fastest?${vehicle}&lat=${around(destination.lat)}&lon=${around(destination.lon)}` : null
 }
 
-export function RoutesPanel({ vehicle, hubCode, destination, picking, onDraw, onPicking, onBack }: Props) {
-  const [kind, setKind]= useState<Kind>('scenic')
+export function RoutesPanel({ vehicle, hubCode, destination, picking, chosen, onChoose, onClear, onPicking,
+                              onBack }: Props) {
+  const [kind, setKind]= useState<RouteKind>(chosen?.kind ?? 'scenic')
   const [attempt, setAttempt]= useState(0)
   const [outcome, setOutcome]= useState<Outcome | null>(null)
-  const [pick, setPick]= useState({ key: '', index: 0 })
 
   const url= urlOf(kind, vehicle.code, destination)
   const key= `${attempt} ${url}`
   const current= outcome?.key === key ? outcome : null
   const routes= current && 'routes' in current ? current.routes : null
-  const chosen= pick.key === key ? pick.index : 0
 
   useEffect(() => {
     if (url === null) {
@@ -68,19 +69,11 @@ export function RoutesPanel({ vehicle, hubCode, destination, picking, onDraw, on
     }
   }, [url, key])
 
-  useEffect(() => {
-    onDraw(routes?.[chosen] ?? null)
-  }, [routes, chosen, onDraw])
-
-  function choose(index: number) {
-    setPick({ key, index })
-  }
-
   function retry() {
     setAttempt(count => count + 1)
   }
 
-  function changeKind(next: Kind) {
+  function changeKind(next: RouteKind) {
     setKind(next)
     onPicking(false)
   }
@@ -119,13 +112,30 @@ export function RoutesPanel({ vehicle, hubCode, destination, picking, onDraw, on
       )}
       {routes && routes.length === 0 && !picking && <p>{EMPTY[kind]}</p>}
       {routes && routes.length > 0 && !picking && (
-        <ul className="routes">
-          {routes.map((route, index) => (
-            <li key={`${route.endHubCode}-${index}`}>
-              <RouteChoice route={route} hubCode={hubCode} selected={index === chosen} onChoose={() => choose(index)} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <p className="muted">
+            {chosen
+              ? 'O percurso escolhido fica no mapa até o limpar.'
+              : 'Toque num percurso para o escolher e ver no mapa.'}
+          </p>
+          <ul className="routes">
+            {routes.map((route, index) => {
+              const selected= chosen !== null && sameRoute(chosen.route, route)
+              return (
+                <li key={`${route.endHubCode}-${index}`}>
+                  <RouteChoice route={route} hubCode={hubCode} selected={selected}
+                               onChoose={() => onChoose(route, kind)} />
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      {chosen && !picking && (
+        <div className="actions">
+          <button className="button primary" type="button" onClick={onBack}>Continuar com este percurso</button>
+          <button className="button quiet" type="button" onClick={onClear}>Limpar percurso</button>
+        </div>
       )}
     </section>
   )
@@ -177,7 +187,7 @@ function RouteChoice({ route, hubCode, selected, onChoose }: ChoiceProps) {
     <button className="route-choice" type="button" aria-pressed={selected} onClick={onChoose}>
       <span className="route-title">
         <strong>{route.endHubCode === hubCode ? 'Volta a este hub' : `Até ${route.endHubName}`}</strong>
-        {selected && <span className="route-on">No mapa</span>}
+        {selected && <span className="route-on">Escolhido</span>}
       </span>
       <span className="route-stats">
         <span><span className="muted">Distância</span> <b className="num">{distanceText(route.distanceMetres)}</b></span>

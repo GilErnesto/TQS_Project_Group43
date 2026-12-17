@@ -5,6 +5,7 @@ import type { HubOnMap, SuggestedRoute, Zone } from '../api/types'
 import { BaseLayers, FitPoints, FlyTo, KeepVisible } from '../map/MapParts'
 import type { Point } from '../map/motion'
 import { DestinationMarker, PickPoint, RouteLayer } from '../map/RouteLayer'
+import { hubLabel } from './format'
 import { pebbleSvg } from './pebbleSvg'
 
 export type { Point } from '../map/motion'
@@ -16,7 +17,7 @@ interface Props {
   me: Point | null
   vehicle: { code: string; position: Point } | null
   focus: { point: Point; at: number } | null
-  showZones: boolean
+  closeUp: boolean
   route: SuggestedRoute | null
   destination: Point | null
   picking: boolean
@@ -27,6 +28,7 @@ interface Props {
 
 const PORTUGAL: [number, number]= [39.6, -8.0]
 const ZONE_STYLE: L.PathOptions= { color: '#B81F33', weight: 3, dashArray: '10 6', fillColor: '#B81F33', fillOpacity: 0.04 }
+const ZONE_STYLE_CLOSE_UP: L.PathOptions= { ...ZONE_STYLE, weight: 1.5, opacity: 0.5 }
 
 function total(hub: HubOnMap): number {
   return hub.available.E_BIKE + hub.available.E_SCOOTER
@@ -54,7 +56,7 @@ function HubMarker({ hub, selected, onSelect }: { hub: HubOnMap; selected: boole
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   }), [count, selected, size])
-  const label= `${hub.name}: ${count === 1 ? '1 veículo disponível' : `${count} veículos disponíveis`}`
+  const label= hubLabel(hub)
 
   return (
     <Marker position={[hub.lat, hub.lon]} icon={icon} title={label} alt={label} keyboard
@@ -62,16 +64,16 @@ function HubMarker({ hub, selected, onSelect }: { hub: HubOnMap; selected: boole
   )
 }
 
-export function HubMap({ hubs, zones, selected, me, vehicle, focus, showZones, route, destination, picking, onPick,
+export function HubMap({ hubs, zones, selected, me, vehicle, focus, closeUp, route, destination, picking, onPick,
                         onSelect, onZoom }: Props) {
   return (
     <MapContainer className="map" center={PORTUGAL} zoom={7} zoomControl={false} attributionControl={false}>
       <BaseLayers />
       <ZoomWatcher onZoom={onZoom} />
-      <FitPoints points={hubs} />
+      <FitPoints points={hubs} skip={route !== null} />
       <FlyTo focus={focus} />
       <KeepVisible point={hubs.find(hub => hub.code === selected)} />
-      {showZones && zones.map(zone => <GeoJSON key={zone.id} data={zone.area} style={ZONE_STYLE} interactive={false} />)}
+      {zones.map(zone => <GeoJSON key={zone.id} data={zone.area} style={closeUp ? ZONE_STYLE_CLOSE_UP : ZONE_STYLE} interactive={false} />)}
       <PickPoint active={picking} onPick={onPick} />
       <RouteLayer route={route} />
       <DestinationMarker point={destination} />

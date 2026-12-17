@@ -1,5 +1,6 @@
 import { CircleMarker, Tooltip } from 'react-leaflet'
 import type { VehicleState } from '../api/types'
+import { stateName } from '../manager/labels'
 import type { Point } from './motion'
 
 export interface VehicleDot {
@@ -30,7 +31,7 @@ export function VehicleDots({ vehicles, onSelect }: { vehicles: VehicleDot[]; on
             }}
             eventHandlers={onSelect ? { click: () => onSelect(vehicle.code) } : undefined}
           >
-            <Tooltip direction="top" offset={[0, -6]}>{vehicle.code}</Tooltip>
+            <Tooltip direction="top" offset={[0, -6]}>{`${vehicle.code}, ${stateName[vehicle.state].toLowerCase()}`}</Tooltip>
           </CircleMarker>
         )
       })}

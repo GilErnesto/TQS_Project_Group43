@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,11 +93,27 @@ class BookingFlowIT {
     }
 
     private void holdEndedMinutesAgo(int minutes) {
+        holdEndedMinutesAgo(accountId, minutes);
+    }
+
+    private void holdEndedMinutesAgo(String account, int minutes) {
         jdbc.sql("""
                 UPDATE booking SET start_at = now() - make_interval(mins => ? + 20), hold_until = now() - make_interval(mins => ?)
                 WHERE account_id = ?""")
-                .params(minutes, minutes, UUID.fromString(accountId))
+                .params(minutes, minutes, UUID.fromString(account))
                 .update();
+    }
+
+    private List<String> bookingsOf(String account) {
+        return jdbc.sql("""
+                        SELECT v.code || ' ' || b.status FROM booking b JOIN vehicle v ON v.id = b.vehicle_id
+                        WHERE b.account_id = ?""")
+                .params(UUID.fromString(account)).query(String.class).list();
+    }
+
+    private int chargesOf(String account) {
+        return jdbc.sql("SELECT count(*) FROM charge WHERE account_id = ?")
+                .params(UUID.fromString(account)).query(Integer.class).single();
     }
 
     @Test
@@ -207,6 +224,89 @@ class BookingFlowIT {
 
         assertThat(bookingStatus()).isEqualTo("ACTIVE");
         assertThat(state(vehicle)).isEqualTo("RESERVED");
+    }
+
+    @Test
+    void anEndedHoldFreesTheVehicleForAnotherUserBeforeTheScheduledCheck() throws Exception {
+        // Testa: BR4, a reserva expirada não bloqueia outro utilizador até à próxima verificação.
+        // Como: a utilizadora reserva e a reserva termina há 1 minuto; outra utilizadora reserva o mesmo veículo sem correr a verificação.
+        // Espera: 201 para a outra utilizadora; a reserva da primeira fica EXPIRED com taxa NO_SHOW.
+        book(email, vehicle).andExpect(status().isCreated());
+        holdEndedMinutesAgo(1);
+        var other= fixtures.user();
+        fixtures.paymentMethod(other);
+
+        book(Fixtures.emailOf(other), vehicle).andExpect(status().isCreated());
+
+        assertThat(bookingStatus()).isEqualTo("EXPIRED");
+        assertThat(jdbc.sql("SELECT kind FROM charge WHERE account_id = ?")
+                .params(UUID.fromString(accountId)).query(String.class).single()).isEqualTo("NO_SHOW");
+    }
+
+    @Test
+    void bookingAVehicleLeavesTheEndedHoldsOfOtherVehiclesToTheScheduledCheck() throws Exception {
+        // Testa: reservar um veículo não expira as reservas acabadas de outros utilizadores noutros veículos.
+        // Como: terminaram há 1 minuto a reserva da utilizadora e a de um segundo utilizador, noutro veículo; uma
+        // terceira pessoa reserva o veículo da utilizadora.
+        // Espera: 201 e a da utilizadora EXPIRED; a do segundo continua ACTIVE, sem charge e com o veículo RESERVED,
+        // até correr a verificação.
+        var untouched= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
+        var second= fixtures.user();
+        fixtures.paymentMethod(second);
+        book(email, vehicle).andExpect(status().isCreated());
+        book(Fixtures.emailOf(second), untouched).andExpect(status().isCreated());
+        holdEndedMinutesAgo(1);
+        holdEndedMinutesAgo(second, 1);
+        var third= fixtures.user();
+        fixtures.paymentMethod(third);
+
+        book(Fixtures.emailOf(third), vehicle).andExpect(status().isCreated());
+
+        assertThat(bookingStatus()).isEqualTo("EXPIRED");
+        assertThat(bookingsOf(second)).containsExactly(untouched + " ACTIVE");
+        assertThat(chargesOf(second)).isZero();
+        assertThat(state(untouched)).isEqualTo("RESERVED");
+        bookings.expireEndedHolds();
+        assertThat(bookingsOf(second)).containsExactly(untouched + " EXPIRED");
+        assertThat(chargesOf(second)).isEqualTo(1);
+    }
+
+    @Test
+    void theUsersOwnEndedHoldOnAnotherVehicleAsksForTheFeeBeforeTheScheduledCheck() throws Exception {
+        // Testa: BR8, com a própria reserva acabada, a mensagem é a da cobrança e não a de já ter uma reserva ativa.
+        // Como: a reserva da utilizadora terminou há 1 minuto; ela reserva outro veículo sem correr a verificação.
+        // Espera: 409 a pedir o pagamento. O pedido recusado não grava nada: a taxa fica para a verificação.
+        var another= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
+        book(email, vehicle).andExpect(status().isCreated());
+        holdEndedMinutesAgo(1);
+
+        book(email, another)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("You have a charge to pay. Pay it before booking or starting a trip."));
+
+        assertThat(state(another)).isEqualTo("AVAILABLE");
+        assertThat(chargesOf(accountId)).isZero();
+        bookings.expireEndedHolds();
+        assertThat(bookingStatus()).isEqualTo("EXPIRED");
+        assertThat(chargesOf(accountId)).isEqualTo(1);
+    }
+
+    @Test
+    void withoutANoShowFeeTheUsersOwnEndedHoldDoesNotDelayTheNextBooking() throws Exception {
+        // Testa: com taxa de não comparência 0, a própria reserva acabada não impede uma nova.
+        // Como: cliente com taxa 0; a reserva da utilizadora terminou há 1 minuto; ela reserva outro veículo sem
+        // correr a verificação.
+        // Espera: 201; a reserva antiga fica EXPIRED, o veículo dela AVAILABLE e não há charge.
+        jdbc.sql("UPDATE rule_set SET no_show_fee = 0 WHERE client_id = ?").params(UUID.fromString(client)).update();
+        var another= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
+        book(email, vehicle).andExpect(status().isCreated());
+        holdEndedMinutesAgo(1);
+
+        book(email, another).andExpect(status().isCreated());
+
+        assertThat(bookingsOf(accountId)).containsExactlyInAnyOrder(vehicle + " EXPIRED", another + " ACTIVE");
+        assertThat(state(vehicle)).isEqualTo("AVAILABLE");
+        assertThat(chargesOf(accountId)).isZero();
     }
 
     @Test

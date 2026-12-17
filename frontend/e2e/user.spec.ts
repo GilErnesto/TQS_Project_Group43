@@ -1,9 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 
 const EMMA= { id: 'a1', name: 'Emma Clarke', email: 'emma@turista.pt', role: 'USER', clientId: null, status: 'ACTIVE' }
 const HUBS= [
-  { code: 'HUB-01', name: 'Largo da Feira', lat: 40.6405, lon: -8.6538, available: { E_BIKE: 2, E_SCOOTER: 1 } },
-  { code: 'HUB-02', name: 'Estação', lat: 40.6437, lon: -8.6406, available: { E_BIKE: 0, E_SCOOTER: 0 } },
+  { code: 'HUB-01', clientId: 'c1', name: 'Largo da Feira', lat: 40.6405, lon: -8.6538, available: { E_BIKE: 2, E_SCOOTER: 1 } },
+  { code: 'HUB-02', clientId: 'c1', name: 'Estação', lat: 40.6437, lon: -8.6406, available: { E_BIKE: 0, E_SCOOTER: 0 } },
 ]
 const ZONE= {
   id: 'z1',
@@ -46,6 +47,7 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
   let paymentMethod= !options.noPaymentMethod
   let tripReads= 0
   let tripEnded= false
+  let riding= options.onTrip ? 'EB-014' : null
   const charges: Record<string, unknown>[]= []
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request= route.request()
@@ -59,19 +61,32 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
       case 'POST /api/auth/login': return json(route, EMMA)
       case 'GET /api/user/hubs/map': return json(route, HUBS)
       case 'GET /api/user/recurring-bookings': return json(route, [])
-      case 'GET /api/user/zones': return json(route, [ZONE])
+      case 'GET /api/user/zones': {
+        const clientId= new URL(request.url()).searchParams.get('clientId')
+        return json(route, clientId && clientId !== ZONE.clientId ? [] : [ZONE])
+      }
       case 'GET /api/user/trips/current': {
-        if (!options.onTrip || tripEnded) {
+        if (!riding || tripEnded) {
           return json(route, { message: 'You have no trip in progress.' }, 404)
         }
         tripReads+= 1
         return json(route, {
-          id: 't1', vehicleCode: 'EB-014', status: 'ACTIVE', startHubCode: 'HUB-01',
+          id: 't1', vehicleCode: riding, status: 'ACTIVE', startHubCode: 'HUB-01',
           startedAt: new Date(Date.now() - 12 * 60_000).toISOString(), endHubCode: null, endedAt: null,
           billedMinutes: null, overtimeMinutes: null, pricePerMinute: null, overtimeRatePerMinute: null,
           normalAmount: null, overtimeAmount: null, finalAmount: null,
           vehiclePosition: { lat: 40.6418 + tripReads * 0.0004, lon: -8.6490 },
         })
+      }
+      case 'POST /api/user/trips': {
+        riding= request.postDataJSON().vehicleCode
+        booking= null
+        return json(route, {
+          id: 't1', vehicleCode: riding, status: 'ACTIVE', startHubCode: request.postDataJSON().hubCode,
+          startedAt: new Date().toISOString(), endHubCode: null, endedAt: null, billedMinutes: null,
+          overtimeMinutes: null, pricePerMinute: null, overtimeRatePerMinute: null, normalAmount: null,
+          overtimeAmount: null, finalAmount: null, vehiclePosition: { lat: 40.6421, lon: -8.6479 },
+        }, 201)
       }
       case 'POST /api/user/trips/current/end': {
         tripEnded= true
@@ -152,13 +167,22 @@ async function signIn(page: Page, shot?: string) {
   await page.getByRole('button', { name: 'Entrar' }).click()
 }
 
+test('has no serious accessibility violations on the home screen', async ({ page }) => {
+  await fakeBackend(page)
+  await signIn(page)
+  await expect(page.locator('main.user-home')).toBeVisible()
+  const results= await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+  const serious= results.violations.filter(violation => violation.impact === 'serious' || violation.impact === 'critical')
+  expect(serious.flatMap(violation => violation.nodes.map(node => `${violation.id} [${violation.impact}] ${String(node.target[0])}`)), 'serious or critical accessibility violations').toEqual([])
+})
+
 test('a rider signs in, opens a hub, sees the batteries and books a bike', async ({ page }, info) => {
   await fakeBackend(page)
   await signIn(page, `${SHOTS}/${info.project.name}-1-login.png`)
 
-  const hub= page.getByTitle('Largo da Feira: 3 veículos disponíveis')
+  const hub= page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)')
   await expect(hub).toBeVisible()
-  await expect(page.getByTitle('Estação: 0 veículos disponíveis')).toBeVisible()
+  await expect(page.getByTitle('Estação: 0 veículos disponíveis (0 bicicletas, 0 trotinetes)')).toBeVisible()
   await page.waitForTimeout(800)
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-2-map.png` })
   await noSidewaysScroll(page)
@@ -191,7 +215,7 @@ test('an empty hub points to the nearest hub with vehicles', async ({ page }, in
   await fakeBackend(page)
   await signIn(page)
 
-  await page.getByTitle('Estação: 0 veículos disponíveis').click()
+  await page.getByTitle('Estação: 0 veículos disponíveis (0 bicicletas, 0 trotinetes)').click()
   await expect(page.getByText('Não há veículos disponíveis neste hub agora.')).toBeVisible()
   const nearby= page.locator('.hub-panel').getByRole('button', { name: /Largo da Feira/ })
   await expect(nearby).toContainText('1,2 km, 3 veículos')
@@ -204,11 +228,11 @@ test('an empty hub points to the nearest hub with vehicles', async ({ page }, in
   await expect(page.getByRole('listitem').filter({ hasText: 'EB-001' })).toBeVisible()
 })
 
-test('zooming out shows the zone line and its legend', async ({ page }, info) => {
+test('the zone line and its legend show at any zoom', async ({ page }, info) => {
   await fakeBackend(page)
   await signIn(page)
-  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis')).toBeVisible()
-  await expect(page.getByText('Circule dentro da linha vermelha')).toBeHidden()
+  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)')).toBeVisible()
+  await expect(page.getByText('Circule dentro da linha vermelha')).toBeVisible()
 
   for (let i= 0; i < 3; i++) {
     await page.getByTitle('Afastar').click()
@@ -273,14 +297,14 @@ test('the role switch fills a demo account and signs in with it', async ({ page 
   const login= page.waitForRequest(request => request.url().endsWith('/api/auth/login'))
   await page.getByRole('button', { name: 'Entrar' }).click()
   expect((await login).postDataJSON()).toEqual({ email: 'utilizador@demo.penedomove.pt', password: 'penedomove-demo' })
-  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis')).toBeVisible()
+  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)')).toBeVisible()
 })
 
 test('booking without a payment method asks for one in a dialog, then books', async ({ page }, info) => {
   await fakeBackend(page, { noPaymentMethod: true })
   await signIn(page)
 
-  await page.getByTitle('Largo da Feira: 3 veículos disponíveis').click()
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)').click()
   const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
   await bike.getByRole('button', { name: 'Reservar' }).click()
   await bike.getByRole('button', { name: 'Confirmar reserva' }).click()
@@ -359,14 +383,16 @@ test('a rider sees the scenic routes of a bike on the map, then marks a destinat
   await fakeBackend(page, { asked })
   await signIn(page)
 
-  await page.getByTitle('Largo da Feira: 3 veículos disponíveis').click()
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)').click()
   const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
   await bike.getByRole('button', { name: 'Ver percursos' }).click()
 
   const panel= page.getByRole('region', { name: 'Percursos' })
-  await expect(panel.getByRole('button', { name: /Até Estação/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(panel.getByText('Passa por Jardim do Rossio.')).toBeVisible()
-  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(3)
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1)
+  await panel.getByRole('button', { name: /Até Estação/ }).click()
+  await expect(panel.getByRole('button', { name: /Até Estação/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(4)
   expect(asked[0]).toBe('?vehicleCode=EB-001')
   await page.waitForTimeout(800)
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-r1-scenic.png` })
@@ -389,9 +415,55 @@ test('a rider sees the scenic routes of a bike on the map, then marks a destinat
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-r2-fastest.png` })
   await noSidewaysScroll(page)
 
+  await panel.getByRole('button', { name: /Até Estação/ }).click()
   await panel.getByRole('button', { name: 'Voltar aos veículos' }).click()
   await expect(page.getByRole('heading', { name: 'Largo da Feira' })).toBeVisible()
-  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(0)
+  await expect(page.getByText('Destino', { exact: true })).toBeVisible()
+  await bike.getByRole('button', { name: 'Limpar percurso' }).click()
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1)
+})
+
+test('the chosen route stays on the map from the moment it is chosen until it is cleared', async ({ page }, info) => {
+  await fakeBackend(page)
+  await signIn(page)
+
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)').click()
+  const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
+  await bike.getByRole('button', { name: 'Ver percursos' }).click()
+  const panel= page.getByRole('region', { name: 'Percursos' })
+  await panel.getByRole('button', { name: /Volta a este hub/ }).click()
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r3-chosen.png` })
+  await panel.getByRole('button', { name: 'Continuar com este percurso' }).click()
+
+  const line= page.locator('.leaflet-overlay-pane path[stroke="#2B3A42"][fill="none"]')
+  await expect(line).toHaveCount(1)
+  await expect(bike).toContainText('Volta ao hub de partida, 4,2 km')
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r4-hub-with-route.png` })
+  await noSidewaysScroll(page)
+  await page.getByRole('button', { name: 'Fechar' }).click()
+  await expect(line).toHaveCount(1)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r5-map-with-route.png` })
+  await noSidewaysScroll(page)
+  await page.getByRole('button', { name: 'Reservar ou usar agora' }).click()
+  await bike.getByRole('button', { name: 'Reservar' }).click()
+  await bike.getByRole('button', { name: 'Confirmar reserva' }).click()
+  const card= page.getByRole('region', { name: 'Percurso escolhido' })
+  await expect(card).toContainText('Volta ao hub de partida, 4,2 km')
+  await expect(line).toHaveCount(1)
+
+  await page.getByRole('button', { name: 'Começar viagem' }).click()
+  await expect(page.getByRole('heading', { name: 'Em viagem com EB-001' })).toBeVisible()
+  await expect(page.getByText('O seu veículo EB-001')).toBeVisible()
+  await expect(line).toHaveCount(1)
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r6-trip-route.png` })
+  await noSidewaysScroll(page)
+
+  await card.getByRole('button', { name: 'Limpar percurso' }).click()
+  await expect(card).toBeHidden()
+  await expect(line).toHaveCount(0)
 })
 
 test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {

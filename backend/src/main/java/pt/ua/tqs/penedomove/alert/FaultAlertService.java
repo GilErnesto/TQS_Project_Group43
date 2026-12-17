@@ -8,6 +8,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.maintenance.Severity;
+import pt.ua.tqs.penedomove.maintenance.TicketOpened;
 import pt.ua.tqs.penedomove.vehicle.VehicleFaulted;
 
 @Service
@@ -31,6 +32,13 @@ class FaultAlertService {
                 fault.readingAt(),
                 AlertStatus.OPEN,
                 null));
+    }
+
+    @EventListener
+    void onTicketOpened(TicketOpened opened) {
+        repository.findOpenByVehicle(opened.vehicleId()).forEach(alert -> repository.replace(new FaultAlert(
+                alert.id(), alert.vehicleId(), alert.hubId(), alert.faultCode(), alert.readingAt(),
+                AlertStatus.TICKETED, opened.ticketId())));
     }
 
     List<FaultAlert> openAlerts() {

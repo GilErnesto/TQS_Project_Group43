@@ -114,6 +114,25 @@ class SchemaIT {
     }
 
     @Test
+    void readingsOfATripAreFoundThroughAPartialIndex() {
+        // Testa: que desligar as leituras de uma viagem, no fim dela, não precisa de ler a tabela toda.
+        // Como: lê no catálogo do PostgreSQL a coluna e a condição do índice telemetry_reading_trip_idx.
+        // Espera: o índice existe sobre trip_id e é parcial, só com as leituras que têm viagem.
+        var index= jdbc.sql("""
+                SELECT pg_get_indexdef(i.indexrelid, 1, true) AS indexed, i.indnatts AS columns,
+                       pg_get_expr(i.indpred, i.indrelid) AS predicate
+                FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+                WHERE c.relname = 'telemetry_reading_trip_idx' AND i.indrelid = 'telemetry_reading'::regclass""")
+                .query().listOfRows();
+
+        assertThat(index).singleElement().satisfies(row -> {
+            assertThat(row.get("indexed")).isEqualTo("trip_id");
+            assertThat(((Number) row.get("columns")).intValue()).isEqualTo(1);
+            assertThat(row.get("predicate")).isEqualTo("(trip_id IS NOT NULL)");
+        });
+    }
+
+    @Test
     void noShowChargeNeedsTheBookingItComesFrom() {
         // Testa: que uma cobrança de no-show não pode ser criada sem referência à reserva de origem.
         // Como: cria uma conta e tenta inserir com JdbcClient uma cobrança NO_SHOW de 4,00 euros, pendente.

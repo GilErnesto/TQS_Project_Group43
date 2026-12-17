@@ -37,6 +37,7 @@ services:
       PENEDOMOVE_ADMIN_EMAIL: ${PENEDOMOVE_ADMIN_EMAIL:-}
       PENEDOMOVE_ADMIN_PASSWORD: ${PENEDOMOVE_ADMIN_PASSWORD:-}
       PENEDOMOVE_MAIL_LINK_BASE_URL: ${PENEDOMOVE_MAIL_LINK_BASE_URL:-http://localhost:5173}
+      PENEDOMOVE_METRICS_PASSWORD: ${PENEDOMOVE_METRICS_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy
@@ -57,9 +58,9 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "5173:80"
+      - "5173:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost/ >/dev/null"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ >/dev/null"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -68,9 +69,48 @@ services:
     build: ./simulator
     environment:
       MQTT_HOST: mqtt
+      VEHICLE_COUNT: ${VEHICLE_COUNT:-50}
+      SCENARIO: ${SCENARIO:-demo}
+      API_URL: http://backend:8080
     depends_on:
       mqtt:
         condition: service_healthy
+      backend:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["observability"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    secrets:
+      - metrics_password
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: ["observability"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    ports:
+      - "127.0.0.1:3000:3000"
 
 volumes:
   db-data:
+
+secrets:
+  metrics_password:
+    environment: PENEDOMOVE_METRICS_PASSWORD

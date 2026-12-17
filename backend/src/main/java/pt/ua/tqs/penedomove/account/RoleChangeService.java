@@ -25,18 +25,22 @@ class RoleChangeService {
     @Transactional
     Account changeRole(String accountId, Role newRole, String author) {
         var account= repository.findById(accountId).orElseThrow(() -> new AccountNotFoundException(accountId));
+        if (account.email().equals(author)) {
+            throw new SelfRoleChangeException();
+        }
         if (account.role() == newRole) {
             return account;
         }
         if (newRole == Role.CLIENT_MANAGER && account.clientId() == null) {
             throw new InvalidStaffAccountException("A client manager must be linked to a client");
         }
-        var updated= new Account(account.id(), account.name(), account.email(), account.passwordHash(), newRole, account.clientId(), account.status());
+        var clientId= newRole == Role.CLIENT_MANAGER ? account.clientId() : null;
+        var updated= new Account(account.id(), account.name(), account.email(), account.passwordHash(), newRole, clientId, account.status());
         repository.replace(updated);
         var change= new RoleChange(accountId, account.role(), newRole, author, clock.instant());
         log.record(change);
         LOG.info("Role change account={} from={} to={} by={} at={}",
-                accountId, change.from(), change.to(), author, change.at());
+                account.id(), change.from(), change.to(), author, change.at());
         return updated;
     }
 

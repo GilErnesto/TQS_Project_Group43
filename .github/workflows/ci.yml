@@ -127,6 +127,10 @@ jobs:
     needs: [build, simulator]
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    # One import at a time: when several merges land together, only the newest waiting one is sent.
+    concurrency:
+      group: xray-import
+      cancel-in-progress: false
     env:
       XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
       XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
@@ -168,7 +172,7 @@ jobs:
           token=$(curl -sSf -H "Content-Type: application/json" -X POST \
             --data "{\"client_id\":\"$XRAY_CLIENT_ID\",\"client_secret\":\"$XRAY_CLIENT_SECRET\"}" \
             https://xray.cloud.getxray.app/api/v2/authenticate | tr -d '"')
-          curl -sSf -H "Content-Type: text/xml" -H "Authorization: Bearer $token" \
+          curl -sS --fail-with-body -H "Content-Type: text/xml" -H "Authorization: Bearer $token" \
             --data-binary @junit.xml \
             "https://xray.cloud.getxray.app/api/v2/import/execution/junit?projectKey=SCRUM"
 

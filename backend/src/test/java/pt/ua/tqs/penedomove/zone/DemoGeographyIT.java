@@ -64,33 +64,30 @@ class DemoGeographyIT {
     }
 
     @Test
-    void sixParkedDemoVehiclesStartAtTheThreeNewHubs() {
-        // Testa: os veículos que o simulador estaciona nos hubs novos já começam lá.
-        // Como: base de dados real; lê o hub de EB-010, EB-014, EB-018, EB-022, EB-026 e EB-030.
-        // Espera: dois veículos em cada um de HUB-03, HUB-04 e HUB-05.
-        var placed= jdbc.sql("""
-                SELECT v.code || ' ' || h.code FROM vehicle v JOIN hub h ON h.id = v.hub_id
-                WHERE v.code IN ('EB-010', 'EB-014', 'EB-018', 'EB-022', 'EB-026', 'EB-030') ORDER BY v.code
+    void fiftyDemoVehiclesAreSpreadTenPerHub() {
+        // Testa: os 50 veículos demo estão repartidos igualmente pelos cinco hubs demo.
+        // Como: base de dados real com as migrações; conta os veículos EB-001 a EB-050 por hub.
+        // Espera: dez veículos em cada um de HUB-01 a HUB-05.
+        var perHub= jdbc.sql("""
+                SELECT h.code || ' ' || count(*) FROM vehicle v JOIN hub h ON h.id = v.hub_id
+                WHERE v.code IN (SELECT 'EB-' || lpad(n::text, 3, '0') FROM generate_series(1, 50) AS n)
+                GROUP BY h.code ORDER BY h.code
                 """).query(String.class).list();
 
-        assertThat(placed).containsExactly("EB-010 HUB-03", "EB-014 HUB-03", "EB-018 HUB-04",
-                "EB-022 HUB-04", "EB-026 HUB-05", "EB-030 HUB-05");
+        assertThat(perHub).containsExactly("HUB-01 10", "HUB-02 10", "HUB-03 10", "HUB-04 10", "HUB-05 10");
     }
 
     @Test
-    void everyFourthDemoVehicleStartsAtTheSecondHub() {
-        // Testa: os veículos que o simulador estaciona no HUB-02 já começam lá.
-        // Como: base de dados real; conta os veículos demo EB-004, EB-008, ... e o hub de cada um.
-        // Espera: os 12 veículos múltiplos de 4 estão no HUB-02; o EB-001 continua no HUB-01.
-        var atSecond= jdbc.sql("""
-                SELECT count(*) FROM vehicle v JOIN hub h ON h.id = v.hub_id
-                WHERE h.code = 'HUB-02' AND v.code IN (
-                    SELECT 'EB-' || lpad(n::text, 3, '0') FROM generate_series(4, 48, 4) AS n)
-                """).query(Integer.class).single();
-        var first= jdbc.sql("SELECT h.code FROM vehicle v JOIN hub h ON h.id = v.hub_id WHERE v.code = 'EB-001'")
-                .query(String.class).single();
+    void eachDemoVehicleIsAtTheHubOfItsNumber() {
+        // Testa: o simulador e a base de dados concordam no hub de cada veículo demo (número menos um, módulo cinco).
+        // Como: base de dados real; lê o hub de seis veículos em pontos diferentes da sequência.
+        // Espera: EB-001 no HUB-01, EB-002 no HUB-02, até EB-005 no HUB-05, EB-006 outra vez no HUB-01 e EB-050 no HUB-05.
+        var placed= jdbc.sql("""
+                SELECT v.code || ' ' || h.code FROM vehicle v JOIN hub h ON h.id = v.hub_id
+                WHERE v.code IN ('EB-001', 'EB-002', 'EB-003', 'EB-004', 'EB-005', 'EB-006', 'EB-050') ORDER BY v.code
+                """).query(String.class).list();
 
-        assertThat(atSecond).isEqualTo(12);
-        assertThat(first).isEqualTo("HUB-01");
+        assertThat(placed).containsExactly("EB-001 HUB-01", "EB-002 HUB-02", "EB-003 HUB-03", "EB-004 HUB-04",
+                "EB-005 HUB-05", "EB-006 HUB-01", "EB-050 HUB-05");
     }
 }

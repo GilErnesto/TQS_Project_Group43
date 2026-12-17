@@ -2,6 +2,7 @@ package pt.ua.tqs.penedomove.account;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
@@ -44,11 +45,17 @@ class JpaAccountRepository implements AccountRepository {
     @Override
     @Transactional
     public boolean add(Account account) {
+        return add(account, null);
+    }
+
+    @Override
+    @Transactional
+    public boolean add(Account account, Instant termsAcceptedAt) {
         if (accounts.existsByEmail(account.email())) {
             return false;
         }
         try {
-            entityManager.persist(AccountEntity.of(account));
+            entityManager.persist(AccountEntity.of(account, termsAcceptedAt));
             entityManager.flush();
             return true;
         } catch (PersistenceException e) {

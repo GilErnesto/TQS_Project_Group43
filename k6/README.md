@@ -15,17 +15,17 @@ A booking refused because another user took the vehicle first (409) is the expec
 
 Start the stack (`docker compose up -d db mqtt backend`). The admin account is the one in `.env` (`PENEDOMOVE_ADMIN_EMAIL`, `PENEDOMOVE_ADMIN_PASSWORD`). Use a disposable database: every run leaves accounts behind.
 
-SLO4 and SLO1 need the simulator running, so vehicles are available (`docker compose up -d simulator`):
+SLO4 and SLO1 need the simulator running, so vehicles are available. Start it as telemetry only, so its trips do not compete with the load (`SCENARIO=normal docker compose up -d simulator`):
 
 ```
 docker run --rm --network host -v "$PWD/k6:/scripts:ro" grafana/k6 run /scripts/search.js
 docker run --rm --network host -v "$PWD/k6:/scripts:ro" grafana/k6 run /scripts/booking.js
 ```
 
-SLO2 needs the simulator at 50 vehicles. The compose file starts it with 10, so start it by hand:
+SLO2 needs the simulator at 50 vehicles in the `normal` scenario (the compose file starts the `demo` scenario unless `SCENARIO` is set):
 
 ```
-docker compose run -d --no-deps -e VEHICLE_COUNT=50 simulator
+SCENARIO=normal VEHICLE_COUNT=50 docker compose up -d --no-deps simulator
 docker run --rm --network host -v "$PWD/k6:/scripts:ro" -e DURATION=60s -e ADMIN_EMAIL=... -e ADMIN_PASSWORD=... grafana/k6 run /scripts/telemetry-lag.js
 ```
 
@@ -54,13 +54,24 @@ ADMIN_EMAIL=... ADMIN_PASSWORD=... python zone_exit_check.py
 - `telemetry-lag.js`: the backend stores the timestamp of the reading as the vehicle's last reading. The script polls the fleet every 100 ms and, when that timestamp changes, takes the current time minus it. The simulator stamps whole seconds and the poll adds up to 100 ms, so the result is an upper bound: the real lag is smaller.
 - `zone_exit_check.py`: the alert time is its `raisedAt` minus its `readingAt` (the timestamp of the exit reading, in milliseconds). The script also checks that the alert closes when the vehicle comes back. A missing alert counts as a failure. Run it on a fresh stack: it needs the vehicle to start `AVAILABLE`.
 
+## In the CI
+
+The `performance` job of `.github/workflows/quality.yml` runs the four checks on every push to `main` and `dev` (not on pull requests), on a fresh stack made only for the job. The order matters:
+
+1. The stack starts without the simulator, and the images built for the job are scanned with Trivy.
+2. SLO3 runs first, because it plays the simulator itself.
+3. The simulator starts with 50 vehicles in the `normal` scenario and the job waits 30 seconds.
+4. SLO2, SLO4 and SLO1 run one after the other.
+
+The k6 summaries are saved as the artifact `k6-summary`. A threshold that is crossed fails the job.
+
 ## Last result
 
-2026-12-12, local Docker stack:
+2026-12-16, local Docker stack, in the order the CI uses:
 
 | Script | Result | Limit |
 |---|---|---|
-| `search.js` (50 users, 1 min) | p95 19 ms, 0% errors, 3000 searches | 300 ms |
-| `booking.js` (50 users, 1 min) | p95 30 ms, 0% errors, 2575 bookings, 325 refused (vehicle taken) | 500 ms |
-| `telemetry-lag.js` (50 vehicles, 1 min) | p95 1.19 s, 10 readings per second | 5 s |
-| `zone_exit_check.py` (20 exits) | p95 25 ms, max 26 ms | 10 s |
+| `search.js` (50 users, 1 min) | p95 9 ms, 0% errors | 300 ms |
+| `booking.js` (50 users, 1 min) | p95 23 ms, 0% errors | 500 ms |
+| `telemetry-lag.js` (50 vehicles, 1 min) | p95 0.95 s, 10 readings per second | 5 s |
+| `zone_exit_check.py` (20 exits) | p95 23 ms, max 29 ms | 10 s |

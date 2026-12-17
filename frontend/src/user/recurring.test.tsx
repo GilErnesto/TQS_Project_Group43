@@ -6,8 +6,8 @@ import { fakeServer } from '../test/http'
 import { RecurringPanel } from './RecurringPanel'
 
 const HUBS= [
-  { code: 'HUB-01', name: 'Vila Pouca de Aguiar', lat: 41.5, lon: -7.6, available: { E_BIKE: 3, E_SCOOTER: 0 } },
-  { code: 'HUB-02', name: 'Pedras Salgadas', lat: 41.54, lon: -7.6, available: { E_BIKE: 1, E_SCOOTER: 1 } },
+  { code: 'HUB-01', clientId: 'c1', name: 'Vila Pouca de Aguiar', lat: 41.5, lon: -7.6, available: { E_BIKE: 3, E_SCOOTER: 0 } },
+  { code: 'HUB-02', clientId: 'c1', name: 'Pedras Salgadas', lat: 41.54, lon: -7.6, available: { E_BIKE: 1, E_SCOOTER: 1 } },
 ]
 
 const ACTIVE: RecurringBooking= {

@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,6 +29,7 @@ import pt.ua.tqs.penedomove.vehicle.VehicleType;
 import pt.ua.tqs.penedomove.organisation.Client;
 import pt.ua.tqs.penedomove.organisation.ClientRepository;
 import pt.ua.tqs.penedomove.organisation.ClientType;
+import pt.ua.tqs.penedomove.resident.ResidentService;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,6 +50,9 @@ class ClientBackofficeFlowIT {
     @Autowired
     private ClientRepository clients;
 
+    @Autowired
+    private ResidentService residents;
+
     private String org(String name) {
         var id= UUID.randomUUID().toString();
         clients.add(new Client(id, name, ClientType.MUNICIPALITY));
@@ -56,8 +61,12 @@ class ClientBackofficeFlowIT {
 
     private Account account(String email, Role role, String clientId) {
         var account= new Account(
-                UUID.randomUUID().toString(), email, email, encoder.encode("correct-horse"), role, clientId, AccountStatus.ACTIVE);
+                UUID.randomUUID().toString(), email, email, encoder.encode("correct-horse"), role,
+                role == Role.CLIENT_MANAGER ? clientId : null, AccountStatus.ACTIVE);
         accounts.add(account);
+        if (role == Role.USER && clientId != null) {
+            residents.approve(clientId, residents.request(account.id(), clientId).id());
+        }
         return account;
     }
 
@@ -114,6 +123,25 @@ class ClientBackofficeFlowIT {
         mvc.perform(get("/api/client/vehicles/FD-1").session(session)).andExpect(status().isNotFound());
         mvc.perform(get("/api/client/vehicles/nope").session(session)).andExpect(status().isNotFound());
         mvc.perform(get("/api/client/users/" + other.id()).session(session)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aFormerManagerIsNoLongerListedAmongTheUsersOfTheOrganisation() throws Exception {
+        // Testa: que um antigo gestor deixa de aparecer nos utilizadores da organização depois de perder o papel.
+        // Como: cria os gestores Carlos e Ana de A e um administrador; o administrador tira a Carlos o papel de gestor e Ana pede a lista.
+        // Espera: a alteração dá 200 e a lista de utilizadores de Ana contém só o email de Ana.
+        var orgA= org("Org F");
+        var carlos= account("carlos@org-f.test", Role.CLIENT_MANAGER, orgA);
+        account("ana@org-f.test", Role.CLIENT_MANAGER, orgA);
+        account("admin@org-f.test", Role.ADMIN, null);
+        var admin= login("admin@org-f.test");
+
+        mvc.perform(put("/api/admin/accounts/" + carlos.id() + "/role").session(admin).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"TECHNICIAN\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/client/users").session(login("ana@org-f.test")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].email", containsInAnyOrder("ana@org-f.test")));
     }
 
     @Test

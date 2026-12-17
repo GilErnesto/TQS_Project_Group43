@@ -14,6 +14,11 @@ def percentile(values, pct):
     return ordered[rank - 1]
 
 
+def ready_for_trip(row, vehicle, hub):
+    return (row["code"] == vehicle and row["state"] == "AVAILABLE" and row["hubCode"] == hub
+            and row["lastReadingAt"] is not None)
+
+
 def within_limit(latencies, limit_seconds, pct=95):
     measured= percentile(latencies, pct)
     return measured < limit_seconds, measured

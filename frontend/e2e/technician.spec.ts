@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 
 const SOFIA= { id: 's1', name: 'Sofia Costa', email: 'sofia@penedomove.pt', role: 'TECHNICIAN', clientId: null, status: 'ACTIVE' }
 const SHOTS= process.env.SHOTS ?? 'test-results/shots'
@@ -74,6 +75,15 @@ async function signIn(page: Page) {
   await page.getByRole('button', { name: 'Entrar' }).click()
   await expect(page).toHaveURL(/\/tecnico$/)
 }
+
+test('has no serious accessibility violations on the home screen', async ({ page }) => {
+  await fakeBackend(page)
+  await signIn(page)
+  await expect(page.getByRole('main')).toBeVisible()
+  const results= await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+  const serious= results.violations.filter(violation => violation.impact === 'serious' || violation.impact === 'critical')
+  expect(serious.flatMap(violation => violation.nodes.map(node => `${violation.id} [${violation.impact}] ${String(node.target[0])}`)), 'serious or critical accessibility violations').toEqual([])
+})
 
 test('a technician sees the faults on the map, opens a ticket from an alert and closes her own', async ({ page }, info) => {
   await fakeBackend(page)

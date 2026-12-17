@@ -5,8 +5,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
@@ -111,6 +114,9 @@ public class BookingService {
         try {
             bookings.add(booking);
         } catch (DuplicateKeyException e) {
+            if (e.getMessage() != null && e.getMessage().contains("booking_active_vehicle_idx")) {
+                throw BookingException.conflict("The vehicle is not available. Someone else may have just booked it.");
+            }
             throw BookingException.conflict("You already have an active booking or trip.");
         }
         return booking;
@@ -118,13 +124,16 @@ public class BookingService {
 
     /**
      * Checks that the user may take the vehicle now, by booking it or by starting an immediate use (US8.3), and
-     * locks the vehicle row until the end of the caller's transaction.
+     * locks the vehicle row until the end of the caller's transaction. An ended hold on the vehicle, or of the user,
+     * is expired first, without waiting for the scheduled check.
      */
     Eligible eligible(String email, String vehicleCode) {
         if (vehicleCode == null || vehicleCode.isBlank()) {
             throw BookingException.invalid("The vehicle code is required.");
         }
+        var code= vehicleCode.strip().toUpperCase(Locale.ROOT);
         var account= accountOf(email);
+        expireEndedHoldsFor(account, code);
         requireNoDebt(account);
         if (!paymentMethods.hasValidPaymentMethod(account.id())) {
             throw BookingException.conflict("Add a payment method before booking a vehicle.");
@@ -132,7 +141,7 @@ public class BookingService {
         if (bookings.activeOf(account.id()).isPresent() || bookings.hasActiveTrip(account.id())) {
             throw BookingException.conflict("You already have an active booking or trip.");
         }
-        var vehicle= vehicles.lock(vehicleCode.strip())
+        var vehicle= vehicles.lock(code)
                 .orElseThrow(() -> BookingException.notFound("Vehicle not found."));
         var profile= profileFor(account, vehicle);
         requireBookable(vehicle, profile);
@@ -204,10 +213,26 @@ public class BookingService {
             var now= clock.instant();
             bookings.close(booking.id(), BookingStatus.CANCELLED, now);
             notifications.add(booking.accountId(), CANCELLED,
-                    "A sua reserva do veículo %s foi cancelada porque o veículo precisa de manutenção. Não lhe foi cobrado nada."
+                    "A sua reserva do veículo %s foi cancelada porque o veículo deixou de estar disponível. Não lhe foi cobrado nada."
                             .formatted(booking.vehicleCode()),
                     now);
         });
+    }
+
+    /**
+     * Expires the hold on the vehicle and the user's own one, if they have ended. The holds of other users on other
+     * vehicles are left to {@link BookingScheduler}. They are taken in the order of
+     * {@link BookingRepository#holdEndedBy}, so that requests and the scheduled check lock the vehicles in the same
+     * order and cannot deadlock.
+     */
+    private void expireEndedHoldsFor(Account account, String vehicleCode) {
+        var now= clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Stream.of(bookings.activeForVehicle(vehicleCode), bookings.activeOf(account.id()))
+                .flatMap(Optional::stream)
+                .filter(booking -> !booking.holdUntil().isAfter(now))
+                .distinct()
+                .sorted(Comparator.comparing(Booking::holdUntil).thenComparing(Booking::id))
+                .forEach(booking -> expire(booking, now));
     }
 
     private boolean expire(Booking due, Instant now) {

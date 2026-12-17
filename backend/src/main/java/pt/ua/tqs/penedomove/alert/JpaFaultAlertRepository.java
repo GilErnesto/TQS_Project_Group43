@@ -32,6 +32,11 @@ class JpaFaultAlertRepository implements FaultAlertRepository {
     }
 
     @Override
+    public List<FaultAlert> findOpenByVehicle(String vehicleId) {
+        return findByStatus(AlertStatus.OPEN).stream().filter(alert -> alert.vehicleId().equals(vehicleId)).toList();
+    }
+
+    @Override
     @Transactional
     public void add(FaultAlert alert) {
         entityManager.persist(toEntity(alert));

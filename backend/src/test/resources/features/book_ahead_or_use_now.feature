@@ -41,6 +41,12 @@ Feature: Book a vehicle in advance or use one now
     When I start using the e-bike at "Ribeira" without a booking
     Then the e-bike from "Ribeira" is in use
 
+  @BR6
+  Scenario: A booking for later cannot start before its start time
+    Given I have booked the e-bike at "Ribeira" for 2 hours from now
+    When I start my trip at "Ribeira"
+    Then the trip is refused with the message "Your booking has not started yet."
+
   @BR7
   Scenario: With a booking I cannot use another vehicle at the same time
     Given I have booked the e-bike at "Ribeira" for 2 hours from now
