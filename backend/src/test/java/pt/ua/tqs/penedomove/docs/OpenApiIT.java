@@ -131,6 +131,18 @@ class OpenApiIT {
     }
 
     @Test
+    void theRefundAndTheRevenueListTheirOwnErrors() {
+        // Testa: os erros próprios do reembolso (US4.4) e da receita mensal (US8.7).
+        // Como: lê as respostas do POST do reembolso e do GET da receita.
+        // Espera: 404 e 409 no reembolso, e o 400 do mês inválido na receita.
+        assertThat(errorsOf("post", "/api/admin/charges/{id}/refund")).containsExactly("401", "403", "404", "409");
+        assertThat(reason("post", "/api/admin/charges/{id}/refund", "404")).isEqualTo("The charge does not exist.");
+        assertThat(errorsOf("get", "/api/client/revenue")).containsExactly("400", "401", "403");
+        assertThat(reason("get", "/api/client/revenue", "400"))
+                .isEqualTo("The month is not a valid month in the format yyyy-MM.");
+    }
+
+    @Test
     void severalReasonsForTheSameErrorBecomeAList() {
         // Testa: um erro com mais do que uma razão.
         // Como: o 403 de um POST de administrador, que falha pelo papel ou pelo cabeçalho CSRF.

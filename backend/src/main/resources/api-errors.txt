@@ -112,6 +112,9 @@ GET /api/client/vehicles/{id}
 GET /api/client/tickets/{id}
 404 The organisation has no ticket with this id.
 
+GET /api/client/revenue
+400 The month is not a valid month in the format yyyy-MM.
+
 GET /api/client/rules
 404 The organisation has not set its rules yet.
 
@@ -224,6 +227,10 @@ PUT /api/admin/tickets/{id}/billing
 400 The billing is missing.
 404 The ticket does not exist.
 409 The ticket is not closed, or it has no earlier trip to charge.
+
+POST /api/admin/charges/{id}/refund
+404 The charge does not exist.
+409 The charge is not paid, was already refunded, or its payment was not found.
 
 POST /api/admin/zones
 400 The client does not exist, or the area is not a valid GeoJSON Polygon or MultiPolygon.
