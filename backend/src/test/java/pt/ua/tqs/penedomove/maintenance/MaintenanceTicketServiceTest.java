@@ -12,6 +12,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,14 +39,16 @@ class MaintenanceTicketServiceTest {
     private TicketRepository tickets;
     private VehicleMaintenance vehicles;
     private MaintenanceTicketService service;
+    private List<Object> events;
 
     @BeforeEach
     void setUp() {
         tickets= mock(TicketRepository.class);
         vehicles= mock(VehicleMaintenance.class);
+        events= new ArrayList<>();
         service= new MaintenanceTicketService(
                 tickets, vehicles, new SlaPolicy(Duration.ofHours(24), Duration.ofHours(72)),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), events::add);
     }
 
     private static RegisteredVehicle vehicle(String code, VehicleState state) {
@@ -65,6 +69,18 @@ class MaintenanceTicketServiceTest {
 
     private static FaultAlert alert(String vehicleCode, String hubCode) {
         return new FaultAlert("a1", vehicleCode, hubCode, "BRAKE", NOW.minusSeconds(600), AlertStatus.OPEN, null);
+    }
+
+    @Test
+    void openingATicketAnnouncesItForTheVehicle() {
+        // Testa: abrir um ticket anuncia o evento TicketOpened do veículo.
+        // Como: abre um ticket BLOCKING para um veículo AVAILABLE com o repositório simulado.
+        // Espera: um único evento com o código do veículo e o id do ticket devolvido.
+        current("EB-001", VehicleState.AVAILABLE);
+
+        var ticket= service.open(SOFIA, new OpenTicketRequest("EB-001", "BRAKE", Severity.BLOCKING));
+
+        assertThat(events).containsExactly(new TicketOpened("EB-001", ticket.id()));
     }
 
     @Test

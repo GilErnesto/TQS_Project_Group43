@@ -64,6 +64,20 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
     }
 
     @Override
+    public void closeOpenTicket(String vehicleCode, String note, Instant at) {
+        jdbc.sql("""
+                        UPDATE maintenance_ticket t
+                        SET status = 'CLOSED', closed_at = :at, repair_notes = :notes, billing = 'FREE',
+                            closed_within_sla = CAST(:at AS timestamptz) <= t.sla_deadline, version = t.version + 1
+                        FROM vehicle v
+                        WHERE v.id = t.vehicle_id AND v.code = :code AND t.status IN """ + OPEN)
+                .param("at", at.atOffset(ZoneOffset.UTC))
+                .param("notes", note)
+                .param("code", vehicleCode)
+                .update();
+    }
+
+    @Override
     public void add(MaintenanceTicket ticket, String openedBy) {
         try {
             jdbc.sql("""
