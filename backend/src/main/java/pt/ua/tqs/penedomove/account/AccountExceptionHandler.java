@@ -32,6 +32,11 @@ class AccountExceptionHandler {
         return respond(HttpStatus.CONFLICT, e.getMessage());
     }
 
+    @ExceptionHandler(SelfRoleChangeException.class)
+    ResponseEntity<Map<String, String>> selfRoleChange(SelfRoleChangeException e) {
+        return respond(HttpStatus.CONFLICT, e.getMessage());
+    }
+
     @ExceptionHandler(PasswordSetupTokenNotFoundException.class)
     ResponseEntity<Map<String, String>> unknownSetupLink(PasswordSetupTokenNotFoundException e) {
         return respond(HttpStatus.NOT_FOUND, e.getMessage());
@@ -64,6 +69,11 @@ class AccountExceptionHandler {
 
     @ExceptionHandler(WeakPasswordException.class)
     ResponseEntity<Map<String, String>> weakPassword(WeakPasswordException e) {
+        return respond(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(PasswordTooLongException.class)
+    ResponseEntity<Map<String, String>> passwordTooLong(PasswordTooLongException e) {
         return respond(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 

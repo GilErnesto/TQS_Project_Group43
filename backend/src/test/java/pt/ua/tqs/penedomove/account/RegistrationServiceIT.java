@@ -3,6 +3,10 @@ package pt.ua.tqs.penedomove.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willThrow;
@@ -18,12 +22,14 @@ import pt.ua.tqs.penedomove.testdata.Fixtures;
 import org.mockito.Mockito;
 import pt.ua.tqs.penedomove.resident.ResidentService;
 import pt.ua.tqs.penedomove.resident.UnknownClientException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @SpringBootTest
 @Transactional
 class RegistrationServiceIT {
 
+    private static final Instant TERMS_AT= Instant.parse("2026-12-01T10:00:00Z");
     private final BCryptPasswordEncoder encoder= new BCryptPasswordEncoder(4);
 
     @Autowired
@@ -31,10 +37,56 @@ class RegistrationServiceIT {
     private RegistrationService service;
     private ResidentService residents;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     @BeforeEach
     void setUp() {
         residents= Mockito.mock(ResidentService.class);
-        service= new RegistrationService(repository, encoder, residents, 8);
+        service= new RegistrationService(repository, encoder, residents, 8, Clock.fixed(TERMS_AT, ZoneOffset.UTC));
+    }
+
+    @Test
+    void registrationStoresWhenTheTermsWereAccepted() {
+        // Testa: que o registo grava o instante em que os termos foram aceites.
+        // Como: regista "emma@example.com" com relógio fixo em 2026-12-01T10:00Z e lê terms_accepted_at com JdbcClient.
+        // Espera: terms_accepted_at igual a 2026-12-01T10:00Z.
+        service.register("Emma", "emma@example.com", "correct-horse", null);
+
+        var acceptedAt= jdbc.sql("SELECT terms_accepted_at FROM account WHERE email = ?")
+                .param("emma@example.com").query(OffsetDateTime.class).single();
+        assertThat(acceptedAt.toInstant()).isEqualTo(TERMS_AT);
+    }
+
+    @Test
+    void passwordLongerThan72BytesIsRefusedAndNothingIsSaved() {
+        // Testa: que uma password com mais de 72 bytes é recusada e nada é gravado.
+        // Como: tenta registar com 73 letras "a" e confirma que o email não existe no repositório.
+        // Espera: PasswordTooLongException com a mensagem "The password must have at most 72 bytes" e nenhuma conta gravada.
+        assertThatThrownBy(() -> service.register("Emma", "emma@example.com", "a".repeat(73), null))
+                .isInstanceOf(PasswordTooLongException.class)
+                .hasMessage("The password must have at most 72 bytes");
+
+        assertThat(repository.findByEmail("emma@example.com")).isEmpty();
+    }
+
+    @Test
+    void passwordOfExactly72BytesIsAccepted() {
+        // Testa: que uma password com exatamente 72 bytes é aceite.
+        // Como: regista uma conta com 72 letras "a".
+        // Espera: a conta devolvida não é nula.
+        assertThat(service.register("Emma", "emma@example.com", "a".repeat(72), null)).isNotNull();
+    }
+
+    @Test
+    void theLimitCountsBytesNotCharacters() {
+        // Testa: que o limite de 72 conta bytes UTF-8 e não caracteres.
+        // Como: regista uma password com 37 letras "é" (37 caracteres, 74 bytes).
+        // Espera: PasswordTooLongException e nenhuma conta gravada.
+        assertThatThrownBy(() -> service.register("Emma", "emma@example.com", "é".repeat(37), null))
+                .isInstanceOf(PasswordTooLongException.class);
+
+        assertThat(repository.findByEmail("emma@example.com")).isEmpty();
     }
 
     @Test
