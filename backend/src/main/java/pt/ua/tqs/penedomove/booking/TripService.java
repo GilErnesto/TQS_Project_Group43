@@ -105,6 +105,9 @@ public class TripService {
         if (!booking.holdUntil().isAfter(now)) {
             throw BookingException.conflict("Your booking has expired.");
         }
+        if (booking.startAt().isAfter(now)) {
+            throw BookingException.conflict("Your booking has not started yet.");
+        }
         if (vehicle.state() != VehicleState.RESERVED) {
             throw BookingException.conflict("The vehicle can no longer be used. Book another vehicle.");
         }

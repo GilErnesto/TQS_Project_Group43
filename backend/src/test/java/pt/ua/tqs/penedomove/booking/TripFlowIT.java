@@ -7,6 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +86,30 @@ class TripFlowIT {
                 UPDATE trip SET started_at = now() - make_interval(mins => ?) + interval '5 seconds'
                 WHERE account_id = ?""")
                 .params(minutes, UUID.fromString(accountId)).update();
+    }
+
+    @Test
+    void aBookingForLaterCannotStartATripBeforeItsStart() throws Exception {
+        // Testa: BR6, a viagem de uma reserva para mais tarde não começa antes da hora marcada.
+        // Como: outra utilizadora reserva um veículo para daqui a 2 horas e inicia a viagem já.
+        // Espera: 409 com "Your booking has not started yet."; o veículo fica RESERVED.
+        var laterVehicle= fixtures.vehicle(client, start, "E_SCOOTER", "AVAILABLE");
+        var laterUser= fixtures.user();
+        fixtures.paymentMethod(laterUser);
+        var laterEmail= Fixtures.emailOf(laterUser);
+        var startAt= Instant.now().plus(Duration.ofHours(2)).truncatedTo(ChronoUnit.SECONDS);
+        mvc.perform(post("/api/user/bookings").with(csrf()).with(user(laterEmail).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vehicleCode\":\"%s\",\"startAt\":\"%s\"}".formatted(laterVehicle, startAt)))
+                .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/user/trips").with(csrf()).with(user(laterEmail).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"hubCode\":\"%s\"}".formatted(start)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Your booking has not started yet."));
+
+        assertThat(jdbc.sql("SELECT state FROM vehicle WHERE code = ?").params(laterVehicle).query(String.class).single())
+                .isEqualTo("RESERVED");
     }
 
     @Test
