@@ -6,7 +6,7 @@ import type { Point } from '../map/motion'
 import { VILA_POUCA } from './zoneDrawing'
 
 const ZONE_STYLE: L.PathOptions= { color: '#B81F33', weight: 3, dashArray: '10 6', fillColor: '#B81F33', fillOpacity: 0.04 }
-const DRAFT_STYLE: L.PathOptions= { color: '#2B3A42', weight: 3, fillColor: '#F3C433', fillOpacity: 0.25 }
+const DRAFT_STYLE: L.PathOptions= { color: '#24402F', weight: 3, fillColor: '#E8833A', fillOpacity: 0.25 }
 
 function cornersOf(zone: Zone): Point[] {
   const polygons= zone.area.type === 'Polygon' ? [zone.area.coordinates] : zone.area.coordinates
@@ -43,7 +43,7 @@ export function ZoneMap({ zones, alerts, draft, onPick }: {
       {line.length >= 3 ? <Polygon positions={line} pathOptions={DRAFT_STYLE} /> : line.length === 2 && <Polyline positions={line} pathOptions={DRAFT_STYLE} />}
       {line.map(([lat, lon], index) => (
         <CircleMarker key={`${lat}-${lon}-${index}`} center={[lat, lon]} radius={6}
-                      pathOptions={{ color: '#2B3A42', weight: 2, fillColor: '#F3C433', fillOpacity: 1 }} />
+                      pathOptions={{ color: '#24402F', weight: 2, fillColor: '#E8833A', fillOpacity: 1 }} />
       ))}
     </MapContainer>
   )

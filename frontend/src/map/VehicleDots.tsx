@@ -9,7 +9,7 @@ export interface VehicleDot {
   position: Point
 }
 
-const GRANITO= '#2B3A42'
+const GRANITO= '#24402F'
 const BRANCO= '#FFFFFF'
 
 export function VehicleDots({ vehicles, onSelect }: { vehicles: VehicleDot[]; onSelect?: (code: string) => void }) {
