@@ -71,14 +71,28 @@ class RoleChangeServiceIT {
     }
 
     @Test
-    void changingRoleKeepsTheOrganisation() {
-        // Testa: que alterar o papel de uma conta com cliente mantém o clientId.
-        // Como: cria a conta Rui de DEMO_CLIENT como USER e muda o papel para CLIENT_MANAGER.
-        // Espera: a conta devolvida continua com clientId DEMO_CLIENT.
+    void changingAManagerToAnotherRoleClearsTheOrganisation() {
+        // Testa: que tirar o papel de gestor a uma conta com cliente remove o clientId.
+        // Como: cria a conta Rui de DEMO_CLIENT como CLIENT_MANAGER e muda o papel para TECHNICIAN.
+        // Espera: a conta devolvida e a gravada têm clientId nulo.
         var rui= Fixtures.uuid();
-        repository.add(new Account(rui, "Rui", "rcs-rui@example.com", "hash", Role.USER, Fixtures.DEMO_CLIENT, AccountStatus.ACTIVE));
+        repository.add(new Account(rui, "Rui", "rcs-rui@example.com", "hash", Role.CLIENT_MANAGER, Fixtures.DEMO_CLIENT, AccountStatus.ACTIVE));
 
-        assertThat(service.changeRole(rui, Role.CLIENT_MANAGER, "admin").clientId()).isEqualTo(Fixtures.DEMO_CLIENT);
+        assertThat(service.changeRole(rui, Role.TECHNICIAN, "admin").clientId()).isNull();
+        assertThat(repository.findById(rui).orElseThrow().clientId()).isNull();
+    }
+
+    @Test
+    void anAdminCannotChangeTheirOwnRole() {
+        // Testa: que um administrador não pode alterar o próprio papel.
+        // Como: tenta mudar a conta de Emma com o autor igual ao seu email e depois lê papel e alterações.
+        // Espera: SelfRoleChangeException, papel USER mantido e nenhuma alteração registada.
+        assertThatThrownBy(() -> service.changeRole(emma, Role.ADMIN, "rcs-emma@example.com"))
+                .isInstanceOf(SelfRoleChangeException.class)
+                .hasMessage("An admin cannot change their own role");
+
+        assertThat(repository.findById(emma).orElseThrow().role()).isEqualTo(Role.USER);
+        assertThat(changesOf(emma)).isEmpty();
     }
 
     @Test

@@ -11,4 +11,9 @@ record RegistrationRequest(
         @AssertTrue(message= "The terms of service and of use of the equipment must be accepted")
                 boolean acceptedTerms,
         String residentOfClientId) {
+
+    @Override
+    public String toString() {
+        return "RegistrationRequest[email=" + email + "]";
+    }
 }

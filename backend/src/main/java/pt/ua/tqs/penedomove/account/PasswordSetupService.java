@@ -35,9 +35,7 @@ class PasswordSetupService {
     synchronized void setPassword(String token, String password) {
         var stored= storedToken(token);
         var account= pendingAccount(stored);
-        if (password.length() < minimumPasswordLength) {
-            throw new WeakPasswordException(minimumPasswordLength);
-        }
+        PasswordPolicy.require(password, minimumPasswordLength);
         accounts.replace(new Account(
                 account.id(), account.name(), account.email(), passwordEncoder.encode(password), account.role(),
                 account.clientId(), AccountStatus.ACTIVE));

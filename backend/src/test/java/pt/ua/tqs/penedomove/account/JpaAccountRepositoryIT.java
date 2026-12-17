@@ -77,10 +77,10 @@ class JpaAccountRepositoryIT {
         // Como: adiciona duas contas de DEMO_CLIENT e uma de OTHER_DEMO_CLIENT, e pesquisa por DEMO_CLIENT.
         // Espera: as duas contas de DEMO_CLIENT são devolvidas e todas têm esse clientId.
         var a1= account(uuid(), "repo-a1@example.com", Role.CLIENT_MANAGER, DEMO_CLIENT);
-        var a2= account(uuid(), "repo-a2@example.com", Role.USER, DEMO_CLIENT);
+        var a2= account(uuid(), "repo-a2@example.com", Role.CLIENT_MANAGER, DEMO_CLIENT);
         repository.add(a1);
         repository.add(a2);
-        repository.add(account(uuid(), "repo-b1@example.com", Role.USER, OTHER_DEMO_CLIENT));
+        repository.add(account(uuid(), "repo-b1@example.com", Role.CLIENT_MANAGER, OTHER_DEMO_CLIENT));
 
         assertThat(repository.findByClientId(DEMO_CLIENT)).contains(a1, a2)
                 .allSatisfy(found -> assertThat(found.clientId()).isEqualTo(DEMO_CLIENT));
