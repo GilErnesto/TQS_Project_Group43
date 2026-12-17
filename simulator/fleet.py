@@ -12,9 +12,6 @@ HUBS= (
     ("HUB-04", (41.45, -7.54)),
     ("HUB-05", (41.575, -7.70)),
 )
-FIRST_NEWER_HUB= 2
-PARKED_PER_NEWER_HUB= 2
-FIRST_NEWER_INDEX= 9
 DRAIN_PER_TICK= 1
 CHARGE_PER_TICK= 2
 FULL_BATTERY= 100
@@ -75,12 +72,7 @@ class Fleet:
 
     @staticmethod
     def _hub_of(index):
-        if index % 4 == 3:
-            return HUBS[1]
-        slot= (index - FIRST_NEWER_INDEX) // 4
-        if index % 4 == 1 and 0 <= slot < PARKED_PER_NEWER_HUB * (len(HUBS) - FIRST_NEWER_HUB):
-            return HUBS[FIRST_NEWER_HUB + slot // PARKED_PER_NEWER_HUB]
-        return HUBS[0]
+        return HUBS[index % len(HUBS)]
 
     def _advance(self, vehicle, now):
         self._maybe_break(vehicle)

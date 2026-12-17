@@ -1,3 +1,4 @@
+from collections import Counter
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -144,33 +145,25 @@ def test_vehicle_count_must_be_positive():
         Fleet(count=0, seed=1, scenario="normal")
 
 
-def test_parked_vehicles_report_the_demo_hub_inside_the_vila_pouca_de_aguiar_zone():
-    readings= Fleet(4, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
-    parked= [r for r in readings if r["hubId"] == "HUB-01"]
+def test_parked_vehicles_report_a_demo_hub_inside_the_vila_pouca_de_aguiar_zone():
+    readings= Fleet(10, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
+    parked= [r for r in readings if r["hubId"]]
     assert parked
     for reading in parked:
         assert 41.40 < reading["position"]["lat"] < 41.60
         assert -7.78 < reading["position"]["lon"] < -7.50
 
 
-def test_parked_vehicles_are_split_between_the_two_demo_hubs():
-    readings= Fleet(8, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
-    hubs= {r["vehicleId"]: r["hubId"] for r in readings if r["hubId"]}
-    assert hubs == {"EB-002": "HUB-01", "EB-004": "HUB-02", "EB-006": "HUB-01", "EB-008": "HUB-02"}
-    second= next(r for r in readings if r["vehicleId"] == "EB-004")
-    assert second["position"] == {"lat": 41.542, "lon": -7.603}
+def test_vehicles_are_spread_evenly_over_the_five_demo_hubs():
+    fleet= Fleet(50, seed=1, scenario="normal")
+    assert Counter(vehicle.hub_id for vehicle in fleet._vehicles) == {code: 10 for code, _ in HUBS}
 
 
-def test_six_parked_vehicles_start_at_the_three_newer_demo_hubs():
-    readings= Fleet(32, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
+def test_each_parked_vehicle_starts_at_the_hub_of_its_number():
+    readings= Fleet(10, seed=1, scenario="normal").tick(datetime(2026, 12, 9, tzinfo=timezone.utc))
     hubs= {r["vehicleId"]: r["hubId"] for r in readings if r["hubId"]}
-    assert {code: hubs[code] for code in ("EB-010", "EB-014", "EB-018", "EB-022", "EB-026", "EB-030")} == {
-        "EB-010": "HUB-03", "EB-014": "HUB-03", "EB-018": "HUB-04",
-        "EB-022": "HUB-04", "EB-026": "HUB-05", "EB-030": "HUB-05",
-    }
-    assert hubs["EB-002"] == "HUB-01"
-    assert hubs["EB-004"] == "HUB-02"
-    fourth= next(r for r in readings if r["vehicleId"] == "EB-018")
+    assert hubs == {"EB-002": "HUB-02", "EB-004": "HUB-04", "EB-006": "HUB-01", "EB-008": "HUB-03", "EB-010": "HUB-05"}
+    fourth= next(r for r in readings if r["vehicleId"] == "EB-004")
     assert fourth["position"] == {"lat": 41.45, "lon": -7.54}
 
 
