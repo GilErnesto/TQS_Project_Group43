@@ -31,6 +31,9 @@ class AdminChargeControllerTest {
     @MockitoBean
     private ChargeRefundService service;
 
+    @MockitoBean
+    private AdminChargeRepository charges;
+
     @Test
     void anAdminRefundsACharge() throws Exception {
         // Testa: POST /api/admin/charges/{id}/refund.
