@@ -1,7 +1,8 @@
 package pt.ua.tqs.penedomove.mail;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -10,20 +11,26 @@ import org.springframework.stereotype.Component;
 public class SimulatedEmailSender implements EmailSender {
 
     private static final Logger LOG= LoggerFactory.getLogger(SimulatedEmailSender.class);
+    private static final int CAPACITY= 200;
 
-    private final List<Email> sent= new CopyOnWriteArrayList<>();
+    private final Deque<Email> sent= new ArrayDeque<>();
+    private long count;
 
     @Override
-    public void send(Email email) {
-        sent.add(email);
-        LOG.info("Simulated email to={} subject={} body={}", email.to(), email.subject(), email.body());
+    public synchronized void send(Email email) {
+        sent.addLast(email);
+        if (sent.size() > CAPACITY) {
+            sent.removeFirst();
+        }
+        count++;
+        LOG.info("Simulated email subject={} count={}", email.subject(), count);
     }
 
-    public List<Email> sent() {
+    public synchronized List<Email> sent() {
         return List.copyOf(sent);
     }
 
-    public List<Email> sentTo(String address) {
+    public synchronized List<Email> sentTo(String address) {
         return sent.stream().filter(email -> email.to().equals(address)).toList();
     }
 }

@@ -116,6 +116,18 @@ class PasswordSetupServiceIT {
     }
 
     @Test
+    void passwordLongerThan72BytesIsRefusedAndTheTokenStaysUsable() {
+        // Testa: que uma password com mais de 72 bytes é recusada e o token continua válido.
+        // Como: tenta definir uma password de 73 letras "a", confirma o estado pendente e depois define "12345678".
+        // Espera: PasswordTooLongException na primeira tentativa, estado PENDING_PASSWORD e depois ACTIVE.
+        assertThatThrownBy(() -> service.setPassword(token, "a".repeat(73))).isInstanceOf(PasswordTooLongException.class);
+
+        assertThat(accounts.findById(account.id()).orElseThrow().status()).isEqualTo(AccountStatus.PENDING_PASSWORD);
+        service.setPassword(token, "12345678");
+        assertThat(accounts.findById(account.id()).orElseThrow().status()).isEqualTo(AccountStatus.ACTIVE);
+    }
+
+    @Test
     void aDeactivatedAccountCanNoLongerUseItsToken() {
         // Testa: que um token deixa de funcionar quando a conta é desativada.
         // Como: desativa a conta pela administração e depois pede info e setPassword com o token.
