@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,7 @@ public class RecurringBookingService {
 
     static final String BOOKED= "RECURRING_BOOKED";
     static final String SKIPPED= "RECURRING_SKIPPED";
+    private static final Logger LOG= LoggerFactory.getLogger(RecurringBookingService.class);
     private static final DateTimeFormatter WHEN= DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm", Locale.forLanguageTag("pt-PT"));
 
     private final RecurringBookingRepository recurring;
@@ -148,7 +151,11 @@ public class RecurringBookingService {
     public int createDueBookings() {
         var made= 0;
         for (var id : recurring.activeIds()) {
-            made+= Objects.requireNonNullElse(transactions.execute(status -> createDueBookings(id)), 0);
+            try {
+                made+= Objects.requireNonNullElse(transactions.execute(status -> createDueBookings(id)), 0);
+            } catch (RuntimeException e) {
+                LOG.warn("Recurring booking {} failed", id, e);
+            }
         }
         return made;
     }

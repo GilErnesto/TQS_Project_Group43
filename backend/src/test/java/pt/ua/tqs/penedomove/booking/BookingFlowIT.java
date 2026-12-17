@@ -210,6 +210,23 @@ class BookingFlowIT {
     }
 
     @Test
+    void anEndedHoldFreesTheVehicleForAnotherUserBeforeTheScheduledCheck() throws Exception {
+        // Testa: BR4, a reserva expirada não bloqueia outro utilizador até à próxima verificação.
+        // Como: a utilizadora reserva e a reserva termina há 1 minuto; outra utilizadora reserva o mesmo veículo sem correr a verificação.
+        // Espera: 201 para a outra utilizadora; a reserva da primeira fica EXPIRED com taxa NO_SHOW.
+        book(email, vehicle).andExpect(status().isCreated());
+        holdEndedMinutesAgo(1);
+        var other= fixtures.user();
+        fixtures.paymentMethod(other);
+
+        book(Fixtures.emailOf(other), vehicle).andExpect(status().isCreated());
+
+        assertThat(bookingStatus()).isEqualTo("EXPIRED");
+        assertThat(jdbc.sql("SELECT kind FROM charge WHERE account_id = ?")
+                .params(UUID.fromString(accountId)).query(String.class).single()).isEqualTo("NO_SHOW");
+    }
+
+    @Test
     void aBookingForLaterKeepsTheVehicleUntil20MinutesAfterItsStart() throws Exception {
         // Testa: AC1 da US8.3 (BR6), reserva antecipada pela API e base de dados reais.
         // Como: a utilizadora reserva para daqui a 3 horas.

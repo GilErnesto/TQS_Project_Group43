@@ -111,6 +111,9 @@ public class BookingService {
         try {
             bookings.add(booking);
         } catch (DuplicateKeyException e) {
+            if (e.getMessage() != null && e.getMessage().contains("booking_active_vehicle_idx")) {
+                throw BookingException.conflict("The vehicle is not available. Someone else may have just booked it.");
+            }
             throw BookingException.conflict("You already have an active booking or trip.");
         }
         return booking;
@@ -121,6 +124,7 @@ public class BookingService {
      * locks the vehicle row until the end of the caller's transaction.
      */
     Eligible eligible(String email, String vehicleCode) {
+        expireEndedHolds();
         if (vehicleCode == null || vehicleCode.isBlank()) {
             throw BookingException.invalid("The vehicle code is required.");
         }
@@ -204,7 +208,7 @@ public class BookingService {
             var now= clock.instant();
             bookings.close(booking.id(), BookingStatus.CANCELLED, now);
             notifications.add(booking.accountId(), CANCELLED,
-                    "A sua reserva do veículo %s foi cancelada porque o veículo precisa de manutenção. Não lhe foi cobrado nada."
+                    "A sua reserva do veículo %s foi cancelada porque o veículo deixou de estar disponível. Não lhe foi cobrado nada."
                             .formatted(booking.vehicleCode()),
                     now);
         });

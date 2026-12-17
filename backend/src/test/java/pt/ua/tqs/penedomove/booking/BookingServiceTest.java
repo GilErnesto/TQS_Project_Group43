@@ -423,6 +423,18 @@ class BookingServiceTest {
     }
 
     @Test
+    void aBookingStoredAtTheSameTimeAsAnotherForTheVehicleIsReportedAsUnavailable() {
+        // Testa: dois pedidos simultâneos para o mesmo veículo, o segundo bate no índice de reserva ativa do veículo.
+        // Como: a base de dados recusa a segunda reserva pelo índice booking_active_vehicle_idx.
+        // Espera: 409 com a mensagem de veículo indisponível, não a de reserva própria.
+        vehicle(VehicleState.AVAILABLE, 80);
+        willThrow(new DuplicateKeyException("booking_active_vehicle_idx")).given(bookings).add(any());
+
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
+                "The vehicle is not available. Someone else may have just booked it.");
+    }
+
+    @Test
     void currentReturnsTheActiveBooking() {
         // Testa: consultar a reserva ativa.
         // Como: a Emma tem a reserva b1.
@@ -476,6 +488,28 @@ class BookingServiceTest {
     }
 
     @Test
+    void aVehicleWhoseHoldEndedCanBeBookedByAnotherUserAtOnce() {
+        // Testa: BR4, o veículo de uma reserva cujo prazo acabou fica livre já, sem esperar pela verificação.
+        // Como: a reserva b9 de outra conta (a2) para EB-001 terminou agora; a Emma reserva EB-001.
+        // Espera: a reserva da outra conta fica EXPIRED e o veículo é libertado antes da nova reserva.
+        var ended= new Booking("b9", "a2", "EB-001", "HUB-01", "r1", UserProfile.TOURIST, BookingStatus.ACTIVE,
+                NOW_MICROS.minus(Duration.ofMinutes(20)), NOW_MICROS);
+        var reserved= new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", VehicleState.RESERVED, 80, NOW);
+        var available= new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", VehicleState.AVAILABLE, 80, NOW);
+        given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(ended));
+        given(bookings.lockIfActive("b9")).willReturn(Optional.of(ended));
+        given(vehicles.lock("EB-001")).willReturn(Optional.of(reserved), Optional.of(available));
+        given(charges.add(any())).willReturn("ch1");
+
+        var booking= service.book(EMMA, "EB-001", null);
+
+        assertThat(booking.accountId()).isEqualTo("a1");
+        verify(bookings).close("b9", BookingStatus.EXPIRED, NOW_MICROS);
+        verify(vehicles).release(reserved, NOW_MICROS);
+        verify(vehicles).reserve(available, EMMA, NOW_MICROS);
+    }
+
+    @Test
     void aFreeNoShowIsNotCharged() {
         // Testa: cliente com taxa de não comparência 0.
         // Como: rule set com no_show_fee 0.
@@ -505,7 +539,7 @@ class BookingServiceTest {
         verify(bookings).close("b1", BookingStatus.CANCELLED, NOW);
         var message= ArgumentCaptor.forClass(String.class);
         verify(notifications).add(eq("a1"), eq(BookingService.CANCELLED), message.capture(), eq(NOW));
-        assertThat(message.getValue()).contains("EB-001", "manutenção");
+        assertThat(message.getValue()).contains("EB-001", "deixou de estar disponível");
         verify(charges, never()).add(any());
     }
 
