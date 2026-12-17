@@ -4,6 +4,7 @@ import type { Account, ClientDetails, Role, RoleChange } from '../api/types'
 import { useAction } from '../api/useAction'
 import { dayAndTime } from '../user/format'
 import { count, roleName, statusName } from './labels'
+import { InviteLink } from './InviteLink'
 import { Confirm, Done, Loading } from './parts'
 import { useResource } from './useResource'
 
@@ -132,6 +133,7 @@ export function Accounts({ me }: { me: Account }) {
   const [filter, setFilter]= useState<Role | ''>('')
   const [adding, setAdding]= useState(false)
   const [done, setDone]= useState<string | null>(null)
+  const [invite, setInvite]= useState<string | null>(null)
   const accounts= useResource<Account[]>(filter ? `/api/admin/accounts?role=${filter}` : '/api/admin/accounts')
   const clients= useResource<ClientDetails[]>('/api/admin/clients')
   const changes= useResource<RoleChange[]>('/api/admin/role-changes')
@@ -149,16 +151,18 @@ export function Accounts({ me }: { me: Account }) {
     <div className="stack">
       <div className="page-bar">
         <h2>Contas</h2>
-        {!adding && <button className="button primary" type="button" onClick={() => { setDone(null); setAdding(true) }}>Criar conta</button>}
+        {!adding && <button className="button primary" type="button" onClick={() => { setDone(null); setInvite(null); setAdding(true) }}>Criar conta</button>}
       </div>
       {adding && (
         <NewAccount clients={clientList} onCancel={() => setAdding(false)}
                     onDone={account => {
                       setAdding(false)
+                      setInvite(account.email)
                       changed(`Conta criada. ${account.name} recebe um email para definir a palavra-passe.`)
                     }} />
       )}
       <Done text={done} />
+      {invite && <InviteLink email={invite} />}
       <fieldset className="choice">
         <legend>Mostrar</legend>
         {FILTERS.map(([value, label]) => (

@@ -7,6 +7,7 @@ import { Fleet } from './Fleet'
 import { Indicators } from './Indicators'
 import { Residents } from './Residents'
 import { Revenue } from './Revenue'
+import { Rules } from './Rules'
 import { Tickets } from './Tickets'
 import { Users } from './Users'
 
@@ -48,6 +49,7 @@ export function ManagerHome() {
           <NavLink to="/gestor/frota">Frota</NavLink>
           <NavLink to="/gestor/tickets">Tickets</NavLink>
           <NavLink to="/gestor/receitas">Receitas</NavLink>
+          <NavLink to="/gestor/regras">Regras</NavLink>
           <NavLink to="/gestor/residentes" aria-label={pending > 0 ? `Residentes, ${pending} à espera` : undefined}>
             Residentes{pending > 0 && <span className="count num" aria-hidden="true">{pending}</span>}
           </NavLink>
@@ -60,6 +62,7 @@ export function ManagerHome() {
           <Route path="frota" element={<Fleet />} />
           <Route path="tickets" element={<Tickets />} />
           <Route path="receitas" element={<Revenue />} />
+          <Route path="regras" element={<Rules />} />
           <Route path="residentes" element={<Residents onDecided={countPending} />} />
           <Route path="utilizadores" element={<Users />} />
           <Route path="*" element={<Navigate to="/gestor" replace />} />

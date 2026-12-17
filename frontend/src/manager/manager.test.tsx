@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientHub, ClientRevenue, ClientTicket, ClientVehicle, ResidentRequestView, SlaReport, UsageKpis } from '../api/types'
@@ -170,6 +170,16 @@ describe('fleet', () => {
     expect(screen.getByText('1 em viagem')).toBeInTheDocument()
     const trips= screen.getByRole('region', { name: 'Fora de um hub' })
     expect(within(trips).getByText('ES-003')).toBeInTheDocument()
+  })
+
+  test('a vehicle dot on the map says its code and state', async () => {
+    fakeServer({ 'GET /api/client/hubs': { body: HUBS }, 'GET /api/client/vehicles': { body: VEHICLES } })
+    const { container } = render(<Fleet />)
+
+    await waitFor(() => expect(container.querySelector('path.leaflet-interactive')).not.toBeNull())
+    fireEvent.mouseOver(container.querySelector('path.leaflet-interactive') as Element)
+
+    expect(await screen.findByText('ES-003, em viagem')).toBeInTheDocument()
   })
 
   test('choosing a hub shows its vehicles with state and battery', async () => {

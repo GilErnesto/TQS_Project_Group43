@@ -5,9 +5,10 @@ import type { Booking, HubOnMap, Trip } from '../api/types'
 import { fakeServer } from '../test/http'
 import { BookingCard, Receipt, TripCard } from './StatusCards'
 import { HubSheet } from './HubSheet'
+import { hubLabel } from './format'
 
-const HUB: HubOnMap= { code: 'HUB-01', name: 'Largo da Feira', lat: 40.64, lon: -8.65, available: { E_BIKE: 1, E_SCOOTER: 1 } }
-const OTHER: HubOnMap= { code: 'HUB-02', name: 'Estação', lat: 40.64, lon: -8.64, available: { E_BIKE: 0, E_SCOOTER: 0 } }
+const HUB: HubOnMap= { code: 'HUB-01', clientId: 'c1', name: 'Largo da Feira', lat: 40.64, lon: -8.65, available: { E_BIKE: 1, E_SCOOTER: 1 } }
+const OTHER: HubOnMap= { code: 'HUB-02', clientId: 'c1', name: 'Estação', lat: 40.64, lon: -8.64, available: { E_BIKE: 0, E_SCOOTER: 0 } }
 const SEARCH= [{
   hubCode: 'HUB-01',
   hubName: 'Largo da Feira',
@@ -67,6 +68,67 @@ describe('hub sheet', () => {
     render(<HubSheet hub={OTHER} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} onRoutes={vi.fn()} />)
 
     expect(await screen.findByText('Também não há veículos noutros hubs agora.')).toBeInTheDocument()
+  })
+
+  test('a failed suggestion search says so, not that no hub has vehicles, and can be tried again', async () => {
+    let attempts= 0
+    fakeServer({
+      'GET /api/user/vehicles/search': { body: [{ hubCode: 'HUB-02', hubName: 'Estação', distanceMetres: null, vehicles: [] }] },
+      'GET /api/user/vehicles/suggestions': () => (++attempts === 1 ? { status: 500 } : { body: [{ ...SEARCH[0], distanceMetres: 648 }] }),
+    })
+    render(<HubSheet hub={OTHER} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} onRoutes={vi.fn()} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível procurar outros hubs.')
+    expect(screen.queryByText('Também não há veículos noutros hubs agora.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+    expect(await screen.findByRole('button', { name: /Largo da Feira/ })).toBeInTheDocument()
+    expect(attempts).toBe(2)
+  })
+
+  test('the type filter narrows the search to bikes or scooters and back to all', async () => {
+    const server= fakeServer({ 'GET /api/user/vehicles/search': { body: SEARCH } })
+    render(<HubSheet hub={HUB} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} onRoutes={vi.fn()} />)
+
+    await screen.findAllByRole('listitem')
+    await userEvent.click(screen.getByLabelText('Bicicletas'))
+    await vi.waitFor(() => expect(server.calls.at(-1)?.path).toBe('/api/user/vehicles/search?hubCode=HUB-01&type=E_BIKE'))
+    await userEvent.click(screen.getByLabelText('Trotinetes'))
+    await vi.waitFor(() => expect(server.calls.at(-1)?.path).toBe('/api/user/vehicles/search?hubCode=HUB-01&type=E_SCOOTER'))
+    await userEvent.click(screen.getByLabelText('Todos'))
+    await vi.waitFor(() => expect(server.calls.at(-1)?.path).toBe('/api/user/vehicles/search?hubCode=HUB-01'))
+  })
+
+  test('the type filter also applies to the suggestions of other hubs', async () => {
+    const server= fakeServer({
+      'GET /api/user/vehicles/search': { body: [{ hubCode: 'HUB-02', hubName: 'Estação', distanceMetres: null, vehicles: [] }] },
+      'GET /api/user/vehicles/suggestions': { body: [{ ...SEARCH[0], distanceMetres: 648 }] },
+    })
+    render(<HubSheet hub={OTHER} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} onRoutes={vi.fn()} />)
+
+    await screen.findByRole('button', { name: /Largo da Feira/ })
+    await userEvent.click(screen.getByLabelText('Trotinetes'))
+
+    await vi.waitFor(() => expect(server.calls.at(-1)?.path).toBe('/api/user/vehicles/suggestions?hubCode=HUB-02&type=E_SCOOTER'))
+  })
+
+  test('with the rider position the search asks for the distance from the rider', async () => {
+    const server= fakeServer({ 'GET /api/user/vehicles/search': { body: SEARCH } })
+    render(<HubSheet hub={HUB} me={{ lat: 40.6, lon: -8.6 }} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} onRoutes={vi.fn()} />)
+
+    await screen.findAllByRole('listitem')
+    expect(server.calls[0].path).toBe('/api/user/vehicles/search?hubCode=HUB-01&lat=40.6&lon=-8.6')
+  })
+
+  test('with the rider position the suggestions ask for the distance from the rider', async () => {
+    const server= fakeServer({
+      'GET /api/user/vehicles/search': { body: [{ hubCode: 'HUB-02', hubName: 'Estação', distanceMetres: null, vehicles: [] }] },
+      'GET /api/user/vehicles/suggestions': { body: [] },
+    })
+    render(<HubSheet hub={OTHER} me={{ lat: 40.6, lon: -8.6 }} busy={false} onBooked={vi.fn()} onStarted={vi.fn()} onClose={vi.fn()} onChoose={vi.fn()} onRoutes={vi.fn()} />)
+
+    expect(await screen.findByText('Também não há veículos noutros hubs agora.')).toBeInTheDocument()
+    expect(server.calls.at(-1)?.path).toBe('/api/user/vehicles/suggestions?hubCode=HUB-02&lat=40.6&lon=-8.6')
   })
 
   test('a hub with vehicles asks for no suggestions', async () => {
@@ -257,6 +319,14 @@ describe('hub sheet', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Tentar outra vez' }))
 
     expect(await screen.findAllByRole('listitem')).toHaveLength(2)
+  })
+})
+
+describe('hub label', () => {
+  test('the marker names the vehicles by type, with Portuguese singular and plural', () => {
+    expect(hubLabel({ ...HUB, available: { E_BIKE: 2, E_SCOOTER: 1 } })).toBe('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)')
+    expect(hubLabel({ ...HUB, available: { E_BIKE: 1, E_SCOOTER: 0 } })).toBe('Largo da Feira: 1 veículo disponível (1 bicicleta, 0 trotinetes)')
+    expect(hubLabel(OTHER)).toBe('Estação: 0 veículos disponíveis (0 bicicletas, 0 trotinetes)')
   })
 })
 

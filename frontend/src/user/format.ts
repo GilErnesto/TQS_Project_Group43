@@ -1,4 +1,4 @@
-import type { VehicleType } from '../api/types'
+import type { HubOnMap, VehicleType } from '../api/types'
 
 const euroFormat= new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' })
 const timeFormat= new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })
@@ -49,6 +49,12 @@ export function duration(ms: number): string {
 
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
+}
+
+export function hubLabel(hub: HubOnMap): string {
+  const bikes= hub.available.E_BIKE
+  const scooters= hub.available.E_SCOOTER
+  return `${hub.name}: ${plural(bikes + scooters, 'veículo disponível', 'veículos disponíveis')} (${plural(bikes, 'bicicleta', 'bicicletas')}, ${plural(scooters, 'trotinete', 'trotinetes')})`
 }
 
 const kmFormat= new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 1 })

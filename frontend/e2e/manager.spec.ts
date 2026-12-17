@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 
 const CARLOS= { id: 'm1', name: 'Carlos Antunes', email: 'carlos@example.com', role: 'CLIENT_MANAGER', clientId: 'c1', status: 'ACTIVE' }
 const SHOTS= process.env.SHOTS ?? 'test-results/shots'
@@ -107,6 +108,20 @@ async function noSidewaysScroll(page: Page) {
   const overflow= await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 }
+
+test('has no serious accessibility violations on the home screen', async ({ page }) => {
+  await fakeBackend(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Email').fill('carlos@example.com')
+  await page.getByLabel('Palavra-passe').fill('correct-horse')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+
+  await expect(page).toHaveURL(/\/gestor$/)
+  await expect(page.getByRole('main')).toBeVisible()
+  const results= await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+  const serious= results.violations.filter(violation => violation.impact === 'serious' || violation.impact === 'critical')
+  expect(serious.flatMap(violation => violation.nodes.map(node => `${violation.id} [${violation.impact}] ${String(node.target[0])}`)), 'serious or critical accessibility violations').toEqual([])
+})
 
 test('a client manager reads the indicators, the fleet and the tickets, and approves a resident', async ({ page }, info) => {
   await fakeBackend(page)
