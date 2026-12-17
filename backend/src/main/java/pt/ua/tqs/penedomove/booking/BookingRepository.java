@@ -20,7 +20,7 @@ interface BookingRepository {
     /** Locks the booking row until the end of the transaction, if it is still active. */
     Optional<Booking> lockIfActive(String id);
 
-    /** Active bookings whose hold ended at or before the given instant. */
+    /** Active bookings whose hold ended at or before the given instant, by the end of the hold and then by id. */
     List<Booking> holdEndedBy(Instant at);
 
     /** Ends an active booking with the given status. */

@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
@@ -18,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -496,7 +499,7 @@ class BookingServiceTest {
                 NOW_MICROS.minus(Duration.ofMinutes(20)), NOW_MICROS);
         var reserved= new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", VehicleState.RESERVED, 80, NOW);
         var available= new RegisteredVehicle("EB-001", VehicleType.E_BIKE, "Bike", "c1", "HUB-01", VehicleState.AVAILABLE, 80, NOW);
-        given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(ended));
+        given(bookings.activeForVehicle("EB-001")).willReturn(Optional.of(ended));
         given(bookings.lockIfActive("b9")).willReturn(Optional.of(ended));
         given(vehicles.lock("EB-001")).willReturn(Optional.of(reserved), Optional.of(available));
         given(charges.add(any())).willReturn("ch1");
@@ -507,6 +510,149 @@ class BookingServiceTest {
         verify(bookings).close("b9", BookingStatus.EXPIRED, NOW_MICROS);
         verify(vehicles).release(reserved, NOW_MICROS);
         verify(vehicles).reserve(available, EMMA, NOW_MICROS);
+    }
+
+    private static Booking held(String id, String accountId, String vehicleCode, Instant holdUntil) {
+        return new Booking(id, accountId, vehicleCode, "HUB-01", "r1", UserProfile.TOURIST, BookingStatus.ACTIVE,
+                holdUntil.minus(Duration.ofMinutes(20)), holdUntil);
+    }
+
+    private static RegisteredVehicle vehicle(String code, VehicleState state) {
+        return new RegisteredVehicle(code, VehicleType.E_BIKE, "Bike", "c1", "HUB-01", state, 80, NOW);
+    }
+
+    /** Both vehicles have a hold of another user that has ended; EB-001 is free again once its hold expires. */
+    private void endedHoldsOfOthersOnBothVehicles() {
+        var requested= held("b9", "a2", "EB-001", NOW_MICROS);
+        var unrelated= held("b8", "a3", "EB-002", NOW_MICROS);
+        given(bookings.holdEndedBy(NOW_MICROS)).willReturn(List.of(unrelated, requested));
+        given(bookings.activeForVehicle("EB-001")).willReturn(Optional.of(requested));
+        given(bookings.activeForVehicle("EB-002")).willReturn(Optional.of(unrelated));
+        given(bookings.lockIfActive("b9")).willReturn(Optional.of(requested));
+        given(bookings.lockIfActive("b8")).willReturn(Optional.of(unrelated));
+        given(vehicles.lock("EB-001")).willReturn(
+                Optional.of(vehicle("EB-001", VehicleState.RESERVED)), Optional.of(vehicle("EB-001", VehicleState.AVAILABLE)));
+        given(vehicles.lock("EB-002")).willReturn(Optional.of(vehicle("EB-002", VehicleState.RESERVED)));
+        given(charges.add(any())).willReturn("ch1");
+    }
+
+    private void onlyTheRequestedVehiclesHoldExpired() {
+        verify(bookings).close("b9", BookingStatus.EXPIRED, NOW_MICROS);
+        verify(bookings, never()).close(eq("b8"), any(), any());
+        verify(vehicles, never()).lock("EB-002");
+        verify(notifications, never()).add(eq("a3"), any(), any(), any());
+    }
+
+    @Test
+    void bookingAVehicleExpiresItsEndedHoldButNotTheOneOfAnotherVehicle() {
+        // Testa: um pedido de reserva só trata a reserva acabada do veículo pedido; as outras são do scheduler.
+        // Como: as reservas b9 (EB-001) e b8 (EB-002), de outras contas, terminaram; a Emma reserva EB-001.
+        // Espera: b9 EXPIRED; b8 fica como está, o EB-002 não é bloqueado e o seu utilizador não é notificado.
+        endedHoldsOfOthersOnBothVehicles();
+
+        assertThat(service.book(EMMA, "EB-001", null).vehicleCode()).isEqualTo("EB-001");
+
+        onlyTheRequestedVehiclesHoldExpired();
+    }
+
+    @Test
+    void takingAVehicleForATripExpiresItsEndedHoldButNotTheOneOfAnotherVehicle() {
+        // Testa: o mesmo no uso imediato (US8.3), que passa por eligible, com o código escrito em minúsculas.
+        // Como: b9 (EB-001) e b8 (EB-002), de outras contas, terminaram; a Emma quer usar já " eb-001 ".
+        // Espera: pode usar o EB-001; b9 EXPIRED e b8 fica como está.
+        endedHoldsOfOthersOnBothVehicles();
+
+        assertThat(service.eligible(EMMA, " eb-001 ").vehicle().state()).isEqualTo(VehicleState.AVAILABLE);
+
+        onlyTheRequestedVehiclesHoldExpired();
+    }
+
+    @Test
+    void aHoldThatHasNotEndedIsNotTouchedByAnotherUsersRequest() {
+        // Testa: só uma reserva cujo prazo acabou é expirada pelo pedido.
+        // Como: a reserva b9 de outra conta para EB-001 acaba daqui a 1 segundo; a Emma tenta reservá-lo.
+        // Espera: recusado por não estar disponível; b9 nem é bloqueada.
+        given(bookings.activeForVehicle("EB-001")).willReturn(Optional.of(held("b9", "a2", "EB-001", NOW_MICROS.plusSeconds(1))));
+        vehicle(VehicleState.RESERVED, 80);
+
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
+                "The vehicle is not available. Someone else may have just booked it.");
+
+        verify(bookings, never()).lockIfActive(any());
+        verify(bookings, never()).close(any(), any(), any());
+    }
+
+    @Test
+    void theUsersOwnEndedHoldOnAnotherVehicleExpiresAndItsFeeMustBePaidFirst() {
+        // Testa: BR8, quem deixou acabar a sua reserva é logo informado da taxa por pagar, sem esperar pelo scheduler.
+        // Como: a reserva b1 da Emma para EB-002 terminou; ela reserva EB-001, que está disponível.
+        // Espera: b1 EXPIRED com taxa, e o pedido é recusado por haver uma cobrança por pagar.
+        var own= held("b1", "a1", "EB-002", NOW_MICROS);
+        var owes= new AtomicBoolean();
+        given(bookings.activeOf("a1")).willReturn(Optional.of(own));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(own));
+        given(vehicles.lock("EB-002")).willReturn(Optional.of(vehicle("EB-002", VehicleState.RESERVED)));
+        vehicle(VehicleState.AVAILABLE, 80);
+        given(charges.add(any())).willAnswer(call -> {
+            owes.set(true);
+            return "ch1";
+        });
+        given(charges.hasOpenCharges("a1")).willAnswer(call -> owes.get());
+
+        refused(() -> service.book(EMMA, "EB-001", null), HttpStatus.CONFLICT,
+                "You have a charge to pay. Pay it before booking or starting a trip.");
+
+        verify(bookings).close("b1", BookingStatus.EXPIRED, NOW_MICROS);
+    }
+
+    @Test
+    void theUsersOwnEndedHoldOnTheRequestedVehicleExpiresOnlyOnce() {
+        // Testa: a reserva do veículo pedido e a do próprio utilizador podem ser a mesma.
+        // Como: a reserva b1 da Emma para EB-001 terminou, com taxa 0; ela volta a reservar EB-001.
+        // Espera: b1 é bloqueada e fechada uma só vez, com uma só notificação, e a nova reserva é feita.
+        var own= held("b1", "a1", "EB-001", NOW_MICROS);
+        given(bookings.activeForVehicle("EB-001")).willReturn(Optional.of(own));
+        given(bookings.activeOf("a1")).willReturn(Optional.of(own), Optional.empty());
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(own));
+        given(bookings.ruleSet("r1")).willReturn(Optional.of(new RuleSet("r1", "c1", 120, BigDecimal.ONE, BigDecimal.ZERO)));
+        given(vehicles.lock("EB-001")).willReturn(
+                Optional.of(vehicle("EB-001", VehicleState.RESERVED)), Optional.of(vehicle("EB-001", VehicleState.AVAILABLE)));
+
+        assertThat(service.book(EMMA, "EB-001", null).vehicleCode()).isEqualTo("EB-001");
+
+        verify(bookings, times(1)).lockIfActive("b1");
+        verify(bookings, times(1)).close("b1", BookingStatus.EXPIRED, NOW_MICROS);
+        verify(notifications, times(1)).add(eq("a1"), eq(BookingService.NO_SHOW), anyString(), eq(NOW_MICROS));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans= {true, false})
+    void twoEndedHoldsAreLockedInTheOrderOfTheScheduledCheck(boolean ownEndedFirst) {
+        // Testa: dois pedidos cruzados (cada um quer o veículo da reserva acabada do outro) não ficam em deadlock.
+        // Como: terminaram a reserva b1 da Emma (EB-002) e a b9 de outra conta (EB-001), uma 1 minuto antes da outra;
+        // taxa 0; a Emma reserva EB-001.
+        // Espera: os veículos são bloqueados pela ordem do fim das reservas, a mesma do holdEndedBy, e cada um antes da sua reserva.
+        var earlier= NOW_MICROS.minus(Duration.ofMinutes(1));
+        var own= held("b1", "a1", "EB-002", ownEndedFirst ? earlier : NOW_MICROS);
+        var requested= held("b9", "a2", "EB-001", ownEndedFirst ? NOW_MICROS : earlier);
+        given(bookings.activeForVehicle("EB-001")).willReturn(Optional.of(requested));
+        given(bookings.activeOf("a1")).willReturn(Optional.of(own), Optional.empty());
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(own));
+        given(bookings.lockIfActive("b9")).willReturn(Optional.of(requested));
+        given(bookings.ruleSet("r1")).willReturn(Optional.of(new RuleSet("r1", "c1", 120, BigDecimal.ONE, BigDecimal.ZERO)));
+        given(vehicles.lock("EB-001")).willReturn(
+                Optional.of(vehicle("EB-001", VehicleState.RESERVED)), Optional.of(vehicle("EB-001", VehicleState.AVAILABLE)));
+        given(vehicles.lock("EB-002")).willReturn(Optional.of(vehicle("EB-002", VehicleState.RESERVED)));
+
+        service.book(EMMA, "EB-001", null);
+
+        var first= ownEndedFirst ? own : requested;
+        var second= ownEndedFirst ? requested : own;
+        var locks= inOrder(vehicles, bookings);
+        locks.verify(vehicles).lock(first.vehicleCode());
+        locks.verify(bookings).lockIfActive(first.id());
+        locks.verify(vehicles).lock(second.vehicleCode());
+        locks.verify(bookings).lockIfActive(second.id());
     }
 
     @Test
