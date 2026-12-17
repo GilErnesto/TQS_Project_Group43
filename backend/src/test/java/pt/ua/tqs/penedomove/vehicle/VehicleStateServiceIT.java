@@ -20,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.telemetry.TelemetryReading;
+import pt.ua.tqs.penedomove.telemetry.TelemetryStore;
 import pt.ua.tqs.penedomove.testdata.Fixtures;
 
 @SpringBootTest
@@ -33,6 +34,9 @@ class VehicleStateServiceIT {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TelemetryStore store;
     private List<Object> events;
     private VehicleStateService service;
     private ListAppender<ILoggingEvent> logs;
@@ -41,7 +45,7 @@ class VehicleStateServiceIT {
     @BeforeEach
     void setUp() {
         events= new ArrayList<>();
-        service= new VehicleStateService(repository, events::add, 20);
+        service= new VehicleStateService(repository, events::add, store, 20);
         logger= (Logger) LoggerFactory.getLogger(VehicleStateService.class);
         logs= new ListAppender<>();
         logs.start();
@@ -63,6 +67,21 @@ class VehicleStateServiceIT {
         service.handle(reading("EB-001", 20, null));
 
         assertThat(stateOf("EB-001")).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    @Test
+    void everyReadingOfAKnownVehicleIsStored() {
+        // Testa: cada leitura de um veículo conhecido fica guardada no histórico de telemetria.
+        // Como: cria um veículo conhecido e envia duas leituras; envia também uma de um veículo desconhecido.
+        // Espera: duas linhas de telemetria para o veículo conhecido e nenhuma para o desconhecido.
+        known("EB-001", VehicleState.AVAILABLE);
+
+        service.handle(reading("EB-001", 50, null));
+        service.handle(reading("EB-001", 49, null));
+        service.handle(reading("NOPE-1", 49, null));
+
+        assertThat(jdbc.sql("SELECT count(*) FROM telemetry_reading r JOIN vehicle v ON v.id = r.vehicle_id WHERE v.code = 'EB-001'")
+                .query(Long.class).single()).isEqualTo(2);
     }
 
     @Test
@@ -261,7 +280,7 @@ class VehicleStateServiceIT {
         // Espera: o cliente continua OTHER_DEMO_CLIENT.
         repository.save(new Vehicle("EB-001", VehicleState.AVAILABLE, 100, null, Fixtures.OTHER_DEMO_CLIENT, VehicleType.E_BIKE));
 
-        service.handle(reading("EB-001", 10, null));
+        service.handle(new TelemetryReading("EB-001", NOW, 10, 40.64, -8.65, null, true, null));
 
         assertThat(repository.findById("EB-001").orElseThrow().clientId()).isEqualTo(Fixtures.OTHER_DEMO_CLIENT);
     }
@@ -311,6 +330,173 @@ class VehicleStateServiceIT {
 
         service.handle(reading(code, 80, null));
         assertThat(position(code)).isEqualTo("40.64 -8.65 HUB-01");
+    }
+
+    @Test
+    void readingReportingAFullHubIsIgnoredAndVehicleKeepsItsHub() {
+        // Testa: uma leitura que aponta para um hub cheio não muda o hub do veículo.
+        // Como: cria um hub de capacidade 1 ocupado por outro veículo e envia uma leitura do veículo em HUB-01 a apontar para esse hub.
+        // Espera: o veículo continua em HUB-01 e não fica registada nenhuma mudança.
+        var fixtures= new Fixtures(jdbc);
+        var full= fixtures.hub(Fixtures.DEMO_CLIENT, 1);
+        fixtures.vehicle(Fixtures.DEMO_CLIENT, full, "E_BIKE", "AVAILABLE");
+        var code= fixtures.vehicle();
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.64, -8.65, full, false, null));
+
+        assertThat(hubOf(code)).isEqualTo("HUB-01");
+        assertThat(changes(code)).isEmpty();
+    }
+
+    @Test
+    void readingReportingARemovedHubIsIgnored() {
+        // Testa: uma leitura que aponta para um hub removido não muda o hub do veículo.
+        // Como: remove um hub do cliente de demonstração e envia uma leitura do veículo em HUB-01 a apontar para ele.
+        // Espera: o veículo continua em HUB-01.
+        var fixtures= new Fixtures(jdbc);
+        var removed= fixtures.hub(Fixtures.DEMO_CLIENT, 5);
+        fixtures.removeHub(removed, NOW.minusSeconds(3600));
+        var code= fixtures.vehicle();
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.64, -8.65, removed, false, null));
+
+        assertThat(hubOf(code)).isEqualTo("HUB-01");
+    }
+
+    @Test
+    void readingReportingAHubOfAnotherClientIsIgnored() {
+        // Testa: uma leitura que aponta para um hub de outro cliente não muda o hub do veículo.
+        // Como: cria um hub do OTHER_DEMO_CLIENT e envia uma leitura do veículo em HUB-01 a apontar para ele.
+        // Espera: o veículo continua em HUB-01 e não fica registada nenhuma mudança.
+        var fixtures= new Fixtures(jdbc);
+        var foreign= fixtures.hub(Fixtures.OTHER_DEMO_CLIENT, 5);
+        var code= fixtures.vehicle();
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.64, -8.65, foreign, false, null));
+
+        assertThat(hubOf(code)).isEqualTo("HUB-01");
+        assertThat(changes(code)).isEmpty();
+    }
+
+    @Test
+    void acceptedHubChangeWithoutStateChangeIsRecorded() {
+        // Testa: uma leitura que move um veículo AVAILABLE para outro hub do mesmo cliente fica registada como mudança de hub.
+        // Como: cria um veículo AVAILABLE em HUB-01 e envia uma leitura com um segundo hub com capacidade livre.
+        // Espera: o veículo fica nesse hub, fica uma linha AVAILABLE>AVAILABLE com esse hub e causa TELEMETRY e nenhum evento de estado.
+        var fixtures= new Fixtures(jdbc);
+        var target= fixtures.hub(Fixtures.DEMO_CLIENT, 5);
+        var code= fixtures.vehicle();
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.64, -8.65, target, false, null));
+
+        assertThat(hubOf(code)).isEqualTo(target);
+        assertThat(changes(code)).containsExactly("AVAILABLE>AVAILABLE@" + target + "/TELEMETRY");
+        assertThat(stateEvents()).isEmpty();
+    }
+
+    @Test
+    void sameHubReportedTwiceRecordsNothing() {
+        // Testa: repetir o mesmo hub em leituras seguidas não gera mudanças de hub.
+        // Como: cria um veículo AVAILABLE em HUB-01 e envia duas leituras com HUB-01.
+        // Espera: nenhuma linha em vehicle_state_change.
+        var code= new Fixtures(jdbc).vehicle();
+
+        service.handle(reading(code, 80, null));
+        service.handle(reading(code, 79, null));
+
+        assertThat(changes(code)).isEmpty();
+    }
+
+    @Test
+    void inUseVehicleKeepsItsHubWhenAReadingReportsAnother() {
+        // Testa: um veículo em viagem não muda de hub por causa de uma leitura com outro hub.
+        // Como: cria um veículo IN_USE em HUB-01 e envia uma leitura com outro hub do mesmo cliente.
+        // Espera: o veículo continua em HUB-01 e não fica registada nenhuma mudança.
+        var fixtures= new Fixtures(jdbc);
+        var target= fixtures.hub(Fixtures.DEMO_CLIENT, 5);
+        var code= fixtures.vehicle(Fixtures.DEMO_CLIENT, "HUB-01", "E_BIKE", "IN_USE");
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.64, -8.65, target, false, null));
+
+        assertThat(hubOf(code)).isEqualTo("HUB-01");
+        assertThat(changes(code)).isEmpty();
+    }
+
+    @Test
+    void readingWithoutHubClearsTheHubAndRecordsIt() {
+        // Testa: uma leitura sem hub tira o veículo do hub e fica registada como mudança de hub.
+        // Como: cria um veículo AVAILABLE em HUB-01 e envia uma leitura com hub null.
+        // Espera: o veículo fica sem hub e fica uma linha AVAILABLE>AVAILABLE sem hub e causa TELEMETRY.
+        var code= new Fixtures(jdbc).vehicle();
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.64, -8.65, null, false, null));
+
+        assertThat(hubOf(code)).isNull();
+        assertThat(changes(code)).containsExactly("AVAILABLE>AVAILABLE@-/TELEMETRY");
+    }
+
+    @Test
+    void vehicleAlreadyInAFullHubDoesNotBlockItself() {
+        // Testa: um veículo já contado num hub de capacidade 1 não é recusado quando reporta esse mesmo hub.
+        // Como: cria um hub de capacidade 1 com um veículo e envia uma leitura desse veículo com o mesmo hub.
+        // Espera: o veículo continua nesse hub e não fica registada nenhuma mudança.
+        var fixtures= new Fixtures(jdbc);
+        var hub= fixtures.hub(Fixtures.DEMO_CLIENT, 1);
+        var code= fixtures.vehicle(Fixtures.DEMO_CLIENT, hub, "E_BIKE", "AVAILABLE");
+
+        service.handle(new TelemetryReading(code, NOW, 80, 40.64, -8.65, hub, false, null));
+
+        assertThat(hubOf(code)).isEqualTo(hub);
+        assertThat(changes(code)).isEmpty();
+    }
+
+    @Test
+    void staleReadingIsStoredButChangesNothing() {
+        // Testa: uma leitura mais antiga do que a última aceite fica guardada mas não altera o veículo nem publica eventos.
+        // Como: aceita uma leitura em NOW com bateria 80 na posição 40.64/-8.65; depois envia uma de 60 segundos antes com bateria 5, falha MOTOR e outra posição.
+        // Espera: estado AVAILABLE, bateria 80, instante NOW, posição da primeira leitura, nenhum evento e duas leituras no histórico.
+        var code= new Fixtures(jdbc).vehicle();
+        service.handle(reading(code, 80, null));
+        events.clear();
+
+        service.handle(new TelemetryReading(code, NOW.minusSeconds(60), 5, 41.0, -7.0, "HUB-01", false, "MOTOR"));
+
+        var vehicle= repository.findById(code).orElseThrow();
+        assertThat(vehicle.state()).isEqualTo(VehicleState.AVAILABLE);
+        assertThat(vehicle.batteryPercent()).isEqualTo(80);
+        assertThat(vehicle.lastReadingAt()).isEqualTo(NOW);
+        assertThat(position(code)).isEqualTo("40.64 -8.65 HUB-01");
+        assertThat(events).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM telemetry_reading r JOIN vehicle v ON v.id = r.vehicle_id WHERE v.code = ?")
+                .param(code).query(Long.class).single()).isEqualTo(2);
+    }
+
+    @Test
+    void readingNewerThanTheLastOneStillApplies() {
+        // Testa: uma leitura mais recente que a última aceite continua a atualizar o veículo.
+        // Como: aceita uma leitura em NOW com bateria 80 e envia outra 60 segundos depois com bateria 15.
+        // Espera: estado UNAVAILABLE e bateria 15.
+        var code= new Fixtures(jdbc).vehicle();
+        service.handle(reading(code, 80, null));
+
+        service.handle(new TelemetryReading(code, NOW.plusSeconds(60), 15, 40.64, -8.65, "HUB-01", false, null));
+
+        assertThat(stateOf(code)).isEqualTo(VehicleState.UNAVAILABLE);
+        assertThat(repository.findById(code).orElseThrow().batteryPercent()).isEqualTo(15);
+    }
+
+    private String hubOf(String code) {
+        return jdbc.sql("SELECT h.code FROM vehicle v LEFT JOIN hub h ON h.id = v.hub_id WHERE v.code = ?")
+                .param(code).query(String.class).list().getFirst();
+    }
+
+    private List<String> changes(String code) {
+        return jdbc.sql("""
+                SELECT c.from_state || '>' || c.to_state || '@' || coalesce(h.code, '-') || '/' || c.cause
+                FROM vehicle_state_change c
+                JOIN vehicle v ON v.id = c.vehicle_id
+                LEFT JOIN hub h ON h.id = c.hub_id
+                WHERE v.code = ? ORDER BY c.id""").param(code).query(String.class).list();
     }
 
     private String position(String code) {
