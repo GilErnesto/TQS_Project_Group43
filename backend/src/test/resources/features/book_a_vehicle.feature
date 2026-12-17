@@ -44,6 +44,16 @@ Feature: Book a vehicle
     And the e-bike at "Ribeira" is still available
     And I owe a no-show fee of 4.00 €
 
+  @BR4
+  Scenario: A vehicle whose hold has ended can be booked by someone else at once
+    Given I have a payment method
+    And an available e-bike with 80% battery at "Ribeira"
+    And I have booked the e-bike at "Ribeira"
+    And the hold of my booking ended 1 minute ago
+    When someone else has booked the e-bike at "Ribeira"
+    Then my booking has expired
+    And I owe a no-show fee of 4.00 €
+
   Scenario: A booking is cancelled without a fee when the vehicle needs repair
     Given I have a payment method
     And an available e-bike with 80% battery at "Ribeira"

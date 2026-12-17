@@ -67,6 +67,15 @@ public class BookingSteps {
                 .andReturn());
     }
 
+    @Given("the hold of my booking ended {int} minute(s) ago")
+    public void theHoldOfMyBookingEnded(int minutes) {
+        jdbc.sql("""
+                UPDATE booking SET start_at = now() - make_interval(mins => ? + 20), hold_until = now() - make_interval(mins => ?)
+                WHERE account_id = ? AND status = 'ACTIVE'""")
+                .params(minutes, minutes, UUID.fromString(scenario.accountId()))
+                .update();
+    }
+
     @When("{int} minutes pass without my trip starting")
     public void minutesPass(int minutes) {
         jdbc.sql("""
