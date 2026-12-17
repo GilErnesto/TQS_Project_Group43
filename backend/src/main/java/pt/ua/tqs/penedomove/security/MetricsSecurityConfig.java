@@ -32,7 +32,6 @@ class MetricsSecurityConfig {
                 .authenticationProvider(provider)
                 .authorizeHttpRequests(requests -> requests.anyRequest().hasRole("METRICS"))
                 .httpBasic(Customizer.withDefaults())
-                .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         return http.build();
     }

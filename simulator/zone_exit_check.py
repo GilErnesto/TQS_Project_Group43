@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from api import Api
 from publisher import MqttPublisher
-from slo import INSIDE_ZONE, OUTSIDE_ZONE, alert_latency, percentile, reading, within_limit
+from slo import INSIDE_ZONE, OUTSIDE_ZONE, alert_latency, percentile, ready_for_trip, reading, within_limit
 
 HUB= "HUB-01"
 ALERT_WAIT_SECONDS= 15
@@ -61,9 +61,9 @@ def send(publisher, vehicle, position, hub_id=None):
     publisher.publish(reading(vehicle, datetime.now(timezone.utc), position, hub_id))
 
 
-def is_available(admin, vehicle):
+def is_ready(admin, vehicle):
     fleet= require(admin.call("GET", "/api/admin/vehicles"), (200,), "listing the fleet")
-    return any(row["code"] == vehicle and row["state"] == "AVAILABLE" for row in fleet)
+    return any(ready_for_trip(row, vehicle, HUB) for row in fleet)
 
 
 def measure(publisher, admin, vehicle):
@@ -82,8 +82,8 @@ def run(api_url, publisher, admin_email, admin_password, vehicle, samples, limit
     admin= prepare_admin(api_url, admin_email, admin_password)
     rider= prepare_rider(api_url)
     send(publisher, vehicle, INSIDE_ZONE, HUB)
-    if not wait_for(lambda: is_available(admin, vehicle), ALERT_WAIT_SECONDS):
-        raise SystemExit(f"{vehicle} did not become available; run on a fresh stack without the simulator on it")
+    if not wait_for(lambda: is_ready(admin, vehicle), ALERT_WAIT_SECONDS):
+        raise SystemExit(f"{vehicle} did not become ready at {HUB}; run on a fresh stack without the simulator on it")
     require(rider.call("POST", "/api/user/trips", {"hubCode": HUB, "vehicleCode": vehicle}), (201,), "starting the trip")
     latencies= [measure(publisher, admin, vehicle) for _ in range(samples)]
     send(publisher, vehicle, INSIDE_ZONE, HUB)
