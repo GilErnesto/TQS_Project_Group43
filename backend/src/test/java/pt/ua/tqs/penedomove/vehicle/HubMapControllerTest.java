@@ -25,7 +25,7 @@ class HubMapControllerTest {
 
     static final String EMAIL= "emma@example.com";
 
-    private static final HubOnMap HORTA= new HubOnMap("HUB-01", "Horta", 38.53, -28.63,
+    private static final HubOnMap HORTA= new HubOnMap("HUB-01", "client-1", "Horta", 38.53, -28.63,
             Map.of(VehicleType.E_BIKE, 2, VehicleType.E_SCOOTER, 1));
 
     @Autowired
@@ -44,6 +44,7 @@ class HubMapControllerTest {
         mvc.perform(get("/api/user/hubs/map"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].code").value("HUB-01"))
+                .andExpect(jsonPath("$[0].clientId").value("client-1"))
                 .andExpect(jsonPath("$[0].name").value("Horta"))
                 .andExpect(jsonPath("$[0].lat").value(38.53))
                 .andExpect(jsonPath("$[0].lon").value(-28.63))

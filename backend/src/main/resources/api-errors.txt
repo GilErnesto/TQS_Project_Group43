@@ -198,16 +198,16 @@ GET /api/admin/vehicles/{code}
 
 POST /api/admin/vehicles/{code}/state
 404 The vehicle does not exist.
-409 The vehicle cannot go to this state by hand, or it has an open maintenance ticket.
+409 The vehicle cannot go to this state by hand.
 
 POST /api/admin/vehicles/{code}/retire
 404 The vehicle does not exist.
-409 The vehicle cannot be retired in its state, or it has an open maintenance ticket.
+409 The vehicle cannot be retired in its state.
 
 POST /api/admin/vehicles/{code}/move
 400 The hub does not exist.
 404 The vehicle does not exist.
-409 The vehicle cannot be moved in its state or is already at the hub, or the hub is full.
+409 The vehicle cannot be moved in its state, is already at the hub, the hub belongs to another client, or the hub is full.
 
 GET /api/admin/vehicles/{code}/history
 404 The vehicle does not exist.

@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 class VehicleOperationsService {
 
     private static final Set<VehicleState> NOT_MOVABLE= Set.of(VehicleState.RESERVED, VehicleState.IN_USE, VehicleState.RETIRED);
+    private static final Set<VehicleState> CLEARS_TICKETS= Set.of(VehicleState.AVAILABLE, VehicleState.RETIRED);
+    private static final String CLOSED_BY_ADMIN= "Fechado pelo administrador";
 
     private final VehicleRegistry registry;
     private final OpenTickets openTickets;
@@ -33,10 +35,10 @@ class VehicleOperationsService {
     RegisteredVehicle changeState(String adminEmail, String code, VehicleState target) {
         var vehicle= locked(code);
         var next= VehicleLifecycle.manualChange(vehicle.state(), target, vehicle.batteryPercent(), minimumBattery);
-        if (vehicle.state() == VehicleState.MAINTENANCE && openTickets.hasOpenTicket(vehicle.code())) {
-            throw new VehicleUnderRepairException();
-        }
         var now= clock.instant();
+        if (CLEARS_TICKETS.contains(target) && openTickets.hasOpenTicket(vehicle.code())) {
+            openTickets.closeOpenTicket(vehicle.code(), CLOSED_BY_ADMIN, now);
+        }
         registry.changeState(vehicle.code(), next, now);
         registry.recordManualChange(vehicle.code(), vehicle.state(), next, vehicle.hubCode(), adminEmail, now);
         return current(vehicle.code());
@@ -56,6 +58,9 @@ class VehicleOperationsService {
         var hub= registry.lockHub(normalised(hubCode)).orElseThrow(() -> new InvalidVehicleException("Unknown hub"));
         if (hub.hubCode().equals(vehicle.hubCode())) {
             throw new VehicleNotMovableException("The vehicle is already at this hub");
+        }
+        if (!hub.clientId().equals(vehicle.clientId())) {
+            throw new VehicleNotMovableException("A vehicle can only be moved to a hub of its own client");
         }
         if (hub.vehicles() >= hub.capacity()) {
             throw new HubFullException();

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ua.tqs.penedomove.alert.FaultAlert;
@@ -25,12 +26,16 @@ class MaintenanceTicketService implements TicketOpener {
     private final VehicleMaintenance vehicles;
     private final SlaPolicy sla;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    MaintenanceTicketService(TicketRepository tickets, VehicleMaintenance vehicles, SlaPolicy sla, Clock clock) {
+    MaintenanceTicketService(
+            TicketRepository tickets, VehicleMaintenance vehicles, SlaPolicy sla, Clock clock,
+            ApplicationEventPublisher events) {
         this.tickets= tickets;
         this.vehicles= vehicles;
         this.sla= sla;
         this.clock= clock;
+        this.events= events;
     }
 
     @Transactional
@@ -87,6 +92,7 @@ class MaintenanceTicketService implements TicketOpener {
             vehicles.putInMaintenance(vehicle, technician, now);
         }
         tickets.add(ticket, technician);
+        events.publishEvent(new TicketOpened(vehicle.code(), ticket.id()));
         return ticket;
     }
 
