@@ -121,7 +121,7 @@ The metrics endpoint refuses every request while `PENEDOMOVE_METRICS_PASSWORD` i
 | Simulator tests | `simulator/` | `pip install -r requirements-dev.txt`, then `pytest` |
 | Performance goals (k6) | `k6/` | see [k6/README.md](k6/README.md) |
 
-On 2026-12-16 the backend had 1056 unit tests and 825 integration and acceptance tests, and the 42 Gherkin features in `backend/src/test/resources/features` held 293 scenarios. The frontend has 16 Vitest files and 34 Playwright tests (4 specs, phone and desktop). If a local `docker compose` stack is running, its broker moves the demo vehicles under the tests: stop it, or add `-Dpenedomove.mqtt.broker-url=tcp://127.0.0.1:1` to `./mvnw verify`.
+On 2026-12-17 the backend had 1066 unit tests and 874 integration and acceptance tests, and the 42 Gherkin features in `backend/src/test/resources/features` run as 301 scenarios (the outlines expanded). The frontend has 21 Vitest files with 232 tests and 44 Playwright tests (4 specs, phone and desktop, 8 of them accessibility scans with axe), and the simulator has 137 tests. If a local `docker compose` stack is running, its broker moves the demo vehicles under the tests: stop it, or add `-Dpenedomove.mqtt.broker-url=tcp://127.0.0.1:1` to `./mvnw verify`.
 
 ## Continuous integration
 
@@ -139,7 +139,7 @@ Two workflows run on every pull request and every push to `main` and `dev`.
 | | `trivy` | Vulnerabilities in the dependencies, secrets and Dockerfile mistakes (HIGH and CRITICAL with a fix fail the job) |
 | | `performance` | Not on pull requests. Builds the images, scans them with Trivy, starts the stack and runs the four performance goals, with the k6 summaries as an artifact |
 
-The `sonar` job analyses the backend on SonarCloud (organization `gilernesto`, project `GilErnesto_TQS_Project_Group43`) and fails when the quality gate fails. It reads `SONAR_TOKEN` from the repository secrets, and `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` from the repository variables or secrets. The free plan only analyses `main` and pull requests, so a push to `dev` does not run it. The branch ruleset `Main Protection` asks for a pull request with one approval and for the required checks.
+The `sonar` job analyses the backend on SonarCloud (organization `gilernesto`, project `GilErnesto_TQS_Project_Group43`) and fails when the quality gate fails: on new code the gate asks for rating A in reliability, security and maintainability, and checks coverage, duplication and that security hotspots are reviewed. It reads `SONAR_TOKEN` from the repository secrets, and `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` from the repository variables or secrets. The free plan only analyses `main` and pull requests, so a push to `dev` does not run it. The branch ruleset `Main Protection` asks for a pull request with one approval and for the required checks.
 
 The Trivy and k6 tools run from container images pinned by digest in `quality.yml`.
 

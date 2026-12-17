@@ -43,3 +43,25 @@ services:
     restart: unless-stopped
     mem_limit: 64m
     logging: *logging
+
+  prometheus:
+    profiles: !reset []
+    ports: !reset []
+    volumes:
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+    mem_limit: 192m
+    logging: *logging
+
+  grafana:
+    profiles: !reset []
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in /srv/penedomove/.env}
+    ports: !override
+      - "3000:3000"
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *logging
+
+volumes:
+  prometheus-data:
