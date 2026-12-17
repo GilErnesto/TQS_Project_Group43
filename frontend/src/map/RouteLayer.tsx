@@ -5,7 +5,7 @@ import type { SuggestedRoute } from '../api/types'
 import { reducedMotion, type Point } from './motion'
 
 const CASING: L.PathOptions= { color: '#FFFFFF', weight: 10, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }
-const LINE: L.PathOptions= { color: '#2B3A42', weight: 5, lineCap: 'round', lineJoin: 'round' }
+const LINE: L.PathOptions= { color: '#24402F', weight: 5, lineCap: 'round', lineJoin: 'round' }
 const WIDE_MAP= 900
 
 function FitRoute({ route }: { route: SuggestedRoute }) {
@@ -36,7 +36,7 @@ export function RouteLayer({ route }: { route: SuggestedRoute | null }) {
       {route.pointsOfInterest.map(point => (
         <CircleMarker key={`${point.name}-${point.lat}-${point.lon}`} center={[point.lat, point.lon]}
                       radius={point.kind === 'VIEWPOINT' ? 9 : 7}
-                      pathOptions={{ color: '#2B3A42', weight: 3, fillColor: '#FFFFFF', fillOpacity: 1 }}>
+                      pathOptions={{ color: '#24402F', weight: 3, fillColor: '#FFFFFF', fillOpacity: 1 }}>
           <Tooltip direction="top" offset={[0, -8]}>{point.name}</Tooltip>
         </CircleMarker>
       ))}
@@ -50,7 +50,7 @@ export function DestinationMarker({ point }: { point: Point | null }) {
   }
   return (
     <CircleMarker center={[point.lat, point.lon]} radius={9} interactive={false}
-                  pathOptions={{ color: '#2B3A42', weight: 3, fillColor: '#F3C433', fillOpacity: 1 }}>
+                  pathOptions={{ color: '#24402F', weight: 3, fillColor: '#E8833A', fillOpacity: 1 }}>
       <Tooltip permanent direction="top" offset={[0, -10]}>Destino</Tooltip>
     </CircleMarker>
   )

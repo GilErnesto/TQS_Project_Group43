@@ -40,7 +40,7 @@ const BOOKING: Booking= {
 }
 
 const TITLE= 'Percurso escolhido'
-const LINE= 'path[stroke="#2B3A42"][fill="none"]'
+const LINE= 'path[stroke="#24402F"][fill="none"]'
 
 function server(status: { trip?: Trip | null; booking?: Booking | null; vehicles?: () => unknown }= {}) {
   let trip= status.trip ?? null

@@ -436,7 +436,7 @@ test('the chosen route stays on the map from the moment it is chosen until it is
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-r3-chosen.png` })
   await panel.getByRole('button', { name: 'Continuar com este percurso' }).click()
 
-  const line= page.locator('.leaflet-overlay-pane path[stroke="#2B3A42"][fill="none"]')
+  const line= page.locator('.leaflet-overlay-pane path[stroke="#24402F"][fill="none"]')
   await expect(line).toHaveCount(1)
   await expect(bike).toContainText('Volta ao hub de partida, 4,2 km')
   await page.waitForTimeout(800)

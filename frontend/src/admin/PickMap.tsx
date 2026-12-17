@@ -15,7 +15,7 @@ export function PickMap({ point, around, onPick }: { point: Point | null; around
       <Clicks onPick={onPick} />
       {point && (
         <CircleMarker center={[point.lat, point.lon]} radius={10}
-                      pathOptions={{ color: '#2B3A42', weight: 3, fillColor: '#F3C433', fillOpacity: 1 }} />
+                      pathOptions={{ color: '#24402F', weight: 3, fillColor: '#E8833A', fillOpacity: 1 }} />
       )}
     </MapContainer>
   )
