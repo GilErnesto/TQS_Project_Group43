@@ -10,18 +10,18 @@ Short rules for everyone who changes this repository. The QA Manual (sections 3 
 | `frontend/` | Web UI | React, TypeScript, Vite |
 | `simulator/` | Fleet telemetry simulator | Python |
 | `contracts/` | Payload schemas shared by the backend and the simulator | JSON Schema |
-| `infra/` | Broker and SonarQube configuration | Docker Compose |
+| `infra/` | Broker configuration | Docker Compose |
 
 ## Branches and releases
 
-- Every story has its own branch, created from `dev`: `feature/<KEY>-<number>-short-description`. `<KEY>` is the Jira project key.
+- Every story has its own branch, created from `dev`: `feature/SCRUM-<number>-short-description`. `SCRUM` is the Jira project key.
 - A story branch is merged into `dev` through a pull request. Nobody pushes to `dev` or `main` directly.
 - A release goes from `dev` to `main` through a pull request. `main` only receives release pull requests.
 - Delete the branch after the merge.
 
 ## Commits and pull requests
 
-- A commit message starts with the story key: `<KEY>-12 Reject readings from unknown vehicles`. Jira then shows the activity on the story.
+- A commit message starts with the story key: `SCRUM-12 Reject readings from unknown vehicles`. Jira then shows the activity on the story.
 - A pull request title starts with the story key. The description states what changed, how it was tested, and whether AI tools helped (see AI use below).
 - Keep pull requests small enough to review in one sitting.
 - A pull request needs at least one approval from a team member who is not the author, and a green CI run including the quality gate, before it is merged.

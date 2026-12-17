@@ -12,7 +12,7 @@ PenedoMove is a light-mobility fleet platform (bikes, e-scooters). It has a Spri
 - `frontend/`: React, TypeScript, Vite. Served by Nginx in Docker.
 - `simulator/`: Python. `fleet.py` is the pure core, `publisher.py` and `main.py` are the MQTT edge.
 - `contracts/telemetry.schema.json`: the payload contract shared by the backend and the simulator.
-- `docker-compose.yml`: db (PostGIS), mqtt (Mosquitto), backend, frontend, simulator. `infra/` holds broker and SonarQube config.
+- `docker-compose.yml`: db (PostGIS), mqtt (Mosquitto), backend, frontend, simulator. `infra/` holds broker config.
 
 ## Commands
 
@@ -32,7 +32,7 @@ PenedoMove is a light-mobility fleet platform (bikes, e-scooters). It has a Spri
 - Business logic depends on ports. Adapters (MQTT, payments) hold no business rules.
 - Change `contracts/telemetry.schema.json` only together with the backend parser and the simulator, in one pull request. `TelemetryContractTest` must stay green.
 - Never read, print or commit `.env` or any secret. Use `.env.example` for variable names.
-- Do not push to `main` or `dev`. Work on a `feature/<KEY>-<number>-short-description` branch and open a pull request into `dev`.
+- Do not push to `main` or `dev`. Work on a `feature/SCRUM-<number>-short-description` branch and open a pull request into `dev`.
 - Commit messages and pull request titles start with the Jira story key.
 - Keep changes small and limited to the story. Mention unrelated problems instead of fixing them.
 - Do not invent data, endpoints or requirements. If the specification is silent, say so and ask.
