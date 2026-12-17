@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 
 const RUI= { id: 'ad1', name: 'Rui Matos', email: 'rui@penedomove.test', role: 'ADMIN', clientId: null, status: 'ACTIVE' }
 const SHOTS= process.env.SHOTS ?? 'test-results/shots'
@@ -46,6 +47,11 @@ async function fakeBackend(page: Page) {
       id: 't1', vehicleCode: 'EB-002', hubCode: 'HUB-01', clientName: 'Demo Municipality', faultCode: 'BRAKE', severity: 'BLOCKING',
       status: 'ASSIGNED', openedAt: new Date(Date.now() - 26 * 3_600_000).toISOString(),
       slaDeadline: new Date(Date.now() - 2 * 3_600_000).toISOString(), timeLeft: -120, urgency: 'OVERDUE', assignee,
+    })
+    const soon= () => ({
+      id: 't2', vehicleCode: 'EB-003', hubCode: 'HUB-01', clientName: 'Demo Municipality', faultCode: 'GPS', severity: 'MINOR',
+      status: 'OPEN', openedAt: new Date(Date.now() - 50 * 3_600_000).toISOString(),
+      slaDeadline: new Date(Date.now() + 3 * 3_600_000).toISOString(), timeLeft: 180, urgency: 'DUE_SOON', assignee: null,
     })
     const alert= () => ({
       id: 'al1', vehicleCode: 'ES-003', userName: 'Marta Silva', userEmail: 'marta@example.com', zoneName: 'Vila Pouca de Aguiar',
@@ -110,8 +116,13 @@ async function fakeBackend(page: Page) {
         accounts.push(created)
         return json(route, created, 201)
       }
+        case 'GET /api/admin/sent-emails': return json(route, [{
+          to: url.searchParams.get('to'), subject: 'Set your PenedoMove password',
+          body: 'Set your password: http://localhost:5174/set-password?token=e2e', link: 'http://localhost:5174/set-password?token=e2e',
+        }])
       case 'GET /api/admin/role-changes': return json(route, [])
-      case 'GET /api/admin/tickets': return json(route, [ticket()])
+      case 'GET /api/admin/tickets': return json(route, [ticket(), soon()]
+        .filter(item => !url.searchParams.get('urgency') || item.urgency === url.searchParams.get('urgency')))
       case 'GET /api/admin/technicians': return json(route, [{ id: 'tech1', name: 'Sofia Reis' }, { id: 'tech2', name: 'Luís Matos' }])
       case 'PUT /api/admin/tickets/t1/assignee':
         assignee= { id: 'tech2', name: 'Luís Matos' }
@@ -137,6 +148,20 @@ async function noSidewaysScroll(page: Page) {
   const overflow= await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 }
+
+test('has no serious accessibility violations on the home screen', async ({ page }) => {
+  await fakeBackend(page)
+  await page.goto('/entrar')
+  await page.getByLabel('Email').fill(RUI.email)
+  await page.getByLabel('Palavra-passe').fill('correct-horse')
+  await page.getByRole('button', { name: 'Entrar' }).click()
+
+  await expect(page).toHaveURL(/\/admin$/)
+  await expect(page.getByRole('main')).toBeVisible()
+  const results= await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+  const serious= results.violations.filter(violation => violation.impact === 'serious' || violation.impact === 'critical')
+  expect(serious.flatMap(violation => violation.nodes.map(node => `${violation.id} [${violation.impact}] ${String(node.target[0])}`)), 'serious or critical accessibility violations').toEqual([])
+})
 
 test('an admin manages clients, hubs, fleet, accounts, tickets and zones', async ({ page }, info) => {
   const consoleErrors: string[]= []
@@ -202,11 +227,14 @@ test('an admin manages clients, hubs, fleet, accounts, tickets and zones', async
   await accountForm.getByLabel('Técnico').check()
   await accountForm.getByRole('button', { name: 'Criar conta e enviar email' }).click()
   await expect(page.getByText('Conta criada. Luís Matos recebe um email para definir a palavra-passe.')).toBeVisible()
+  await expect(page.getByLabel('Ligação', { exact: true })).toHaveValue('http://localhost:5174/set-password?token=e2e')
+  await expect(page.getByRole('link', { name: 'Abrir ligação' })).toBeVisible()
   await expect(page.getByRole('listitem', { name: 'Rui Matos' }).getByText('A sua conta')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-a4-accounts.png`, fullPage: true })
   await noSidewaysScroll(page)
 
   await page.getByRole('link', { name: 'Tickets, 1 atrasado' }).click()
+  await expect(page.getByRole('listitem', { name: 'EB-003' }).getByText('Faltam 3 h')).toHaveClass(/due-soon/)
   const row= page.getByRole('listitem', { name: 'EB-002' })
   await row.getByLabel('Técnico para EB-002').selectOption('tech2')
   await row.getByRole('button', { name: 'Atribuir' }).click()

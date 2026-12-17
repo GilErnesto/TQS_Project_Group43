@@ -16,6 +16,7 @@ const exact: Record<string, string>= {
     'Não tem reserva ativa. Reserve um veículo ou escolha um disponível para usar agora.',
   'You have no active booking. Book a vehicle first.': 'Não tem reserva ativa. Reserve um veículo primeiro.',
   'Your booking has expired.': 'A sua reserva expirou.',
+  'Your booking has not started yet.': 'A sua reserva ainda não começou.',
   'The vehicle can no longer be used. Book another vehicle.': 'Este veículo já não pode ser usado. Reserve outro.',
   'You have no trip in progress.': 'Não tem nenhuma viagem em curso.',
   'Hub not found.': 'Este hub já não existe.',
@@ -81,8 +82,7 @@ const exact: Record<string, string>= {
   'The hub belongs to another client': 'O hub pertence a outro cliente.',
   'A vehicle with this identifier already exists': 'Já existe um veículo com este código.',
   'The hub has no free space': 'O hub está cheio.',
-  'The vehicle has an open maintenance ticket and stays in maintenance until the ticket is closed.':
-    'O veículo tem um ticket aberto e fica em manutenção até o ticket fechar.',
+  'A vehicle can only be moved to a hub of its own client': 'Um veículo só pode ser movido para um hub do seu próprio cliente.',
   'The vehicle is already at this hub': 'O veículo já está neste hub.',
   'Zone not found': 'Esta zona já não existe.',
   'The area must be a valid GeoJSON Polygon or MultiPolygon':
@@ -94,9 +94,28 @@ const exact: Record<string, string>= {
   'A client manager must be linked to a client': 'Um gestor de cliente precisa de um cliente.',
   'A technician cannot belong to a client': 'Um técnico não pertence a nenhum cliente.',
   'An admin cannot deactivate their own account': 'Não pode desativar a sua própria conta.',
+  'An admin cannot change their own role': 'Não pode alterar o seu próprio papel.',
+  'The password must have at most 72 bytes': 'A palavra-passe não pode ter mais de 72 bytes.',
   'The technician is required.': 'Escolha um técnico.',
   'Technician not found.': 'Este técnico já não existe.',
   'The account is not a technician.': 'Esta conta não é de técnico.',
+  'The maximum duration must be between 1 and 1440 minutes.': 'A duração máxima tem de estar entre 1 e 1440 minutos.',
+  'The overtime rate per minute must be an amount of euros from 0 up to 2 decimal places.':
+    'O preço por minuto do tempo extra tem de ser um valor em euros, a partir de 0 e com até 2 casas decimais.',
+  'The no-show fee must be an amount of euros from 0 up to 2 decimal places.':
+    'A taxa de não comparência tem de ser um valor em euros, a partir de 0 e com até 2 casas decimais.',
+  'Let at least one user profile use one vehicle type.':
+    'Permita pelo menos um tipo de veículo a um perfil de utilizador.',
+  'Each rate needs a vehicle type and a user profile.': 'Cada preço precisa de um tipo de veículo e de um perfil.',
+  'The rules are required.': 'Indique as regras.',
+  'Choose at least one day of the week.': 'Escolha pelo menos um dia da semana.',
+  'The time is required.': 'Indique a hora.',
+  'Confirm that bookings will be made on your behalf.': 'Confirme que autoriza as reservas em seu nome.',
+  'Recurring booking not found.': 'Esta reserva semanal já não existe.',
+  'Charge not found.': 'Não há nenhuma cobrança com esse identificador.',
+  'The charge was already refunded.': 'Esta cobrança já foi reembolsada.',
+  'Only a paid charge can be refunded.': 'Só é possível reembolsar uma cobrança paga.',
+  'The payment of this charge was not found.': 'Não foi encontrado o pagamento desta cobrança.',
 }
 
 const stateWord: Record<string, string>= {
@@ -122,6 +141,10 @@ const patterns: [RegExp, (match: RegExpMatchArray) => string][]= [
   [/^Unknown client: .+$/, () => 'Este cliente já não existe.'],
   [/^The email (.+) is already registered$/, m => `O email ${m[1]} já tem conta.`],
   [/^Account not found: .+$/, () => 'Esta conta já não existe.'],
+  [/^The password must have at least (\d+) characters$/,
+    m => `A palavra-passe tem de ter pelo menos ${m[1]} caracteres.`],
+  [/^The price per minute of .+ for .+ must be an amount of euros from 0 up to 2 decimal places\.$/,
+    () => 'O preço por minuto tem de ser um valor em euros, a partir de 0 e com até 2 casas decimais.'],
 ]
 
 export function inPortuguese(message: string): string {

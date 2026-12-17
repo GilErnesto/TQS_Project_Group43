@@ -21,19 +21,15 @@ const afterChange: Record<VehicleState, string>= {
   RETIRED: 'saiu da frota.',
 }
 
-function Actions({ vehicle, hubs, clients, onChanged }: {
+function Actions({ vehicle, hubs, onChanged }: {
   vehicle: RegisteredVehicle
   hubs: AdminHub[]
-  clients: ClientDetails[]
   onChanged: (vehicle: RegisteredVehicle, text: string) => void
 }) {
   const [target, setTarget]= useState('')
   const { sending, error, run }= useAction()
-  const destinations= hubs.filter(hub => hub.code !== vehicle.hubCode && hub.vehicles < hub.capacity)
+  const destinations= hubs.filter(hub => hub.clientId === vehicle.clientId && hub.code !== vehicle.hubCode && hub.vehicles < hub.capacity)
   const chosen= destinations.find(hub => hub.code === target)
-  const newOwner= chosen && chosen.clientId !== vehicle.clientId
-    ? clients.find(client => client.id === chosen.clientId)?.name ?? 'outro cliente'
-    : null
 
   function setState(state: VehicleState) {
     run(() => api.post<RegisteredVehicle>(`/api/admin/vehicles/${vehicle.code}/state`, { state }),
@@ -75,7 +71,6 @@ function Actions({ vehicle, hubs, clients, onChanged }: {
             ))}
           </select>
         </label>
-        {newOwner && <p className="notice">{target} é de outro cliente: o veículo passa para {newOwner}.</p>}
         <div className="actions">
           <button className="button" type="button" disabled={sending || !chosen}
                   onClick={() => run(() => api.post<RegisteredVehicle>(`/api/admin/vehicles/${vehicle.code}/move`, { hubCode: target }),
@@ -136,7 +131,7 @@ export function VehicleDetail() {
                   </dl>
                   <Loading resource={hubs.resource} what="os hubs" onRetry={hubs.reload}>
                     {hubs.resource.state === 'ready' && (
-                      <Actions vehicle={v} hubs={hubs.resource.data} clients={clientList} onChanged={changed} />
+                      <Actions vehicle={v} hubs={hubs.resource.data} onChanged={changed} />
                     )}
                   </Loading>
                 </section>

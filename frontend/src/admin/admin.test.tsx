@@ -321,26 +321,29 @@ describe('fleet', () => {
     expect(calls.find(call => call.method === 'POST')?.body).toEqual({ state: 'AVAILABLE' })
   })
 
-  test('moving offers other hubs with room and warns about a transfer', async () => {
+  test('moving offers only hubs of the same client that have room', async () => {
     const user= userEvent.setup()
+    const cais: AdminHub= { code: 'HUB-03', clientId: 'c1', name: 'Cais', location: { lat: 41.49, lon: -7.63 }, capacity: 20, vehicles: 4 }
     const { calls }= fakeServer({
       'GET /api/admin/vehicles/EB-001': { body: registered(FLEET[0]) },
       'GET /api/admin/clients': { body: [MUNICIPALITY, TOURISM] },
       'GET /api/admin/vehicles/EB-001/history': { body: [] },
-      'GET /api/admin/hubs': { body: HUBS },
-      'POST /api/admin/vehicles/EB-001/move': { body: { ...FLEET[0], hubCode: 'HUB-07', clientId: 'c2' } },
+      'GET /api/admin/hubs': { body: [...HUBS, cais] },
+      'POST /api/admin/vehicles/EB-001/move': { body: { ...FLEET[0], hubCode: 'HUB-03' } },
     })
     show('/admin/frota/EB-001')
 
     const hub= await screen.findByLabelText('Hub de destino')
     expect(within(hub).queryByRole('option', { name: /HUB-01/ })).toBeNull()
     expect(within(hub).queryByRole('option', { name: /HUB-02/ })).toBeNull()
-    await user.selectOptions(hub, 'HUB-07')
-    expect(screen.getByText('HUB-07 é de outro cliente: o veículo passa para Demo Tourism Company.')).toBeInTheDocument()
+    expect(within(hub).queryByRole('option', { name: /HUB-07/ })).toBeNull()
+    expect(within(hub).getByRole('option', { name: /HUB-03/ })).toBeInTheDocument()
+    await user.selectOptions(hub, 'HUB-03')
+    expect(screen.queryByText(/é de outro cliente/)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Mudar de hub' }))
 
-    expect(await screen.findByText('EB-001 está agora em HUB-07.')).toBeInTheDocument()
-    expect(calls.find(call => call.method === 'POST')?.body).toEqual({ hubCode: 'HUB-07' })
+    expect(await screen.findByText('EB-001 está agora em HUB-03.')).toBeInTheDocument()
+    expect(calls.find(call => call.method === 'POST')?.body).toEqual({ hubCode: 'HUB-03' })
   })
 
   test('retiring asks first because it cannot be undone', async () => {
@@ -414,6 +417,27 @@ describe('accounts', () => {
     expect(calls.find(call => call.method === 'POST')?.body).toEqual({ name: 'Luís Matos', email: 'luis@org.test', role: 'TECHNICIAN' })
   })
 
+  test('the link of the email sent to a new account is shown after it is created', async () => {
+    const user= userEvent.setup()
+    const link= 'http://localhost:5173/set-password?token=abc_DEF-123'
+    const { calls }= accountServer({
+      'POST /api/admin/accounts': { status: 201, body: { id: 'a9', name: 'Luís Matos', email: 'luis@org.test', role: 'TECHNICIAN', clientId: null, status: 'PENDING_PASSWORD' } },
+      'GET /api/admin/sent-emails': { body: [{ to: 'luis@org.test', subject: 'Set your PenedoMove password', body: `Set your password: ${link}`, link }] },
+    })
+    show('/admin/contas')
+
+    await user.click(await screen.findByRole('button', { name: 'Criar conta' }))
+    const form= screen.getByRole('form', { name: 'Nova conta' })
+    await user.type(within(form).getByLabelText('Nome'), 'Luís Matos')
+    await user.type(within(form).getByLabelText('Email'), 'luis@org.test')
+    await user.click(within(form).getByLabelText('Técnico'))
+    await user.click(within(form).getByRole('button', { name: 'Criar conta e enviar email' }))
+
+    expect(await screen.findByLabelText('Ligação')).toHaveValue(link)
+    expect(screen.getByRole('link', { name: 'Abrir ligação' })).toHaveAttribute('href', link)
+    expect(calls.some(call => call.path === '/api/admin/sent-emails?to=luis%40org.test')).toBe(true)
+  })
+
   test('a role is changed and an account is deactivated, but never the admin own', async () => {
     const user= userEvent.setup()
     const { calls }= accountServer({
@@ -470,6 +494,18 @@ describe('tickets', () => {
 
     await user.click(screen.getByLabelText('Atrasados'))
     expect(calls.at(-1)?.path).toBe('/api/admin/tickets?urgency=OVERDUE')
+  })
+
+  test('a ticket due soon is marked with its time left', async () => {
+    fakeServer({
+      'GET /api/admin/tickets': { body: [{ ...TICKETS[0], id: 't2', vehicleCode: 'EB-003', timeLeft: 180, urgency: 'DUE_SOON', assignee: null }] },
+      'GET /api/admin/technicians': { body: [] },
+    })
+    show('/admin/tickets')
+
+    const row= await screen.findByRole('listitem', { name: 'EB-003' })
+    expect(within(row).getByText('Faltam 3 h')).toHaveClass('due-soon')
+    expect(within(row).getByText('Faltam 3 h')).not.toHaveClass('below')
   })
 
   const MARIA_TRIP: ChargedTrip= {

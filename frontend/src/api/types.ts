@@ -21,6 +21,7 @@ export type VehicleType= 'E_BIKE' | 'E_SCOOTER'
 
 export interface HubOnMap {
   code: string
+  clientId: string
   name: string
   lat: number
   lon: number
@@ -406,6 +407,13 @@ export interface RoleChange {
   at: string
 }
 
+export interface SentEmail {
+  to: string
+  subject: string
+  body: string
+  link: string | null
+}
+
 export interface AccountRef {
   id: string
   name: string
@@ -484,4 +492,54 @@ export interface ClientRevenue {
   net: number
   unpaidTotal: number
   unpaid: UnpaidCharge[]
+}
+
+export type Weekday= 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+
+export interface RecurringBooking {
+  id: string
+  hubCode: string
+  vehicleType: VehicleType | null
+  days: Weekday[]
+  time: string
+  timeZone: string
+  status: 'ACTIVE' | 'PAUSED' | 'DELETED'
+  nextStartAt: string | null
+}
+
+export type RateProfile= 'RESIDENT' | 'TOURIST'
+
+export interface RuleRate {
+  vehicleType: VehicleType
+  userProfile: RateProfile
+  pricePerMinute: number
+}
+
+export interface ClientRules {
+  validFrom: string
+  maxDurationMinutes: number
+  overtimeRatePerMinute: number
+  noShowFee: number
+  rates: RuleRate[]
+}
+
+export interface RefundedCharge {
+  id: string
+  kind: Charge['kind']
+  amount: number
+  status: Charge['status']
+  refundedAt: string
+}
+
+export interface AdminCharge {
+  id: string
+  kind: Charge['kind']
+  amount: number
+  status: Charge['status']
+  createdAt: string
+  paidAt: string | null
+  userName: string
+  userEmail: string
+  vehicleCode: string | null
+  clientName: string | null
 }

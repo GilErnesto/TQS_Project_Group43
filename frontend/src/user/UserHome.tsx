@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api, messageOf } from '../api/client'
 import type { AvailableVehicle, Booking, Cancellation, Charge, HubOnMap, SuggestedRoute, Trip, Zone } from '../api/types'
 import { LIVE_EVERY_MS, usePolling } from '../api/usePolling'
 import { useAuth } from '../auth/session'
 import { Drawer, type DrawerSection } from './Drawer'
+import { nearestFirst } from './distance'
 import { euros } from './format'
 import { HistoryPanel } from './HistoryPanel'
 import { HubMap, type Point } from './HubMap'
@@ -12,11 +13,12 @@ import { HubSheet } from './HubSheet'
 import { NoticesPanel } from './NoticesPanel'
 import { PaymentPanel } from './PaymentPanel'
 import { ProfilePanel } from './ProfilePanel'
+import { RecurringPanel } from './RecurringPanel'
 import { RoutesPanel } from './RoutesPanel'
 import { SettingsPanel } from './SettingsPanel'
 import { BookingCard, Receipt, TripCard } from './StatusCards'
 
-const ZONES_UP_TO_ZOOM= 13
+const CLOSE_UP_FROM_ZOOM= 13
 const LOCATE_KEY= 'penedomove.locate-on-open'
 
 type Hubs= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; hubs: HubOnMap[] }
@@ -72,7 +74,6 @@ export function UserHome() {
     loadHubs()
     loadStatus()
     loadCharges()
-    api.get<Zone[]>('/api/user/zones').then(setZones).catch(() => setZones([]))
     const timer= setInterval(() => {
       loadHubs()
       loadStatus()
@@ -110,10 +111,28 @@ export function UserHome() {
     }
   }, [])
 
-  const hubList= hubs.state === 'ready' ? hubs.hubs : []
+  const hubList= useMemo(() => nearestFirst(hubs.state === 'ready' ? hubs.hubs : [], me), [hubs, me])
   const selectedHub= hubList.find(hub => hub.code === selected) ?? null
   const hubName= (code: string) => hubList.find(hub => hub.code === code)?.name ?? code
-  const showZones= zones.length > 0 && zoom <= ZONES_UP_TO_ZOOM
+  const zoneClient= useMemo(() => {
+    const code= trip?.startHubCode ?? booking?.hubCode ?? selected
+    return hubList.find(hub => hub.code === code)?.clientId ?? null
+  }, [trip, booking, selected, hubList])
+
+  useEffect(() => {
+    let current= true
+    const query= zoneClient ? `?clientId=${encodeURIComponent(zoneClient)}` : ''
+    api.get<Zone[]>(`/api/user/zones${query}`)
+      .then(list => {
+        if (current) setZones(list)
+      })
+      .catch(() => {
+        if (current) setZones([])
+      })
+    return () => {
+      current= false
+    }
+  }, [zoneClient])
 
   const draw= useCallback((route: SuggestedRoute | null) => {
     setRoutes(current => current && current.drawn !== route ? { ...current, drawn: route } : current)
@@ -226,6 +245,7 @@ export function UserHome() {
       title: 'Reservas',
       content: bookingCard ?? <p className="section">Não tem reservas ativas. Toque num hub no mapa para reservar um veículo.</p>,
     },
+    { id: 'recurring', title: 'Reservas semanais', content: <RecurringPanel /> },
     { id: 'history', title: 'Histórico', content: <HistoryPanel /> },
     { id: 'payments', title: 'Pagamentos', content: <PaymentPanel /> },
     {
@@ -238,7 +258,7 @@ export function UserHome() {
   return (
     <main className={routes?.picking ? 'user-home picking' : 'user-home'}>
       <h1 className="visually-hidden">Mapa de hubs</h1>
-      <HubMap hubs={hubList} zones={zones} selected={selected} me={me} focus={focus} showZones={showZones}
+      <HubMap hubs={hubList} zones={zones} selected={selected} me={me} focus={focus} closeUp={zoom > CLOSE_UP_FROM_ZOOM}
               vehicle={trip?.vehiclePosition ? { code: trip.vehicleCode, position: trip.vehiclePosition } : null}
               route={routes?.drawn ?? null} destination={routes?.destination ?? null} picking={routes?.picking ?? false}
               onPick={pickDestination} onSelect={select} onZoom={setZoom} />
@@ -258,7 +278,7 @@ export function UserHome() {
           {charges.length > 0 && <span className="count" aria-hidden="true">{charges.length}</span>}
         </button>
       </div>
-      {showZones && <p className="zone-legend">Circule dentro da linha vermelha</p>}
+      {zones.length > 0 && <p className="zone-legend">Circule dentro da linha vermelha</p>}
       {locationError && (
         <div className="map-message notice" role="alert">
           <p>{locationError}</p>
@@ -274,7 +294,7 @@ export function UserHome() {
         {trip && <TripCard trip={trip} hubs={hubList} onEnded={ended} />}
         {!trip && bookingCard}
         {selectedHub && !routes && (
-          <HubSheet key={selectedHub.code} hub={selectedHub} busy={Boolean(booking || trip)}
+          <HubSheet key={selectedHub.code} hub={selectedHub} me={me} busy={Boolean(booking || trip)}
                     onBooked={booked} onStarted={started} onClose={closeHub} onChoose={choose}
                     onRoutes={vehicle => setRoutes({ vehicle, drawn: null, destination: null, picking: false })} />
         )}
