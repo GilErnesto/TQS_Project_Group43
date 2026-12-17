@@ -23,10 +23,27 @@ interface VehicleJpaRepository extends JpaRepository<VehicleEntity, UUID> {
     @Modifying
     @Query(nativeQuery= true, value= """
             UPDATE vehicle
-            SET last_position = ST_SetSRID(ST_MakePoint(:lon, :lat), 4326),
-                hub_id = (SELECT id FROM hub WHERE code = :hubCode)
+            SET last_position = ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)
             WHERE code = :code""")
-    int recordPosition(String code, double lat, double lon, String hubCode);
+    int recordPosition(String code, double lat, double lon);
+
+    @Query(nativeQuery= true, value= """
+            SELECT h.code FROM vehicle v JOIN hub h ON h.id = v.hub_id
+            WHERE v.code = :code""")
+    Optional<String> currentHubCode(String code);
+
+    @Query(nativeQuery= true, value= """
+            SELECT h.code FROM hub h JOIN vehicle v ON v.code = :code
+            WHERE upper(h.code) = upper(:hubCode) AND h.removed_at IS NULL AND h.client_id = v.client_id
+              AND (SELECT count(*) FROM vehicle o WHERE o.hub_id = h.id AND o.state <> 'RETIRED' AND o.id <> v.id) < h.capacity
+            FOR UPDATE OF h""")
+    Optional<String> claimHub(String code, String hubCode);
+
+    @Modifying
+    @Query(nativeQuery= true, value= """
+            UPDATE vehicle SET hub_id = (SELECT id FROM hub WHERE code = :hubCode)
+            WHERE code = :code""")
+    int assignHub(String code, String hubCode);
 
     @Modifying
     @Query(nativeQuery= true, value= """

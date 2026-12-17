@@ -42,8 +42,25 @@ class JpaVehicleRepository implements VehicleRepository {
 
     @Override
     @Transactional
-    public void recordPosition(String vehicleId, double lat, double lon, String hubCode) {
-        vehicles.recordPosition(vehicleId, lat, lon, hubCode);
+    public void recordPosition(String vehicleId, double lat, double lon) {
+        vehicles.recordPosition(vehicleId, lat, lon);
+    }
+
+    @Override
+    public Optional<String> currentHubCode(String vehicleId) {
+        return vehicles.currentHubCode(vehicleId);
+    }
+
+    @Override
+    @Transactional
+    public Optional<String> claimHub(String vehicleId, String hubCode) {
+        return vehicles.claimHub(vehicleId, hubCode);
+    }
+
+    @Override
+    @Transactional
+    public void assignHub(String vehicleId, String hubCode) {
+        vehicles.assignHub(vehicleId, hubCode);
     }
 
     @Override
