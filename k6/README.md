@@ -52,7 +52,7 @@ ADMIN_EMAIL=... ADMIN_PASSWORD=... python zone_exit_check.py
 
 - `search.js`, `booking.js`: the response time k6 sees, with 50 virtual users. Each registers its own account first. Bookings are cancelled free of charge, so nobody is billed.
 - `telemetry-lag.js`: the backend stores the timestamp of the reading as the vehicle's last reading. The script polls the fleet every 100 ms and, when that timestamp changes, takes the current time minus it. The simulator stamps whole seconds and the poll adds up to 100 ms, so the result is an upper bound: the real lag is smaller.
-- `zone_exit_check.py`: the alert time is its `raisedAt` minus its `readingAt` (the timestamp of the exit reading, in milliseconds). The script also checks that the alert closes when the vehicle comes back. A missing alert counts as a failure. Run it on a fresh stack: it needs the vehicle to start `AVAILABLE`.
+- `zone_exit_check.py`: the alert time is its `raisedAt` minus its `readingAt` (the timestamp of the exit reading, in milliseconds). The script also checks that the alert closes when the vehicle comes back. A missing alert counts as a failure. Run it on a fresh stack. The demo vehicles start `AVAILABLE` but are spread over the five hubs (`EB-050` starts at `HUB-05`), so the script first sends one reading from `HUB-01` and waits until the fleet shows the vehicle `AVAILABLE` at `HUB-01` with a last reading (`ready_for_trip` in `slo.py`), and only then starts the trip.
 
 ## In the CI
 

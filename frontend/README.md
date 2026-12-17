@@ -46,9 +46,21 @@ The backend answers errors as `{"message"}` in English. `src/api/messages.ts` tr
 ## Tests
 
 - Vitest tests sit next to the code (`*.test.ts` and `*.test.tsx`). The helper `fakeServer` in `src/test/http.ts` answers the requests of a component test; a request without a route fails with "No fake for METHOD /path".
-- Playwright specs are in `e2e/` (one per area). They run against a fake backend built with `page.route`, so a new request in the application needs a fake in the specs. They also check that no screen scrolls sideways. Screenshots go to the folder in the `SHOTS` environment variable (default `test-results/shots`).
+- Playwright specs are in `e2e/` (one per area). They run against a fake backend built with `page.route`, so a new request in the application needs a fake in the specs. They also check that no screen scrolls sideways, and each area has an accessibility scan with axe (`@axe-core/playwright`), which includes colour contrast. Screenshots go to the folder in the `SHOTS` environment variable (default `test-results/shots`).
 - Both run in the `frontend` and `e2e` jobs of `.github/workflows/quality.yml`.
 
 ## Design
 
-Palette Granito (text), Xisto, Névoa, Giesta (yellow, hubs and the main action), Musgo (good battery) and red only for zones and errors. The font is Atkinson Hyperlegible Next. Mobile first (390 px), buttons of at least 44 px, and motion respects `prefers-reduced-motion`.
+Mountain palette, forest green and earth brown, with the tokens in `:root` of `src/index.css`:
+
+| Token | Colour | Use |
+|---|---|---|
+| Granito | `#24402F` | Text, borders, dark map fills |
+| Musgo | `#2A7352` | Everything clickable that is a main action (the primary button, the hub pebbles), good battery, on time |
+| Terra | `#7A5233` | Brown, only for what is not clicked: low battery and due soon text, the outline when drawing a zone |
+| Areia | `#E6D3AE` | Light brown highlight with dark text: selected choice, booking card, counters |
+| Xisto | `#5C4B3A` | Secondary text |
+| Névoa | `#EEF3EF` | Page background |
+| Red | `#B81F33` | Only zones and errors |
+
+The highlights on the map (own vehicle, route end points, zone draft) are orange `#E8833A`. The map layers in TypeScript (`pebbleSvg.ts`, `VehicleDots.tsx`, `RouteLayer.tsx`, the zone maps) repeat these hex values, so change them together with the CSS. `src/palette.test.ts` pins the tokens and fails when a text and background pair drops below the WCAG AA contrast of 4.5:1. The font is Atkinson Hyperlegible Next. Mobile first (390 px), buttons of at least 44 px, and motion respects `prefers-reduced-motion`.

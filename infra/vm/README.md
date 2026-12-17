@@ -44,4 +44,18 @@ sudo docker compose -p penedomove ps
 
 Roll back: open the workflow run of the commit you want to restore, in the Actions tab, and choose Re-run all jobs. This changes production.
 
-The stack uses about 540 MiB in total (the backend about 370 MiB of a 512 MiB limit). Prometheus and Grafana are not part of the production stack, see the `observability` profile in the main README.
+The stack uses about 540 MiB in total (the backend about 370 MiB of a 512 MiB limit). Prometheus and Grafana add about 210 MiB (measured on 2026-12-17: Grafana 133 MiB of a 256 MiB limit, Prometheus 80 MiB of a 192 MiB limit).
+
+## Monitoring
+
+Prometheus and Grafana run in production, started by `docker-compose.prod.yml` (the `observability` profile is switched off there). Prometheus has no published port and keeps 7 days of data in the `prometheus-data` volume. Grafana listens on port 3000 of the VM, with the dashboard "PenedoMove backend" already provisioned: `http://deti-tqs-20.ua.pt:3000`, user `admin`, password `GRAFANA_ADMIN_PASSWORD` from `/srv/penedomove/.env`. The backend metrics endpoint is read with the user `metrics` and `PENEDOMOVE_METRICS_PASSWORD`.
+
+`deploy-setup.sh` generates both passwords. Run it before the first deploy with monitoring: the compose file refuses to start while `GRAFANA_ADMIN_PASSWORD` is missing, and the running stack stays untouched.
+
+If port 3000 is not reachable from your network, use a tunnel and open `http://localhost:3000`:
+
+```
+ssh -L 3000:127.0.0.1:3000 <ua-user>@deti-tqs-20.ua.pt
+```
+
+There are no alert rules yet.
