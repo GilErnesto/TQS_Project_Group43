@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -162,6 +163,25 @@ class RecurringBookingServiceTest {
         verify(notifications).add(eq("a1"), eq(RecurringBookingService.BOOKED), message.capture(), eq(NOW));
         assertThat(message.getValue()).contains("EB-001", "HUB-01", "08/12 às 07:30");
         verify(bookingRules, never()).book(MARTA, "EB-002", TOMORROW);
+    }
+
+    @Test
+    void aRecurringBookingThatFailsDoesNotStopTheOthers() {
+        // Testa: uma reserva recorrente que falha não impede as seguintes de serem tratadas.
+        // Como: a leitura da reserva rb1 falha; a rb2 é uma reserva normal para terça às 07:30.
+        // Espera: só a rb2 conta como feita e fica tratada até terça.
+        given(recurring.activeIds()).willReturn(List.of("rb1", "rb2"));
+        willThrow(new IllegalStateException("database unavailable")).given(recurring).lockIfActive("rb1");
+        var second= new RecurringBooking("rb2", "a1", MARTA, "HUB-01", null, AT_0730, RecurringStatus.ACTIVE, NOW);
+        given(recurring.lockIfActive("rb2")).willReturn(Optional.of(second));
+        given(recurring.availableAt("HUB-01", null, 20)).willReturn(List.of("EB-001"));
+        vehicle("EB-001", VehicleType.E_BIKE, VehicleState.AVAILABLE);
+        given(bookingRules.book(MARTA, "EB-001", TOMORROW)).willReturn(new Booking("b9", "a1", "EB-001", "HUB-01", "r1",
+                UserProfile.RESIDENT, BookingStatus.ACTIVE, TOMORROW, TOMORROW.plus(Duration.ofMinutes(20))));
+
+        assertThat(service.createDueBookings()).isEqualTo(1);
+
+        verify(recurring).handledUntil("rb2", TOMORROW);
     }
 
     @Test
