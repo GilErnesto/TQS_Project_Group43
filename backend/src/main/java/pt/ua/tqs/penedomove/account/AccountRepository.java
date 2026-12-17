@@ -1,5 +1,6 @@
 package pt.ua.tqs.penedomove.account;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,8 @@ public interface AccountRepository {
     List<Account> findAll();
 
     boolean add(Account account);
+
+    boolean add(Account account, Instant termsAcceptedAt);
 
     void replace(Account account);
 }
