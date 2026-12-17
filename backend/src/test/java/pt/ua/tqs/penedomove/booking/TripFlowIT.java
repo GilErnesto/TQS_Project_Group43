@@ -39,6 +39,9 @@ class TripFlowIT {
     @Autowired
     private TripService trips;
 
+    @Autowired
+    private BookingService bookings;
+
     private Fixtures fixtures;
     private String client;
     private String start;
@@ -142,6 +145,44 @@ class TripFlowIT {
                         FROM charge WHERE account_id = ?""")
                 .params(UUID.fromString(accountId)).query(String.class).single();
         assertThat(charge).isEqualTo("TRIP PAID 4.50 1800.000000");
+    }
+
+    @Test
+    void startingATripLeavesTheEndedHoldsOfOtherVehiclesToTheScheduledCheck() throws Exception {
+        // Testa: o uso imediato só expira a reserva acabada do veículo pedido.
+        // Como: terminaram há 1 minuto a reserva da utilizadora e a de um segundo utilizador, noutro veículo; uma
+        // terceira pessoa, sem reserva, usa já o veículo do segundo.
+        // Espera: 201 e a reserva do segundo EXPIRED; a da utilizadora continua ACTIVE, sem charge, até à verificação.
+        var wanted= fixtures.vehicle(client, start, "E_SCOOTER", "AVAILABLE");
+        var second= fixtures.user();
+        fixtures.paymentMethod(second);
+        mvc.perform(post("/api/user/bookings").with(csrf()).with(user(Fixtures.emailOf(second)).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"vehicleCode\":\"%s\"}".formatted(wanted)))
+                .andExpect(status().isCreated());
+        jdbc.sql("""
+                UPDATE booking SET start_at = now() - interval '21 minutes', hold_until = now() - interval '1 minute'
+                WHERE account_id IN (?, ?)""")
+                .params(UUID.fromString(accountId), UUID.fromString(second)).update();
+        var third= fixtures.user();
+        fixtures.paymentMethod(third);
+
+        mvc.perform(post("/api/user/trips").with(csrf()).with(user(Fixtures.emailOf(third)).roles("USER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"hubCode\":\"%s\",\"vehicleCode\":\"%s\"}".formatted(start, wanted)))
+                .andExpect(status().isCreated());
+
+        assertThat(bookingStatusOf(second)).isEqualTo("EXPIRED");
+        assertThat(bookingStatusOf(accountId)).isEqualTo("ACTIVE");
+        assertThat(jdbc.sql("SELECT count(*) FROM charge WHERE account_id = ?")
+                .params(UUID.fromString(accountId)).query(Integer.class).single()).isZero();
+        assertThat(vehicleRow()).isEqualTo("RESERVED " + start);
+        bookings.expireEndedHolds();
+        assertThat(bookingStatusOf(accountId)).isEqualTo("EXPIRED");
+    }
+
+    private String bookingStatusOf(String account) {
+        return jdbc.sql("SELECT status FROM booking WHERE account_id = ?")
+                .params(UUID.fromString(account)).query(String.class).single();
     }
 
     @Test

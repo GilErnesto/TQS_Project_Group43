@@ -1,9 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 
 const EMMA= { id: 'a1', name: 'Emma Clarke', email: 'emma@turista.pt', role: 'USER', clientId: null, status: 'ACTIVE' }
 const HUBS= [
-  { code: 'HUB-01', name: 'Largo da Feira', lat: 40.6405, lon: -8.6538, available: { E_BIKE: 2, E_SCOOTER: 1 } },
-  { code: 'HUB-02', name: 'Estação', lat: 40.6437, lon: -8.6406, available: { E_BIKE: 0, E_SCOOTER: 0 } },
+  { code: 'HUB-01', clientId: 'c1', name: 'Largo da Feira', lat: 40.6405, lon: -8.6538, available: { E_BIKE: 2, E_SCOOTER: 1 } },
+  { code: 'HUB-02', clientId: 'c1', name: 'Estação', lat: 40.6437, lon: -8.6406, available: { E_BIKE: 0, E_SCOOTER: 0 } },
 ]
 const ZONE= {
   id: 'z1',
@@ -58,7 +59,11 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
       })
       case 'POST /api/auth/login': return json(route, EMMA)
       case 'GET /api/user/hubs/map': return json(route, HUBS)
-      case 'GET /api/user/zones': return json(route, [ZONE])
+      case 'GET /api/user/recurring-bookings': return json(route, [])
+      case 'GET /api/user/zones': {
+        const clientId= new URL(request.url()).searchParams.get('clientId')
+        return json(route, clientId && clientId !== ZONE.clientId ? [] : [ZONE])
+      }
       case 'GET /api/user/trips/current': {
         if (!options.onTrip || tripEnded) {
           return json(route, { message: 'You have no trip in progress.' }, 404)
@@ -151,13 +156,22 @@ async function signIn(page: Page, shot?: string) {
   await page.getByRole('button', { name: 'Entrar' }).click()
 }
 
+test('has no serious accessibility violations on the home screen', async ({ page }) => {
+  await fakeBackend(page)
+  await signIn(page)
+  await expect(page.locator('main.user-home')).toBeVisible()
+  const results= await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+  const serious= results.violations.filter(violation => violation.impact === 'serious' || violation.impact === 'critical')
+  expect(serious.flatMap(violation => violation.nodes.map(node => `${violation.id} [${violation.impact}] ${String(node.target[0])}`)), 'serious or critical accessibility violations').toEqual([])
+})
+
 test('a rider signs in, opens a hub, sees the batteries and books a bike', async ({ page }, info) => {
   await fakeBackend(page)
   await signIn(page, `${SHOTS}/${info.project.name}-1-login.png`)
 
-  const hub= page.getByTitle('Largo da Feira: 3 veículos disponíveis')
+  const hub= page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)')
   await expect(hub).toBeVisible()
-  await expect(page.getByTitle('Estação: 0 veículos disponíveis')).toBeVisible()
+  await expect(page.getByTitle('Estação: 0 veículos disponíveis (0 bicicletas, 0 trotinetes)')).toBeVisible()
   await page.waitForTimeout(800)
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-2-map.png` })
   await noSidewaysScroll(page)
@@ -190,7 +204,7 @@ test('an empty hub points to the nearest hub with vehicles', async ({ page }, in
   await fakeBackend(page)
   await signIn(page)
 
-  await page.getByTitle('Estação: 0 veículos disponíveis').click()
+  await page.getByTitle('Estação: 0 veículos disponíveis (0 bicicletas, 0 trotinetes)').click()
   await expect(page.getByText('Não há veículos disponíveis neste hub agora.')).toBeVisible()
   const nearby= page.locator('.hub-panel').getByRole('button', { name: /Largo da Feira/ })
   await expect(nearby).toContainText('1,2 km, 3 veículos')
@@ -203,11 +217,11 @@ test('an empty hub points to the nearest hub with vehicles', async ({ page }, in
   await expect(page.getByRole('listitem').filter({ hasText: 'EB-001' })).toBeVisible()
 })
 
-test('zooming out shows the zone line and its legend', async ({ page }, info) => {
+test('the zone line and its legend show at any zoom', async ({ page }, info) => {
   await fakeBackend(page)
   await signIn(page)
-  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis')).toBeVisible()
-  await expect(page.getByText('Circule dentro da linha vermelha')).toBeHidden()
+  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)')).toBeVisible()
+  await expect(page.getByText('Circule dentro da linha vermelha')).toBeVisible()
 
   for (let i= 0; i < 3; i++) {
     await page.getByTitle('Afastar').click()
@@ -242,7 +256,10 @@ test('the menu opens the side panel and closes with Escape', async ({ page }, in
   await page.getByRole('button', { name: 'Menu' }).click()
   const drawer= page.getByRole('dialog')
   await expect(drawer.getByRole('heading', { name: 'Menu' })).toBeVisible()
-  await expect(drawer.getByRole('listitem')).toHaveText(['Perfil', 'Reservas', 'Histórico', 'Pagamentos', 'Definições'])
+  await expect(drawer.getByRole('listitem')).toHaveText(['Perfil', 'Reservas', 'Reservas semanais', 'Histórico', 'Pagamentos', 'Definições'])
+  await drawer.getByRole('button', { name: 'Reservas semanais', exact: true }).click()
+  await expect(drawer.getByText('Ainda não tem reservas semanais.')).toBeVisible()
+  await drawer.getByRole('button', { name: 'Voltar', exact: true }).click()
   await drawer.getByRole('button', { name: 'Histórico', exact: true }).click()
   await expect(drawer.getByText('Não fez viagens neste mês.')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-6-history.png` })
@@ -269,14 +286,14 @@ test('the role switch fills a demo account and signs in with it', async ({ page 
   const login= page.waitForRequest(request => request.url().endsWith('/api/auth/login'))
   await page.getByRole('button', { name: 'Entrar' }).click()
   expect((await login).postDataJSON()).toEqual({ email: 'utilizador@demo.penedomove.pt', password: 'penedomove-demo' })
-  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis')).toBeVisible()
+  await expect(page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)')).toBeVisible()
 })
 
 test('booking without a payment method asks for one in a dialog, then books', async ({ page }, info) => {
   await fakeBackend(page, { noPaymentMethod: true })
   await signIn(page)
 
-  await page.getByTitle('Largo da Feira: 3 veículos disponíveis').click()
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)').click()
   const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
   await bike.getByRole('button', { name: 'Reservar' }).click()
   await bike.getByRole('button', { name: 'Confirmar reserva' }).click()
@@ -355,14 +372,14 @@ test('a rider sees the scenic routes of a bike on the map, then marks a destinat
   await fakeBackend(page, { asked })
   await signIn(page)
 
-  await page.getByTitle('Largo da Feira: 3 veículos disponíveis').click()
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)').click()
   const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
   await bike.getByRole('button', { name: 'Ver percursos' }).click()
 
   const panel= page.getByRole('region', { name: 'Percursos' })
   await expect(panel.getByRole('button', { name: /Até Estação/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(panel.getByText('Passa por Jardim do Rossio.')).toBeVisible()
-  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(3)
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(4)
   expect(asked[0]).toBe('?vehicleCode=EB-001')
   await page.waitForTimeout(800)
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-r1-scenic.png` })
@@ -387,7 +404,7 @@ test('a rider sees the scenic routes of a bike on the map, then marks a destinat
 
   await panel.getByRole('button', { name: 'Voltar aos veículos' }).click()
   await expect(page.getByRole('heading', { name: 'Largo da Feira' })).toBeVisible()
-  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(0)
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1)
 })
 
 test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {

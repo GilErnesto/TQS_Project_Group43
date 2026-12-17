@@ -42,12 +42,13 @@ function TicketRow({ ticket, technicians, onAssigned }: {
   const { sending, error, run }= useAction()
   const others= technicians.filter(technician => technician.id !== ticket.assignee?.id)
   const late= ticket.urgency === 'OVERDUE'
+  const soon= ticket.urgency === 'DUE_SOON'
 
   return (
     <li aria-label={ticket.vehicleCode}>
       <div className="row-main">
         <span className="num">{ticket.vehicleCode}</span>
-        <span className={late ? 'below' : undefined}>{timeLeftText(ticket.timeLeft)}</span>
+        <span className={late ? 'below' : soon ? 'due due-soon' : undefined}>{timeLeftText(ticket.timeLeft)}</span>
       </div>
       <div className="row-line">
         <span>{faultName(ticket.faultCode)}, {severityName[ticket.severity].toLowerCase()}</span>

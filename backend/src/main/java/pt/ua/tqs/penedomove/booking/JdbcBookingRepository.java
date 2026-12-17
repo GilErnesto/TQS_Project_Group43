@@ -98,7 +98,7 @@ class JdbcBookingRepository implements BookingRepository {
 
     @Override
     public List<Booking> holdEndedBy(Instant at) {
-        return jdbc.sql(BOOKING + "WHERE b.status = 'ACTIVE' AND b.hold_until <= :at ORDER BY b.hold_until")
+        return jdbc.sql(BOOKING + "WHERE b.status = 'ACTIVE' AND b.hold_until <= :at ORDER BY b.hold_until, b.id")
                 .param("at", at.atOffset(ZoneOffset.UTC))
                 .query(this::toBooking)
                 .list();
