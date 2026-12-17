@@ -33,6 +33,16 @@ class VehicleOperationsService {
 
     @Transactional
     RegisteredVehicle changeState(String adminEmail, String code, VehicleState target) {
+        return changeLocked(adminEmail, code, target);
+    }
+
+    @Transactional
+    RegisteredVehicle retire(String adminEmail, String code) {
+        return changeLocked(adminEmail, code, VehicleState.RETIRED);
+    }
+
+    /** Must run inside a transaction, so that the vehicle stays locked until the change is recorded. */
+    private RegisteredVehicle changeLocked(String adminEmail, String code, VehicleState target) {
         var vehicle= locked(code);
         var next= VehicleLifecycle.manualChange(vehicle.state(), target, vehicle.batteryPercent(), minimumBattery);
         var now= clock.instant();
@@ -42,11 +52,6 @@ class VehicleOperationsService {
         registry.changeState(vehicle.code(), next, now);
         registry.recordManualChange(vehicle.code(), vehicle.state(), next, vehicle.hubCode(), adminEmail, now);
         return current(vehicle.code());
-    }
-
-    @Transactional
-    RegisteredVehicle retire(String adminEmail, String code) {
-        return changeState(adminEmail, code, VehicleState.RETIRED);
     }
 
     @Transactional
