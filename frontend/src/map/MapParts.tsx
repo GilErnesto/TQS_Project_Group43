@@ -17,7 +17,7 @@ export function BaseLayers() {
   )
 }
 
-export function FitPoints({ points }: { points: Point[] }) {
+export function FitPoints({ points, skip= false }: { points: Point[]; skip?: boolean }) {
   const map= useMap()
   const done= useRef(false)
   useEffect(() => {
@@ -25,8 +25,11 @@ export function FitPoints({ points }: { points: Point[] }) {
       return
     }
     done.current= true
+    if (skip) {
+      return
+    }
     map.fitBounds(L.latLngBounds(points.map(point => [point.lat, point.lon])), { padding: [64, 64], maxZoom: 15 })
-  }, [points, map])
+  }, [points, skip, map])
   return null
 }
 

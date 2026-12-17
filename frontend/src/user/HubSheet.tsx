@@ -4,6 +4,7 @@ import { inPortuguese } from '../api/messages'
 import type { AvailableVehicle, Booking, HubAvailability, HubOnMap, Trip, VehicleType } from '../api/types'
 import type { Point } from '../map/motion'
 import { Battery } from './Battery'
+import { routeSummary, type ChosenRoute } from './chosenRoute'
 import { distanceText, plural, vehicleName, vehicleNamePlural } from './format'
 import { PaymentDialog } from './PaymentDialog'
 
@@ -15,11 +16,13 @@ interface Props {
   hub: HubOnMap
   me?: Point | null
   busy: boolean
+  chosen?: ChosenRoute | null
   onBooked: (booking: Booking) => void
   onStarted: (trip: Trip) => void
   onClose: () => void
   onChoose: (code: string) => void
   onRoutes: (vehicle: AvailableVehicle) => void
+  onClearRoute?: () => void
 }
 
 type Load= { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; vehicles: AvailableVehicle[] }
@@ -48,11 +51,16 @@ function filterQuery(hubCode: string, type: TypeChoice, me: Point | null): strin
   return params.toString()
 }
 
-export function HubSheet({ hub, me= null, busy, onBooked, onStarted, onClose, onChoose, onRoutes }: Props) {
+export function HubSheet({ hub, me= null, busy, chosen= null, onBooked, onStarted, onClose, onChoose, onRoutes,
+                           onClearRoute }: Props) {
   const [load, setLoad]= useState<Load>({ state: 'loading' })
   const [type, setType]= useState<TypeChoice>('ALL')
   const typeGroup= useId()
   const query= filterQuery(hub.code, type, me)
+  const route= !busy && chosen?.hubCode === hub.code ? chosen : null
+  const vehicles= load.state === 'ready' ? chosenFirst(load.vehicles, route) : []
+  const routeVehicleGone= route !== null && load.state === 'ready' && type === 'ALL'
+    && !load.vehicles.some(vehicle => vehicle.code === route.vehicleCode)
 
   const fetchVehicles= useCallback(() => {
     api.get<HubAvailability[]>(`/api/user/vehicles/search?${query}`)
@@ -104,6 +112,12 @@ export function HubSheet({ hub, me= null, busy, onBooked, onStarted, onClose, on
           <div className="actions"><button className="button" type="button" onClick={retry}>Tentar outra vez</button></div>
         </div>
       )}
+      {routeVehicleGone && (
+        <div className="section" role="status">
+          <p>O veículo {route.vehicleCode}, do percurso que escolheu, já não está disponível neste hub. O percurso continua no mapa.</p>
+          <div className="actions"><button className="button quiet" type="button" onClick={onClearRoute}>Limpar percurso</button></div>
+        </div>
+      )}
       {load.state === 'ready' && load.vehicles.length === 0 && (
         <div className="section">
           <p>Não há veículos disponíveis neste hub agora.</p>
@@ -114,15 +128,21 @@ export function HubSheet({ hub, me= null, busy, onBooked, onStarted, onClose, on
         <>
           <h3 className="visually-hidden">{plural(load.vehicles.length, 'veículo disponível', 'veículos disponíveis')}</h3>
           <ul className="vehicles">
-            {load.vehicles.map(vehicle => (
+            {vehicles.map(vehicle => (
               <VehicleRow key={vehicle.code} hubCode={hub.code} vehicle={vehicle} busy={busy}
-                          onBooked={onBooked} onStarted={onStarted} onRoutes={onRoutes} />
+                          chosen={route?.vehicleCode === vehicle.code ? route : null}
+                          onBooked={onBooked} onStarted={onStarted} onRoutes={onRoutes} onClearRoute={onClearRoute} />
             ))}
           </ul>
         </>
       )}
     </section>
   )
+}
+
+function chosenFirst(vehicles: AvailableVehicle[], route: ChosenRoute | null): AvailableVehicle[] {
+  const first= vehicles.filter(vehicle => vehicle.code === route?.vehicleCode)
+  return [...first, ...vehicles.filter(vehicle => vehicle.code !== route?.vehicleCode)]
 }
 
 function Nearby({ query, onChoose }: { query: string; onChoose: (code: string) => void }) {
@@ -179,12 +199,14 @@ interface RowProps {
   hubCode: string
   vehicle: AvailableVehicle
   busy: boolean
+  chosen: ChosenRoute | null
   onBooked: (booking: Booking) => void
   onStarted: (trip: Trip) => void
   onRoutes: (vehicle: AvailableVehicle) => void
+  onClearRoute?: () => void
 }
 
-function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted, onRoutes }: RowProps) {
+function VehicleRow({ hubCode, vehicle, busy, chosen, onBooked, onStarted, onRoutes, onClearRoute }: RowProps) {
   const id= useId()
   const [booking, setBooking]= useState(false)
   const [later, setLater]= useState(false)
@@ -247,11 +269,18 @@ function VehicleRow({ hubCode, vehicle, busy, onBooked, onStarted, onRoutes }: R
         </div>
         <Battery percent={vehicle.batteryPercent} />
       </div>
+      {chosen && (
+        <p className="chosen-route">
+          <span className="route-on">Percurso escolhido</span>
+          <span>{routeSummary(chosen)}, <span className="num">{distanceText(chosen.route.distanceMetres)}</span></span>
+        </p>
+      )}
       {!busy && !booking && (
         <div className="actions">
           <button className="button primary" type="button" onClick={() => setBooking(true)}>Reservar</button>
           <button className="button" type="button" onClick={startNow} disabled={sending}>Usar agora</button>
-          <button className="button quiet" type="button" onClick={() => onRoutes(vehicle)}>Ver percursos</button>
+          <button className="button quiet" type="button" onClick={() => onRoutes(vehicle)}>{chosen ? 'Mudar percurso' : 'Ver percursos'}</button>
+          {chosen && <button className="button quiet" type="button" onClick={onClearRoute}>Limpar percurso</button>}
         </div>
       )}
       {!busy && booking && (

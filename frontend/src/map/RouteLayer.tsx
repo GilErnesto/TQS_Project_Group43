@@ -14,8 +14,8 @@ function FitRoute({ route }: { route: SuggestedRoute }) {
     const size= map.getSize()
     const wide= size.x >= WIDE_MAP
     map.fitBounds(L.latLngBounds(route.path.map(point => [point.lat, point.lon])), {
-      paddingTopLeft: wide ? [440, 80] : [32, 80],
-      paddingBottomRight: wide ? [80, 80] : [32, size.y * 0.55],
+      paddingTopLeft: wide ? [440, 80] : [32, 112],
+      paddingBottomRight: wide ? [80, 80] : [32, size.y * 0.72],
       maxZoom: 16,
       animate: !reducedMotion(),
     })

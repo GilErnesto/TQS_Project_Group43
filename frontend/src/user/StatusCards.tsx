@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import type { Booking, Cancellation, Charge, HubOnMap, Trip } from '../api/types'
 import { useAction } from '../api/useAction'
+import { routeSummary, type ChosenRoute } from './chosenRoute'
 import { FaultReport } from './FaultReport'
-import { clockTime, duration, euros } from './format'
+import { clockTime, distanceText, duration, euros } from './format'
 import { PayButton } from './PayButton'
 import { useNow } from './useNow'
 
@@ -59,14 +60,17 @@ export function BookingCard({ booking, hubName, onStarted, onCancelled }: Bookin
 interface TripProps {
   trip: Trip
   hubs: HubOnMap[]
+  plannedHub?: string | null
   onEnded: (trip: Trip) => void
 }
 
-export function TripCard({ trip, hubs, onEnded }: TripProps) {
+export function TripCard({ trip, hubs, plannedHub= null, onEnded }: TripProps) {
   const now= useNow()
   const { sending, error, run }= useAction()
   const [ending, setEnding]= useState(false)
-  const [hubCode, setHubCode]= useState(hubs[0]?.code ?? '')
+  const [pickedHub, setPickedHub]= useState<string | null>(null)
+  const planned= hubs.find(hub => hub.code === plannedHub)
+  const hubCode= pickedHub ?? planned?.code ?? hubs[0]?.code ?? ''
 
   function end(event: FormEvent) {
     event.preventDefault()
@@ -89,7 +93,7 @@ export function TripCard({ trip, hubs, onEnded }: TripProps) {
         <form className="form" onSubmit={end}>
           <div className="field">
             <label htmlFor="end-hub">Hub onde deixa o veículo</label>
-            <select id="end-hub" value={hubCode} aria-describedby="end-hub-hint" onChange={e => setHubCode(e.target.value)}>
+            <select id="end-hub" value={hubCode} aria-describedby="end-hub-hint" onChange={e => setPickedHub(e.target.value)}>
               {hubs.map(hub => <option key={hub.code} value={hub.code}>{hub.name}</option>)}
             </select>
             <small id="end-hub-hint">Estacione no hub antes de terminar. A viagem é cobrada por minuto até aqui.</small>
@@ -104,6 +108,32 @@ export function TripCard({ trip, hubs, onEnded }: TripProps) {
       )}
       <FaultReport vehicleCode={trip.vehicleCode} />
       {error && <p className="form-error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
+interface RouteProps {
+  chosen: ChosenRoute
+  riding: string | null
+  onVehicle: () => void
+  onClear: () => void
+}
+
+export function RouteCard({ chosen, riding, onVehicle, onClear }: RouteProps) {
+  return (
+    <section className="section" aria-labelledby="chosen-route-title">
+      <div>
+        <h2 id="chosen-route-title">Percurso escolhido</h2>
+        <p>{routeSummary(chosen)}, <span className="num">{distanceText(chosen.route.distanceMetres)}</span></p>
+        {!riding && <p className="muted">Com o veículo <span className="num">{chosen.vehicleCode}</span></p>}
+        {riding && riding !== chosen.vehicleCode && (
+          <p>Foi calculado para o <span className="num">{chosen.vehicleCode}</span>. Confirme se a bateria do <span className="num">{riding}</span> chega.</p>
+        )}
+      </div>
+      <div className="actions">
+        {!riding && <button className="button primary" type="button" onClick={onVehicle}>Reservar ou usar agora</button>}
+        <button className="button quiet" type="button" onClick={onClear}>Limpar percurso</button>
+      </div>
     </section>
   )
 }

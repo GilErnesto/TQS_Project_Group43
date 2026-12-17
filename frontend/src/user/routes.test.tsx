@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AvailableVehicle, SuggestedRoute } from '../api/types'
 import { fakeServer } from '../test/http'
+import type { ChosenRoute } from './chosenRoute'
 import { RoutesPanel } from './RoutesPanel'
 
 const VEHICLE: AvailableVehicle= { code: 'EB-001', type: 'E_BIKE', batteryPercent: 87 }
@@ -37,12 +38,17 @@ const DESTINATION= { lat: 41.54, lon: -7.6 }
 interface Overrides {
   destination?: typeof DESTINATION | null
   picking?: boolean
+  chosen?: ChosenRoute | null
+}
+
+function chosenAs(route: SuggestedRoute, kind: ChosenRoute['kind']= 'scenic'): ChosenRoute {
+  return { vehicleCode: 'EB-001', hubCode: 'HUB-01', kind, destination: null, route }
 }
 
 function open(overrides: Overrides= {}) {
-  const handlers= { onDraw: vi.fn(), onPicking: vi.fn(), onBack: vi.fn() }
+  const handlers= { onChoose: vi.fn(), onClear: vi.fn(), onPicking: vi.fn(), onBack: vi.fn() }
   render(<RoutesPanel vehicle={VEHICLE} hubCode="HUB-01" destination={overrides.destination ?? null}
-                      picking={overrides.picking ?? false} {...handlers} />)
+                      picking={overrides.picking ?? false} chosen={overrides.chosen ?? null} {...handlers} />)
   return handlers
 }
 
@@ -72,27 +78,51 @@ describe('scenic routes', () => {
     expect(await screen.findByRole('button', { name: /Volta a este hub/ })).toBeInTheDocument()
   })
 
-  test('the first route is drawn on the map and a chosen one replaces it', async () => {
+  test('no route is chosen until the rider taps one', async () => {
     fakeServer({ 'GET /api/user/routes/scenic': { body: [ECOPISTA, CASTELO] } })
-    const { onDraw }= open()
+    const { onChoose }= open()
 
-    await screen.findByRole('button', { name: /Até Pedras Salgadas/ })
-    expect(onDraw).toHaveBeenLastCalledWith(ECOPISTA)
-    expect(screen.getByRole('button', { name: /Até Pedras Salgadas/ })).toHaveAttribute('aria-pressed', 'true')
+    const route= await screen.findByRole('button', { name: /Volta a este hub/ })
+    expect(screen.getByText('Toque num percurso para o escolher e ver no mapa.')).toBeInTheDocument()
+    expect(route).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('button', { name: 'Continuar com este percurso' })).not.toBeInTheDocument()
+    expect(onChoose).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: /Volta a este hub/ }))
+    await userEvent.click(route)
 
-    expect(onDraw).toHaveBeenLastCalledWith(CASTELO)
-    expect(screen.getByRole('button', { name: /Volta a este hub/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(CASTELO, 'scenic')
+  })
+
+  test('the chosen route is marked, can be cleared and leads back to the vehicle', async () => {
+    fakeServer({ 'GET /api/user/routes/scenic': { body: [ECOPISTA, CASTELO] } })
+    const { onClear, onBack }= open({ chosen: chosenAs(CASTELO) })
+
+    const route= await screen.findByRole('button', { name: /Volta a este hub/ })
+    expect(route).toHaveAttribute('aria-pressed', 'true')
+    expect(within(route).getByText('Escolhido')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Até Pedras Salgadas/ })).toHaveAttribute('aria-pressed', 'false')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Continuar com este percurso' }))
+    expect(onBack).toHaveBeenCalled()
+    await userEvent.click(route)
+    expect(onClear).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar percurso' }))
+    expect(onClear).toHaveBeenCalled()
+  })
+
+  test('opens on the fastest routes when the chosen one is one of them', async () => {
+    fakeServer({ 'GET /api/user/routes/fastest': { body: [ECOPISTA] } })
+    open({ chosen: chosenAs(ECOPISTA, 'fastest'), destination: DESTINATION })
+
+    expect(await screen.findByRole('button', { name: /Até Pedras Salgadas/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Mais rápidos')).toBeChecked()
   })
 
   test('says so when no scenic route is within reach of the battery', async () => {
     fakeServer({ 'GET /api/user/routes/scenic': { body: [] } })
-    const { onDraw }= open()
+    open()
 
     expect(await screen.findByText('Não há percursos panorâmicos ao alcance da bateria deste veículo.')).toBeInTheDocument()
-    expect(onDraw).toHaveBeenLastCalledWith(null)
   })
 
   test('a refusal is shown in Portuguese and can be tried again', async () => {
@@ -149,12 +179,13 @@ describe('fastest routes', () => {
       'GET /api/user/routes/scenic': { body: [] },
       'GET /api/user/routes/fastest': { body: [ECOPISTA] },
     })
-    const { onDraw }= open({ destination: DESTINATION })
+    const { onChoose }= open({ destination: DESTINATION })
     await userEvent.click(screen.getByLabelText('Mais rápidos'))
 
     expect(await screen.findByRole('button', { name: /Até Pedras Salgadas/ })).toBeInTheDocument()
     expect(server.calls.at(-1)?.path).toBe('/api/user/routes/fastest?vehicleCode=EB-001&lat=41.54&lon=-7.6')
-    expect(onDraw).toHaveBeenLastCalledWith(ECOPISTA)
+    await userEvent.click(screen.getByRole('button', { name: /Até Pedras Salgadas/ }))
+    expect(onChoose).toHaveBeenLastCalledWith(ECOPISTA, 'fastest')
   })
 
   test('says so when there is no way to the hub closest to the destination', async () => {
@@ -185,14 +216,14 @@ describe('fastest routes', () => {
       'GET /api/user/routes/scenic': { body: [] },
       'GET /api/user/routes/fastest': { body: [ECOPISTA] },
     })
-    const handlers= { onDraw: vi.fn(), onPicking: vi.fn(), onBack: vi.fn() }
+    const handlers= { onChoose: vi.fn(), onClear: vi.fn(), onPicking: vi.fn(), onBack: vi.fn() }
     const { rerender }= render(<RoutesPanel vehicle={VEHICLE} hubCode="HUB-01" destination={DESTINATION}
-                                            picking={false} {...handlers} />)
+                                            picking={false} chosen={null} {...handlers} />)
     await userEvent.click(screen.getByLabelText('Mais rápidos'))
     await screen.findByRole('button', { name: /Até Pedras Salgadas/ })
 
     rerender(<RoutesPanel vehicle={VEHICLE} hubCode="HUB-01" destination={{ lat: 41.45, lon: -7.54 }}
-                          picking={false} {...handlers} />)
+                          picking={false} chosen={null} {...handlers} />)
 
     await vi.waitFor(() => expect(server.calls.at(-1)?.path)
       .toBe('/api/user/routes/fastest?vehicleCode=EB-001&lat=41.45&lon=-7.54'))
