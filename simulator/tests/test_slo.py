@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from slo import INSIDE_ZONE, OUTSIDE_ZONE, alert_latency, percentile, reading, within_limit
+from slo import INSIDE_ZONE, OUTSIDE_ZONE, alert_latency, percentile, ready_for_trip, reading, within_limit
 
 SCHEMA_PATH= Path(__file__).resolve().parents[2] / "contracts" / "telemetry.schema.json"
 NOW= datetime(2026, 12, 12, 10, 0, 0, 250000, tzinfo=timezone.utc)
@@ -92,3 +92,28 @@ def test_a_result_within_the_limit_passes():
 
 def test_a_result_over_the_limit_fails():
     assert within_limit([11.0, 12.0, 0.5], 10) == (False, 12.0)
+
+
+def fleet_row(**changes):
+    row= {"code": "EB-050", "state": "AVAILABLE", "hubCode": "HUB-01", "lastReadingAt": "2026-12-12T10:00:00Z"}
+    return {**row, **changes}
+
+
+def test_a_vehicle_is_ready_when_available_at_the_hub_after_a_reading():
+    assert ready_for_trip(fleet_row(), "EB-050", "HUB-01")
+
+
+def test_a_vehicle_still_at_another_hub_is_not_ready():
+    assert not ready_for_trip(fleet_row(hubCode="HUB-05"), "EB-050", "HUB-01")
+
+
+def test_a_vehicle_without_a_reading_is_not_ready():
+    assert not ready_for_trip(fleet_row(lastReadingAt=None), "EB-050", "HUB-01")
+
+
+def test_a_vehicle_that_is_not_available_is_not_ready():
+    assert not ready_for_trip(fleet_row(state="UNAVAILABLE"), "EB-050", "HUB-01")
+
+
+def test_a_row_of_another_vehicle_is_not_ready():
+    assert not ready_for_trip(fleet_row(code="EB-001"), "EB-050", "HUB-01")

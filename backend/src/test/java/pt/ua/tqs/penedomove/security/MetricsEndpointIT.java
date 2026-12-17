@@ -3,6 +3,7 @@ package pt.ua.tqs.penedomove.security;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,6 +41,15 @@ class MetricsEndpointIT {
         mvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
         mvc.perform(get("/actuator/prometheus").with(httpBasic("metrics", "wrong"))).andExpect(status().isUnauthorized());
         mvc.perform(get("/actuator/prometheus").with(user("admin@penedomove.test").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void metricsKeepCsrfProtectionForUnsafeMethods() throws Exception {
+        // Testa: a cadeia de segurança das métricas mantém a proteção CSRF.
+        // Como: POST em /actuator/prometheus com as credenciais corretas e sem token CSRF.
+        // Espera: 403 do filtro CSRF, e não 405 do endpoint, que só aceita GET.
+        mvc.perform(post("/actuator/prometheus").with(httpBasic("metrics", "test-metrics-secret")))
                 .andExpect(status().isForbidden());
     }
 
