@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -29,6 +30,7 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallback {
 
     static final String TOPIC_FILTER= "penedomove/telemetry/+";
     private static final long RETRY_SECONDS= 5;
+    private static final int MAX_ATTEMPTS= 3;
     private static final Logger LOG= LoggerFactory.getLogger(MqttTelemetryAdapter.class);
 
     private final TelemetryParser parser;
@@ -135,10 +137,18 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallback {
             LOG.warn("Discarded telemetry on {}: {}", topic, e.getMessage());
             return;
         }
-        try {
-            handler.handle(reading);
-        } catch (RuntimeException e) {
-            LOG.error("Telemetry handler failed for vehicle {}", reading.vehicleId(), e);
+        for (var attempt= 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                handler.handle(reading);
+                return;
+            } catch (ObjectOptimisticLockingFailureException e) {
+                if (attempt == MAX_ATTEMPTS) {
+                    LOG.error("Telemetry of vehicle {} dropped after {} optimistic lock failures", reading.vehicleId(), MAX_ATTEMPTS, e);
+                }
+            } catch (RuntimeException e) {
+                LOG.error("Telemetry handler failed for vehicle {}", reading.vehicleId(), e);
+                return;
+            }
         }
     }
 

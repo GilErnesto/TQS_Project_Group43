@@ -9,6 +9,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.eclipse.paho.mqttv5.client.MqttClient;
 import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -35,6 +37,8 @@ class MqttTelemetryAdapterIT {
 
     private static final BlockingQueue<TelemetryReading> RECEIVED= new LinkedBlockingQueue<>();
     private static final AtomicBoolean FAIL_NEXT= new AtomicBoolean(false);
+    private static final AtomicInteger LOCK_FAILURES= new AtomicInteger(0);
+    private static final AtomicInteger CALLS= new AtomicInteger(0);
 
     @Container
     static final GenericContainer<?> MOSQUITTO= new GenericContainer<>("eclipse-mosquitto:2")
@@ -74,6 +78,8 @@ class MqttTelemetryAdapterIT {
         assertThat(adapter.isSubscribed()).as("adapter subscribed to the telemetry topic").isTrue();
         RECEIVED.clear();
         FAIL_NEXT.set(false);
+        LOCK_FAILURES.set(0);
+        CALLS.set(0);
     }
 
     @Test
@@ -121,6 +127,37 @@ class MqttTelemetryAdapterIT {
         assertThat(reading.vehicleId()).isEqualTo("EB-004");
     }
 
+    @Test
+    void optimisticLockFailureIsRetriedAndTheReadingIsHandled() throws Exception {
+        // Testa: uma falha de bloqueio otimista é repetida e a leitura conta como tratada na tentativa seguinte.
+        // Como: arma o handler para lançar ObjectOptimisticLockingFailureException duas vezes e publica uma leitura de EB-005.
+        // Espera: o handler é chamado três vezes e a leitura chega à fila de tratados.
+        LOCK_FAILURES.set(2);
+
+        publish("EB-005", TelemetrySamples.VALID.replace("EB-001", "EB-005"));
+
+        var reading= RECEIVED.poll(5, TimeUnit.SECONDS);
+        assertThat(reading).isNotNull();
+        assertThat(reading.vehicleId()).isEqualTo("EB-005");
+        assertThat(CALLS.get()).isEqualTo(3);
+    }
+
+    @Test
+    void optimisticLockFailuresGiveUpAfterThreeAttemptsAndLaterReadingsStillArrive() throws Exception {
+        // Testa: depois de três falhas de bloqueio otimista a leitura é abandonada e as seguintes continuam a chegar.
+        // Como: arma o handler para falhar sempre três vezes, publica uma leitura de EB-006 e depois uma de EB-007.
+        // Espera: o handler é chamado três vezes para EB-006 e a leitura recebida é a de EB-007.
+        LOCK_FAILURES.set(3);
+
+        publish("EB-006", TelemetrySamples.VALID.replace("EB-001", "EB-006"));
+        publish("EB-007", TelemetrySamples.VALID.replace("EB-001", "EB-007"));
+
+        var reading= RECEIVED.poll(5, TimeUnit.SECONDS);
+        assertThat(reading).isNotNull();
+        assertThat(reading.vehicleId()).isEqualTo("EB-007");
+        assertThat(CALLS.get()).isEqualTo(4);
+    }
+
     private static void publish(String vehicleId, String payload) throws Exception {
         var message= new MqttMessage(payload.getBytes(StandardCharsets.UTF_8));
         message.setQos(1);
@@ -138,8 +175,13 @@ class MqttTelemetryAdapterIT {
         @Primary
         TelemetryHandler capturingHandler() {
             return reading -> {
+                CALLS.incrementAndGet();
                 if (FAIL_NEXT.getAndSet(false)) {
                     throw new IllegalStateException("handler failure on purpose");
+                }
+                if (LOCK_FAILURES.get() > 0) {
+                    LOCK_FAILURES.decrementAndGet();
+                    throw new ObjectOptimisticLockingFailureException("vehicle", reading.vehicleId());
                 }
                 RECEIVED.add(reading);
             };
