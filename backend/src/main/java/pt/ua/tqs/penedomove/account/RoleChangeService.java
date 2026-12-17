@@ -40,7 +40,7 @@ class RoleChangeService {
         var change= new RoleChange(accountId, account.role(), newRole, author, clock.instant());
         log.record(change);
         LOG.info("Role change account={} from={} to={} by={} at={}",
-                accountId, change.from(), change.to(), author, change.at());
+                account.id(), change.from(), change.to(), author, change.at());
         return updated;
     }
 

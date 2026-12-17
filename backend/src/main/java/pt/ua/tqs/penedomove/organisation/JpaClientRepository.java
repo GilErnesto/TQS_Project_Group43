@@ -59,8 +59,9 @@ class JpaClientRepository implements ClientRepository {
     @Override
     @Transactional
     public void replace(ClientDetails client) {
-        entityManager.merge(ClientEntity.of(client));
+        var managed= entityManager.merge(ClientEntity.of(client));
         entityManager.flush();
+        entityManager.detach(managed);
     }
 
     @Override
