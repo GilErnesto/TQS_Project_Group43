@@ -45,11 +45,20 @@ describe('mountain palette', () => {
     expect(contrast(t[text], t[background])).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('paints a hub with vehicles in brown with white text, and an empty one in the page colour', () => {
-    // Testa: o seixo de um hub usa as cores novas.
+  it('paints the main button green with white text', () => {
+    // Testa: o botão principal clicável é verde.
+    // Como: procura a regra .button.primary no index.css.
+    // Espera: fundo musgo, texto branco, e nenhum castanho no fundo.
+    const rule= css.match(/\.button\.primary\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toContain('background: var(--musgo)')
+    expect(rule).toContain('color: var(--branco)')
+  })
+
+  it('paints a hub with vehicles in green with white text, and an empty one in the page colour', () => {
+    // Testa: o seixo de um hub, que se clica, usa o verde.
     // Como: gera o SVG com e sem veículos.
-    // Espera: castanho-terra com número branco, ou fundo da página com número verde-escuro, e contorno verde-escuro.
-    expect(pebbleSvg(40, '3')).toContain('fill="#7A5233"')
+    // Espera: verde-musgo com número branco, ou fundo da página com número verde-escuro, e contorno verde-escuro.
+    expect(pebbleSvg(40, '3')).toContain('fill="#2A7352"')
     expect(pebbleSvg(40, '3')).toContain('fill="#FFFFFF">3<')
     expect(pebbleSvg(40, '0', false, true)).toContain('fill="#EEF3EF"')
     expect(pebbleSvg(40, '0', false, true)).toContain('fill="#24402F">0<')
