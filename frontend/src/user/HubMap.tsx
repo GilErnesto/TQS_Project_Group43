@@ -82,11 +82,11 @@ export function HubMap({ hubs, zones, selected, me, vehicle, focus, closeUp, rou
       ))}
       {me && (
         <CircleMarker center={[me.lat, me.lon]} radius={9} interactive={false}
-                      pathOptions={{ color: '#FFFFFF', weight: 3, fillColor: '#2B3A42', fillOpacity: 1 }} />
+                      pathOptions={{ color: '#FFFFFF', weight: 3, fillColor: '#24402F', fillOpacity: 1 }} />
       )}
       {vehicle && (
         <CircleMarker center={[vehicle.position.lat, vehicle.position.lon]} radius={10} interactive={false}
-                      pathOptions={{ className: 'own-vehicle', color: '#F3C433', weight: 4, fillColor: '#2B3A42', fillOpacity: 1 }}>
+                      pathOptions={{ className: 'own-vehicle', color: '#E8833A', weight: 4, fillColor: '#24402F', fillOpacity: 1 }}>
           <Tooltip permanent direction="top" offset={[0, -10]}>{`O seu veículo ${vehicle.code}`}</Tooltip>
         </CircleMarker>
       )}

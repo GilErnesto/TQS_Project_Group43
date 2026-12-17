@@ -1,11 +1,11 @@
 :root {
-  --granito: #2B3A42;
-  --xisto: #56666E;
-  --nevoa: #EEF2F0;
+  --granito: #24402F;
+  --xisto: #5C4B3A;
+  --nevoa: #EEF3EF;
   --branco: #FFFFFF;
-  --giesta: #F3C433;
-  --giesta-escura: #9A6A00;
-  --musgo: #3E7A4F;
+  --areia: #E6D3AE;
+  --terra: #7A5233;
+  --musgo: #2A7352;
   --limite: #B81F33;
 
   --text-s: 0.875rem;
@@ -109,7 +109,8 @@ a {
 }
 
 .button.primary {
-  background: var(--giesta);
+  background: var(--terra);
+  color: var(--branco);
 }
 
 .button.danger {
@@ -221,7 +222,7 @@ a {
 
 .choice label:has(input:checked) {
   border-color: var(--granito);
-  background: var(--giesta);
+  background: var(--areia);
   font-weight: 700;
 }
 
@@ -316,7 +317,7 @@ a {
 }
 
 .role-track label:has(input:checked) {
-  background: var(--giesta);
+  background: var(--areia);
   font-weight: 700;
 }
 
@@ -484,7 +485,7 @@ a {
   padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   background: var(--nevoa);
-  box-shadow: 0 -4px 18px rgba(43, 58, 66, 0.18);
+  box-shadow: 0 -4px 18px rgba(36, 64, 47, 0.18);
 }
 
 .hub-panel {
@@ -614,7 +615,7 @@ a {
 .route-on {
   padding: 0.125rem 0.5rem;
   border-radius: 6px;
-  background: var(--giesta);
+  background: var(--areia);
   font-size: var(--text-s);
   font-weight: 700;
 }
@@ -677,11 +678,11 @@ a {
 }
 
 .battery.low .battery-bar span {
-  background: var(--giesta-escura);
+  background: var(--terra);
 }
 
 .battery.low {
-  color: var(--giesta-escura);
+  color: var(--terra);
 }
 
 .battery.good {
@@ -694,7 +695,7 @@ a {
   padding: 1rem;
   border: 2px solid var(--granito);
   border-radius: var(--radius-panel);
-  background: var(--giesta);
+  background: var(--areia);
 }
 
 .status-card .button:not(.primary) {
@@ -735,7 +736,7 @@ a {
   inset: 0;
   z-index: 1100;
   border: 0;
-  background: rgba(43, 58, 66, 0.4);
+  background: rgba(36, 64, 47, 0.4);
 }
 
 .drawer {
@@ -746,12 +747,12 @@ a {
   grid-template-rows: auto 1fr;
   width: min(100%, 24rem);
   background: var(--nevoa);
-  box-shadow: 4px 0 18px rgba(43, 58, 66, 0.2);
+  box-shadow: 4px 0 18px rgba(36, 64, 47, 0.2);
 }
 
 .drawer.right {
   inset: 0 0 0 auto;
-  box-shadow: -4px 0 18px rgba(43, 58, 66, 0.2);
+  box-shadow: -4px 0 18px rgba(36, 64, 47, 0.2);
 }
 
 .count {
@@ -763,7 +764,7 @@ a {
   padding: 0 0.25rem;
   border: 2px solid var(--granito);
   border-radius: 50%;
-  background: var(--giesta);
+  background: var(--areia);
   font-size: var(--text-s);
   font-variant-numeric: tabular-nums;
 }
@@ -786,7 +787,7 @@ a {
   max-height: 92dvh;
   border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   background: var(--nevoa);
-  box-shadow: 0 -4px 18px rgba(43, 58, 66, 0.2);
+  box-shadow: 0 -4px 18px rgba(36, 64, 47, 0.2);
 }
 
 @media (min-width: 600px) {
@@ -835,7 +836,7 @@ a {
   min-height: 3.25rem;
   padding: 0 0.25rem;
   border: 0;
-  border-bottom: 1px solid rgba(43, 58, 66, 0.18);
+  border-bottom: 1px solid rgba(36, 64, 47, 0.18);
   background: none;
   color: var(--granito);
   font: inherit;
@@ -856,7 +857,7 @@ a {
   display: grid;
   gap: 0.125rem;
   padding: 0.75rem 0;
-  border-bottom: 1px solid rgba(43, 58, 66, 0.12);
+  border-bottom: 1px solid rgba(36, 64, 47, 0.12);
 }
 
 .rows li:last-child {
@@ -897,7 +898,7 @@ a {
   font-size: var(--text-s);
   font-weight: 800;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(43, 58, 66, 0.35);
+  box-shadow: 0 2px 6px rgba(36, 64, 47, 0.35);
 }
 
 .repair-tag.new {
@@ -913,7 +914,7 @@ a {
 }
 
 .repair-tag.due-soon {
-  background: var(--giesta);
+  background: var(--areia);
 }
 
 .repair-tag.selected {
@@ -967,7 +968,7 @@ a {
 }
 
 .inbox-row.due-soon {
-  border-left-color: var(--giesta-escura);
+  border-left-color: var(--terra);
 }
 
 .inbox-line {
@@ -988,7 +989,7 @@ a {
 
 .due-soon .due,
 .due.due-soon {
-  color: var(--giesta-escura);
+  color: var(--terra);
 }
 
 .facts {
@@ -1014,7 +1015,7 @@ a {
     inset: auto auto 0.75rem 0.75rem;
     width: min(calc(100% - 1.5rem), 30rem);
     border-radius: var(--radius-panel);
-    box-shadow: 0 4px 18px rgba(43, 58, 66, 0.18);
+    box-shadow: 0 4px 18px rgba(36, 64, 47, 0.18);
   }
 }
 
@@ -1080,7 +1081,7 @@ a {
   gap: 0.75rem 1rem;
   padding: max(1rem, env(safe-area-inset-top)) var(--gutter) 0;
   background: var(--branco);
-  border-bottom: 1px solid rgba(43, 58, 66, 0.12);
+  border-bottom: 1px solid rgba(36, 64, 47, 0.12);
 }
 
 .manager-title h1 {
@@ -1120,7 +1121,7 @@ a {
   min-width: 1.5rem;
   padding: 0 0.375rem;
   border-radius: 999px;
-  background: var(--giesta);
+  background: var(--areia);
   color: var(--granito);
   font-size: var(--text-s);
   text-align: center;
@@ -1185,7 +1186,7 @@ a {
 .kpi-table th,
 .kpi-table td {
   padding: 0.625rem 0.75rem;
-  border-bottom: 1px solid rgba(43, 58, 66, 0.12);
+  border-bottom: 1px solid rgba(36, 64, 47, 0.12);
   text-align: right;
 }
 
@@ -1374,7 +1375,7 @@ a {
 
   .kpi-table tr {
     padding: 0.75rem 0;
-    border-bottom: 1px solid rgba(43, 58, 66, 0.12);
+    border-bottom: 1px solid rgba(36, 64, 47, 0.12);
   }
 
   .kpi-table tbody tr:last-child {
@@ -1507,7 +1508,7 @@ a {
   gap: 0.75rem 1.5rem;
   margin: 0.75rem 0 0;
   padding-top: 0.75rem;
-  border-top: 1px solid rgba(43, 58, 66, 0.12);
+  border-top: 1px solid rgba(36, 64, 47, 0.12);
 }
 
 .terms.wide {
@@ -1542,7 +1543,7 @@ a {
 }
 
 .link-rows li + li {
-  border-top: 1px solid rgba(43, 58, 66, 0.12);
+  border-top: 1px solid rgba(36, 64, 47, 0.12);
 }
 
 .link-rows a {
@@ -1645,7 +1646,7 @@ a {
 
 .map.zone-map.drawing {
   cursor: crosshair;
-  outline: 3px solid var(--giesta);
+  outline: 3px solid var(--terra);
 }
 
 .zone-map .leaflet-top,
