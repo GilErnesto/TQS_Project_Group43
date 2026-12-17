@@ -14,6 +14,7 @@ import pt.ua.tqs.penedomove.kpi.SlaRepository.HubAvailability;
 import pt.ua.tqs.penedomove.kpi.SlaRepository.Interval;
 import pt.ua.tqs.penedomove.kpi.SlaRepository.TicketCounts;
 import pt.ua.tqs.penedomove.testdata.Fixtures;
+import pt.ua.tqs.penedomove.vehicle.OpenTickets;
 
 @SpringBootTest
 @Transactional
@@ -25,6 +26,9 @@ class JdbcSlaRepositoryIT {
 
     @Autowired
     private SlaRepository repository;
+
+    @Autowired
+    private OpenTickets openTickets;
 
     @Autowired
     private JdbcClient jdbc;
@@ -155,6 +159,42 @@ class JdbcSlaRepositoryIT {
         fixtures.ticket(fixtures.vehicle(other, theirs, "E_BIKE", "AVAILABLE"), at("10:00"), at("09:00"));
 
         assertThat(repository.tickets(client, START, END)).isEqualTo(new TicketCounts(4, 2));
+    }
+
+    @Test
+    void aTicketClosedByTheAdminInTimeDoesNotChangeTheTicketSla() {
+        // Testa: um ticket fechado pelo administrador dentro do prazo não conta, nem como devido nem como cumprido.
+        // Como: base de dados real; um ticket cumprido e um atrasado dão 1 em 2; o admin fecha outros dois, um antes
+        // do prazo e outro no instante do prazo.
+        // Espera: TicketCounts continua com 2 devidos e 1 cumprido.
+        var hub= fixtures.hub(client, 5);
+        var bike= vehicle(hub, "AVAILABLE", BEFORE);
+        fixtures.ticket(bike, at("10:00"), at("09:00"));
+        fixtures.ticket(bike, at("12:00"), at("13:00"));
+        assertThat(repository.tickets(client, START, END)).isEqualTo(new TicketCounts(2, 1));
+
+        fixtures.openTicket(bike, "BLOCKING", at("16:00"));
+        openTickets.closeOpenTicket(bike, "Fechado pelo administrador", at("15:00"));
+        fixtures.openTicket(bike, "BLOCKING", at("17:00"));
+        openTickets.closeOpenTicket(bike, "Fechado pelo administrador", at("17:00"));
+
+        assertThat(repository.tickets(client, START, END)).isEqualTo(new TicketCounts(2, 1));
+    }
+
+    @Test
+    void aTicketClosedByTheAdminAfterItsDeadlineStillCountsAsMissed() {
+        // Testa: o fecho do administrador não apaga um SLA que já estava falhado.
+        // Como: base de dados real; um ticket cumprido; o admin fecha outro uma hora depois do prazo.
+        // Espera: TicketCounts com 2 devidos e 1 cumprido, antes e depois do fecho.
+        var hub= fixtures.hub(client, 5);
+        var bike= vehicle(hub, "AVAILABLE", BEFORE);
+        fixtures.ticket(bike, at("10:00"), at("09:00"));
+        fixtures.openTicket(bike, "BLOCKING", at("16:00"));
+        assertThat(repository.tickets(client, START, END)).isEqualTo(new TicketCounts(2, 1));
+
+        openTickets.closeOpenTicket(bike, "Fechado pelo administrador", at("17:00"));
+
+        assertThat(repository.tickets(client, START, END)).isEqualTo(new TicketCounts(2, 1));
     }
 
     @Test

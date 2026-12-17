@@ -329,6 +329,31 @@ class JdbcTicketRepositoryIT {
                 .params(id).query(Boolean.class).single()).isFalse();
     }
 
+    @Test
+    void ticketClosedByTheAdminIsMarkedAndHasNoSlaResult() {
+        // Testa: o fecho pelo administrador fica marcado na BD e sem resultado de SLA; o da manutenção não é marcado.
+        // Como: dois tickets dentro do prazo; closeOpenTicket fecha um e close fecha o outro.
+        // Espera: o primeiro CLOSED com closed_by_admin true e closed_within_sla nulo; o segundo com false e true.
+        var deadline= Instant.parse("2031-01-01T00:00:00Z");
+        var closedAt= Instant.parse("2026-12-06T10:00:00Z");
+        var vehicle= fixtures.vehicle();
+        var byAdmin= fixtures.openTicket(vehicle, "BLOCKING", deadline);
+        var byMaintenance= fixtures.openTicket(fixtures.vehicle(), "BLOCKING", deadline);
+
+        repository.closeOpenTicket(vehicle, "Fechado pelo administrador", closedAt);
+        repository.close(byMaintenance, "Replaced the brake pads", "Worn out by use", closedAt, true);
+
+        var query= "SELECT status, closed_by_admin, closed_within_sla FROM maintenance_ticket WHERE id = CAST(? AS uuid)";
+        assertThat(jdbc.sql(query).params(byAdmin).query().singleRow())
+                .containsEntry("status", "CLOSED")
+                .containsEntry("closed_by_admin", true)
+                .containsEntry("closed_within_sla", null);
+        assertThat(jdbc.sql(query).params(byMaintenance).query().singleRow())
+                .containsEntry("status", "CLOSED")
+                .containsEntry("closed_by_admin", false)
+                .containsEntry("closed_within_sla", true);
+    }
+
     private String tripIdStartedAt(String vehicle, Instant startedAt) {
         return jdbc.sql("""
                         SELECT CAST(t.id AS text) FROM trip t JOIN vehicle v ON v.id = t.vehicle_id

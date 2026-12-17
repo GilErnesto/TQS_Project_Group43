@@ -68,7 +68,7 @@ class JdbcTicketRepository implements TicketRepository, OpenTickets {
         jdbc.sql("""
                         UPDATE maintenance_ticket t
                         SET status = 'CLOSED', closed_at = :at, repair_notes = :notes, billing = 'FREE',
-                            closed_within_sla = CAST(:at AS timestamptz) <= t.sla_deadline, version = t.version + 1
+                            closed_by_admin = true, closed_within_sla = NULL, version = t.version + 1
                         FROM vehicle v
                         WHERE v.id = t.vehicle_id AND v.code = :code AND t.status IN """ + OPEN)
                 .param("at", at.atOffset(ZoneOffset.UTC))

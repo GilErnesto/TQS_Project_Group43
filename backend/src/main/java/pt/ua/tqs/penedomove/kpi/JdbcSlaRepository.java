@@ -92,7 +92,8 @@ class JdbcSlaRepository implements SlaRepository {
                                    AS within_sla
                         FROM maintenance_ticket t
                         JOIN vehicle v ON v.id = t.vehicle_id
-                        WHERE v.client_id = :client AND t.sla_deadline >= :start AND t.sla_deadline < :end""")
+                        WHERE v.client_id = :client AND t.sla_deadline >= :start AND t.sla_deadline < :end
+                            AND NOT (t.closed_by_admin AND t.closed_at <= t.sla_deadline)""")
                 .param("client", UUID.fromString(clientId))
                 .param("start", start.atOffset(ZoneOffset.UTC))
                 .param("end", end.atOffset(ZoneOffset.UTC))

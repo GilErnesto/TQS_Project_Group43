@@ -7,5 +7,9 @@ public interface OpenTickets {
 
     boolean hasOpenTicket(String vehicleCode);
 
+    /**
+     * Closes the vehicle's open ticket on behalf of an admin, not of the maintenance team: it is marked as such and has
+     * no SLA result.
+     */
     void closeOpenTicket(String vehicleCode, String note, Instant at);
 }
