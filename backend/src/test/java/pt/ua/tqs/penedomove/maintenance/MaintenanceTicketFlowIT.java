@@ -1,7 +1,6 @@
 package pt.ua.tqs.penedomove.maintenance;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -180,21 +179,22 @@ class MaintenanceTicketFlowIT {
     }
 
     @Test
-    void alertOfAVehicleThatAlreadyHasATicketIsRefusedAndStaysOpen() throws Exception {
+    void alertOfAVehicleThatAlreadyHasATicketIsClosedByItAndRefusesAnother() throws Exception {
         // Testa: decisão do PO, um alerta cujo veículo já tem ticket aberto não abre outro.
         // Como: o veículo reporta uma falha (alerta aberto); o técnico abre um ticket manual; depois tenta abrir a partir do alerta.
-        // Espera: 409 com o id do ticket manual na mensagem; o alerta continua OPEN e sem ticket.
+        // Espera: o ticket manual já deixou o alerta TICKETED com o seu id; abrir outro dá 409 e não cria um segundo ticket.
         var vehicle= vehicle("AVAILABLE");
         reports(vehicle, 90, "MOTOR");
         var alert= alertOf(vehicle);
         var manual= body(openTicket(vehicle, "MOTOR", "BLOCKING").andExpect(status().isCreated())).get("id").asString();
 
-        openTicketFromAlert(alert, "MINOR")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(containsString(manual)));
+        openTicketFromAlert(alert, "MINOR").andExpect(status().isConflict());
+
         var alertState= jdbc.sql("SELECT status || ' ' || coalesce(CAST(ticket_id AS text), '-') FROM fault_alert WHERE id = CAST(? AS uuid)")
                 .params(alert).query(String.class).single();
-        assertThat(alertState).isEqualTo("OPEN -");
+        assertThat(alertState).isEqualTo("TICKETED " + manual);
+        assertThat(jdbc.sql("SELECT count(*) FROM maintenance_ticket t JOIN vehicle v ON v.id = t.vehicle_id WHERE v.code = ?")
+                .params(vehicle).query(Long.class).single()).isEqualTo(1);
     }
 
     @Test
@@ -226,21 +226,21 @@ class MaintenanceTicketFlowIT {
     }
 
     @Test
-    void adminCannotTakeTheVehicleOutOfMaintenanceWhileTheTicketIsOpen() throws Exception {
-        // Testa: AC4, as operações manuais existentes não tiram o veículo de MAINTENANCE com ticket aberto.
-        // Como: o técnico abre um ticket; o admin pede AVAILABLE e depois retira o veículo.
-        // Espera: 409 nos dois pedidos e o veículo continua em MAINTENANCE.
+    void adminReturningAVehicleFromMaintenanceClosesItsOpenTicket() throws Exception {
+        // Testa: AC4 reformulado, o admin que devolve ao serviço um veículo em manutenção fecha o ticket aberto.
+        // Como: o técnico abre um ticket BLOCKING; o admin pede AVAILABLE para o veículo.
+        // Espera: 200, o veículo fica AVAILABLE e o ticket fica CLOSED.
         var vehicle= vehicle("AVAILABLE");
         openTicket(vehicle, "BRAKE", "BLOCKING").andExpect(status().isCreated());
         var admin= user("admin").roles("ADMIN");
 
         mvc.perform(post("/api/admin/vehicles/%s/state".formatted(vehicle)).with(csrf()).with(admin)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"state\":\"AVAILABLE\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(containsString("open maintenance ticket")));
-        mvc.perform(post("/api/admin/vehicles/%s/retire".formatted(vehicle)).with(csrf()).with(admin))
-                .andExpect(status().isConflict());
-        assertThat(state(vehicle)).isEqualTo("MAINTENANCE");
+                .andExpect(status().isOk());
+        assertThat(state(vehicle)).isEqualTo("AVAILABLE");
+        assertThat(jdbc.sql("""
+                        SELECT t.status FROM maintenance_ticket t JOIN vehicle v ON v.id = t.vehicle_id WHERE v.code = ?""")
+                .params(vehicle).query(String.class).single()).isEqualTo("CLOSED");
     }
 
     @Test
@@ -294,9 +294,10 @@ class MaintenanceTicketFlowIT {
         var blocking= vehicle("AVAILABLE");
         var minor= vehicle("AVAILABLE");
         var opened= new MaintenanceTicketService(tickets, vehicles, sla,
-                Clock.fixed(Instant.parse("2026-11-02T08:00:00Z"), ZoneOffset.UTC))
+                Clock.fixed(Instant.parse("2026-11-02T08:00:00Z"), ZoneOffset.UTC), event -> { })
                 .open(technician, new OpenTicketRequest(blocking, "BRAKE", Severity.BLOCKING));
-        new MaintenanceTicketService(tickets, vehicles, sla, Clock.fixed(Instant.parse("2026-11-01T09:00:00Z"), ZoneOffset.UTC))
+        new MaintenanceTicketService(tickets, vehicles, sla, Clock.fixed(Instant.parse("2026-11-01T09:00:00Z"), ZoneOffset.UTC),
+                event -> { })
                 .open(technician, new OpenTicketRequest(minor, "LIGHT", Severity.MINOR));
         jdbc.sql("""
                 UPDATE maintenance_ticket SET status = 'CLOSED', billing = 'FREE', closed_at = '2026-11-02T20:00:00Z'

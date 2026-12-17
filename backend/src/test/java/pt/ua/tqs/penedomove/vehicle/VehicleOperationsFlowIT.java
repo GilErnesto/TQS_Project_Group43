@@ -1,14 +1,15 @@
 package pt.ua.tqs.penedomove.vehicle;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,26 +99,62 @@ class VehicleOperationsFlowIT {
     }
 
     @Test
-    void vehicleMovesToAnotherClientsHubAndIsTransferred() throws Exception {
-        // Testa: que mover um veículo para o hub de outro cliente o transfere, e que um segundo movimento para o hub cheio falha.
-        // Como: cria dois clientes, hub de capacidade 1 no outro, move por HTTP, lê lista e histórico e move outro veículo.
-        // Espera: move dá 200 com hubCode e clientId novos, a lista do outro cliente só tem o veículo e o segundo move dá 409.
+    void vehicleCannotMoveToAnotherClientsHub() throws Exception {
+        // Testa: que um veículo não pode ir para o hub de outro cliente e continua com o seu cliente e hub.
+        // Como: cria um veículo AVAILABLE no hub do cliente e um hub de capacidade 1 de outro cliente; faz POST /move.
+        // Espera: HTTP 409 com a mensagem "A vehicle can only be moved to a hub of its own client" e a base de dados mantém o cliente e o hub.
         var bike= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
         var other= fixtures.client("Operations Flow Other " + UUID.randomUUID());
         var otherHub= fixtures.hub(other, 1);
 
-        move(bike, otherHub).andExpect(status().isOk())
-                .andExpect(jsonPath("$.hubCode").value(otherHub))
-                .andExpect(jsonPath("$.clientId").value(other));
-        mvc.perform(get("/api/admin/vehicles").param("clientId", other).session(admin))
-                .andExpect(jsonPath("$[*].code", contains(bike)));
-        mvc.perform(get("/api/admin/vehicles/%s/history".formatted(bike)).session(admin))
-                .andExpect(jsonPath("$[0].from").value("AVAILABLE"))
-                .andExpect(jsonPath("$[0].to").value("AVAILABLE"))
-                .andExpect(jsonPath("$[0].hubCode").value(otherHub));
+        move(bike, otherHub).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("A vehicle can only be moved to a hub of its own client"));
+        assertThat(jdbc.sql("SELECT CAST(v.client_id AS text) FROM vehicle v WHERE v.code = ?").param(bike)
+                .query(String.class).single()).isEqualTo(client);
+        assertThat(jdbc.sql("SELECT h.code FROM vehicle v JOIN hub h ON h.id = v.hub_id WHERE v.code = ?").param(bike)
+                .query(String.class).single()).isEqualTo(hub);
+    }
 
-        var second= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
-        move(second, otherHub).andExpect(status().isConflict());
+    @Test
+    void maintenanceVehicleReturnsToServiceAndItsOpenTicketIsClosed() throws Exception {
+        // Testa: que devolver ao serviço um veículo em manutenção fecha também o seu ticket aberto.
+        // Como: cria um veículo em MAINTENANCE com um ticket BLOCKING aberto e faz POST /state para AVAILABLE.
+        // Espera: HTTP 200 com state AVAILABLE, e o ticket fica CLOSED com closed_at preenchido e billing FREE.
+        var bike= fixtures.vehicle(client, hub, "E_BIKE", "MAINTENANCE");
+        fixtures.openTicket(bike, "BLOCKING", Instant.now().plus(Duration.ofHours(24)));
+
+        changeState(bike, "AVAILABLE").andExpect(status().isOk()).andExpect(jsonPath("$.state").value("AVAILABLE"));
+
+        var ticket= ticketOf(bike);
+        assertThat(ticket).containsEntry("status", "CLOSED").containsEntry("billing", "FREE");
+        assertThat(ticket.get("closed_at")).isNotNull();
+    }
+
+    @Test
+    void retiringAVehicleClosesItsOpenTicket() throws Exception {
+        // Testa: que retirar um veículo com ticket aberto fecha o ticket e deixa o veículo RETIRED.
+        // Como: cria um veículo AVAILABLE com um ticket MINOR aberto e faz POST /retire.
+        // Espera: HTTP 200 com state RETIRED, e o ticket fica CLOSED com closed_at preenchido.
+        var bike= fixtures.vehicle(client, hub, "E_BIKE", "AVAILABLE");
+        fixtures.openTicket(bike, "MINOR", Instant.now().plus(Duration.ofHours(72)));
+
+        mvc.perform(post("/api/admin/vehicles/%s/retire".formatted(bike)).with(csrf()).session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("RETIRED"));
+
+        var ticket= ticketOf(bike);
+        assertThat(ticket).containsEntry("status", "CLOSED");
+        assertThat(ticket.get("closed_at")).isNotNull();
+    }
+
+    private Map<String, Object> ticketOf(String code) {
+        return jdbc.sql("""
+                        SELECT t.status, t.billing, t.closed_at
+                        FROM maintenance_ticket t JOIN vehicle v ON v.id = t.vehicle_id
+                        WHERE v.code = ?""")
+                .param(code)
+                .query()
+                .singleRow();
     }
 
     @Test
