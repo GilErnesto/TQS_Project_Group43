@@ -28,8 +28,6 @@ if [ ! -f "$DEPLOY_DIR/.env" ]; then
     echo "POSTGRES_DB=penedomove"
     echo "POSTGRES_USER=penedomove"
     echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
-    echo "JWT_SECRET=$(openssl rand -hex 32)"
-    echo "STRIPE_SECRET_KEY="
   } > "$DEPLOY_DIR/.env"
   chown "$RUNNER_USER:$RUNNER_USER" "$DEPLOY_DIR/.env"
   echo "Created $DEPLOY_DIR/.env with generated values"
