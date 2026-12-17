@@ -70,7 +70,7 @@ export function HubMap({ hubs, zones, selected, me, vehicle, focus, closeUp, rou
     <MapContainer className="map" center={PORTUGAL} zoom={7} zoomControl={false} attributionControl={false}>
       <BaseLayers />
       <ZoomWatcher onZoom={onZoom} />
-      <FitPoints points={hubs} />
+      <FitPoints points={hubs} skip={route !== null} />
       <FlyTo focus={focus} />
       <KeepVisible point={hubs.find(hub => hub.code === selected)} />
       {zones.map(zone => <GeoJSON key={zone.id} data={zone.area} style={closeUp ? ZONE_STYLE_CLOSE_UP : ZONE_STYLE} interactive={false} />)}

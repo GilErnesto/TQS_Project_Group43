@@ -47,6 +47,7 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
   let paymentMethod= !options.noPaymentMethod
   let tripReads= 0
   let tripEnded= false
+  let riding= options.onTrip ? 'EB-014' : null
   const charges: Record<string, unknown>[]= []
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request= route.request()
@@ -65,17 +66,27 @@ async function fakeBackend(page: Page, options: { noPaymentMethod?: boolean; onT
         return json(route, clientId && clientId !== ZONE.clientId ? [] : [ZONE])
       }
       case 'GET /api/user/trips/current': {
-        if (!options.onTrip || tripEnded) {
+        if (!riding || tripEnded) {
           return json(route, { message: 'You have no trip in progress.' }, 404)
         }
         tripReads+= 1
         return json(route, {
-          id: 't1', vehicleCode: 'EB-014', status: 'ACTIVE', startHubCode: 'HUB-01',
+          id: 't1', vehicleCode: riding, status: 'ACTIVE', startHubCode: 'HUB-01',
           startedAt: new Date(Date.now() - 12 * 60_000).toISOString(), endHubCode: null, endedAt: null,
           billedMinutes: null, overtimeMinutes: null, pricePerMinute: null, overtimeRatePerMinute: null,
           normalAmount: null, overtimeAmount: null, finalAmount: null,
           vehiclePosition: { lat: 40.6418 + tripReads * 0.0004, lon: -8.6490 },
         })
+      }
+      case 'POST /api/user/trips': {
+        riding= request.postDataJSON().vehicleCode
+        booking= null
+        return json(route, {
+          id: 't1', vehicleCode: riding, status: 'ACTIVE', startHubCode: request.postDataJSON().hubCode,
+          startedAt: new Date().toISOString(), endHubCode: null, endedAt: null, billedMinutes: null,
+          overtimeMinutes: null, pricePerMinute: null, overtimeRatePerMinute: null, normalAmount: null,
+          overtimeAmount: null, finalAmount: null, vehiclePosition: { lat: 40.6421, lon: -8.6479 },
+        }, 201)
       }
       case 'POST /api/user/trips/current/end': {
         tripEnded= true
@@ -377,8 +388,10 @@ test('a rider sees the scenic routes of a bike on the map, then marks a destinat
   await bike.getByRole('button', { name: 'Ver percursos' }).click()
 
   const panel= page.getByRole('region', { name: 'Percursos' })
-  await expect(panel.getByRole('button', { name: /Até Estação/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(panel.getByText('Passa por Jardim do Rossio.')).toBeVisible()
+  await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1)
+  await panel.getByRole('button', { name: /Até Estação/ }).click()
+  await expect(panel.getByRole('button', { name: /Até Estação/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(4)
   expect(asked[0]).toBe('?vehicleCode=EB-001')
   await page.waitForTimeout(800)
@@ -402,9 +415,55 @@ test('a rider sees the scenic routes of a bike on the map, then marks a destinat
   await page.screenshot({ path: `${SHOTS}/${info.project.name}-r2-fastest.png` })
   await noSidewaysScroll(page)
 
+  await panel.getByRole('button', { name: /Até Estação/ }).click()
   await panel.getByRole('button', { name: 'Voltar aos veículos' }).click()
   await expect(page.getByRole('heading', { name: 'Largo da Feira' })).toBeVisible()
+  await expect(page.getByText('Destino', { exact: true })).toBeVisible()
+  await bike.getByRole('button', { name: 'Limpar percurso' }).click()
   await expect(page.locator('.leaflet-overlay-pane path')).toHaveCount(1)
+})
+
+test('the chosen route stays on the map from the moment it is chosen until it is cleared', async ({ page }, info) => {
+  await fakeBackend(page)
+  await signIn(page)
+
+  await page.getByTitle('Largo da Feira: 3 veículos disponíveis (2 bicicletas, 1 trotinete)').click()
+  const bike= page.getByRole('listitem').filter({ hasText: 'EB-001' })
+  await bike.getByRole('button', { name: 'Ver percursos' }).click()
+  const panel= page.getByRole('region', { name: 'Percursos' })
+  await panel.getByRole('button', { name: /Volta a este hub/ }).click()
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r3-chosen.png` })
+  await panel.getByRole('button', { name: 'Continuar com este percurso' }).click()
+
+  const line= page.locator('.leaflet-overlay-pane path[stroke="#2B3A42"][fill="none"]')
+  await expect(line).toHaveCount(1)
+  await expect(bike).toContainText('Volta ao hub de partida, 4,2 km')
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r4-hub-with-route.png` })
+  await noSidewaysScroll(page)
+  await page.getByRole('button', { name: 'Fechar' }).click()
+  await expect(line).toHaveCount(1)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r5-map-with-route.png` })
+  await noSidewaysScroll(page)
+  await page.getByRole('button', { name: 'Reservar ou usar agora' }).click()
+  await bike.getByRole('button', { name: 'Reservar' }).click()
+  await bike.getByRole('button', { name: 'Confirmar reserva' }).click()
+  const card= page.getByRole('region', { name: 'Percurso escolhido' })
+  await expect(card).toContainText('Volta ao hub de partida, 4,2 km')
+  await expect(line).toHaveCount(1)
+
+  await page.getByRole('button', { name: 'Começar viagem' }).click()
+  await expect(page.getByRole('heading', { name: 'Em viagem com EB-001' })).toBeVisible()
+  await expect(page.getByText('O seu veículo EB-001')).toBeVisible()
+  await expect(line).toHaveCount(1)
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${SHOTS}/${info.project.name}-r6-trip-route.png` })
+  await noSidewaysScroll(page)
+
+  await card.getByRole('button', { name: 'Limpar percurso' }).click()
+  await expect(card).toBeHidden()
+  await expect(line).toHaveCount(0)
 })
 
 test('paying later leaves the charge in the notices panel on the right until it is paid', async ({ page }, info) => {
