@@ -9,6 +9,8 @@ interface FaultAlertRepository {
 
     List<FaultAlert> findByStatus(AlertStatus status);
 
+    List<FaultAlert> findOpenByVehicle(String vehicleId);
+
     void add(FaultAlert alert);
 
     void replace(FaultAlert alert);

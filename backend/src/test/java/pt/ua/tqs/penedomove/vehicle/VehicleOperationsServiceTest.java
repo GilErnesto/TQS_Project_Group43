@@ -85,30 +85,44 @@ class VehicleOperationsServiceTest {
 
     @ParameterizedTest
     @EnumSource(value= VehicleState.class, names= {"AVAILABLE", "RETIRED"})
-    void vehicleWithAnOpenTicketCannotLeaveMaintenance(VehicleState target) {
-        // Testa: AC4 da US10.1, enquanto há ticket aberto nenhuma operação manual tira o veículo de MAINTENANCE.
+    void vehicleWithAnOpenTicketLeavesMaintenanceWithTheTicketClosed(VehicleState target) {
+        // Testa: que um veículo em MAINTENANCE com ticket aberto sai de manutenção e o ticket fica fechado pelo admin.
         // Como: EB-001 em MAINTENANCE com bateria 80 e ticket aberto; o admin pede AVAILABLE e depois RETIRED.
-        // Espera: VehicleUnderRepairException e nada gravado nem no estado nem no histórico.
+        // Espera: closeOpenTicket fecha o ticket com a nota do administrador em NOW e changeState grava o novo estado em NOW.
         current(VehicleState.MAINTENANCE, 80);
         given(openTickets.hasOpenTicket("EB-001")).willReturn(true);
 
-        assertThatThrownBy(() -> service.changeState(ADMIN, "EB-001", target))
-                .isInstanceOf(VehicleUnderRepairException.class)
-                .hasMessage("The vehicle has an open maintenance ticket and stays in maintenance until the ticket is closed.");
-        verify(registry, never()).changeState(any(), any(), any());
-        verify(registry, never()).recordManualChange(any(), any(), any(), any(), any(), any());
+        service.changeState(ADMIN, "EB-001", target);
+
+        verify(openTickets).closeOpenTicket("EB-001", "Fechado pelo administrador", NOW);
+        verify(registry).changeState("EB-001", target, NOW);
     }
 
     @Test
-    void vehicleWithAnOpenTicketCannotBeRetired() {
-        // Testa: que o atalho retire também respeita o ticket aberto.
-        // Como: EB-001 em MAINTENANCE com ticket aberto; o admin chama retire.
-        // Espera: VehicleUnderRepairException e nada gravado.
+    void vehicleWithAnOpenTicketIsClosedWhenRetired() {
+        // Testa: que retirar um veículo com ticket aberto fecha o ticket antes de o marcar como RETIRED.
+        // Como: EB-001 em MAINTENANCE com bateria 80 e ticket aberto; o admin chama retire.
+        // Espera: closeOpenTicket fecha o ticket em NOW e changeState grava RETIRED em NOW.
         current(VehicleState.MAINTENANCE, 80);
         given(openTickets.hasOpenTicket("EB-001")).willReturn(true);
 
-        assertThatThrownBy(() -> service.retire(ADMIN, "EB-001")).isInstanceOf(VehicleUnderRepairException.class);
-        verify(registry, never()).changeState(any(), any(), any());
+        service.retire(ADMIN, "EB-001");
+
+        verify(openTickets).closeOpenTicket("EB-001", "Fechado pelo administrador", NOW);
+        verify(registry).changeState("EB-001", VehicleState.RETIRED, NOW);
+    }
+
+    @Test
+    void refusedChangeKeepsTheOpenTicket() {
+        // Testa: que uma mudança recusada pela tabela do ciclo de vida não fecha o ticket aberto.
+        // Como: EB-001 em RETIRED com ticket aberto; o admin pede AVAILABLE.
+        // Espera: TransitionNotAllowedException e nenhuma chamada a closeOpenTicket.
+        current(VehicleState.RETIRED, 80);
+        given(openTickets.hasOpenTicket("EB-001")).willReturn(true);
+
+        assertThatThrownBy(() -> service.changeState(ADMIN, "EB-001", VehicleState.AVAILABLE))
+                .isInstanceOf(TransitionNotAllowedException.class);
+        verify(openTickets, never()).closeOpenTicket(any(), any(), any());
     }
 
     @Test
@@ -162,16 +176,17 @@ class VehicleOperationsServiceTest {
     }
 
     @Test
-    void movingToAHubOfAnotherClientTransfersTheVehicle() {
-        // Testa: que mover para um hub de outro cliente transfere o veículo para esse cliente.
-        // Como: veículo MAINTENANCE com bateria 80 e HUB-09 do cliente c2, com capacidade 3 e 0 veículos; chama move.
-        // Espera: moveTo recebe EB-001, HUB-09 e c2.
+    void movingToAHubOfAnotherClientIsRefused() {
+        // Testa: que mover um veículo para um hub de outro cliente é recusado e nada é gravado.
+        // Como: veículo MAINTENANCE com bateria 80 do cliente c1 e HUB-09 do cliente c2, com capacidade 3 e 0 veículos; chama move.
+        // Espera: VehicleNotMovableException com a mensagem "A vehicle can only be moved to a hub of its own client" e nenhuma chamada a moveTo.
         current(VehicleState.MAINTENANCE, 80);
         given(registry.lockHub("HUB-09")).willReturn(Optional.of(new HubSlot("HUB-09", "c2", 3, 0)));
 
-        service.move(ADMIN, "EB-001", "HUB-09");
-
-        verify(registry).moveTo("EB-001", "HUB-09", "c2");
+        assertThatThrownBy(() -> service.move(ADMIN, "EB-001", "HUB-09"))
+                .isInstanceOf(VehicleNotMovableException.class)
+                .hasMessage("A vehicle can only be moved to a hub of its own client");
+        verify(registry, never()).moveTo(any(), any(), any());
     }
 
     @ParameterizedTest

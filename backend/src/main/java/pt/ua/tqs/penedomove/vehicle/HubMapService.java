@@ -24,6 +24,7 @@ class HubMapService {
         return hubs.findAll(clientId).stream()
                 .map(hub -> new HubOnMap(
                         hub.code(),
+                        hub.clientId(),
                         hub.name(),
                         hub.location().lat(),
                         hub.location().lon(),

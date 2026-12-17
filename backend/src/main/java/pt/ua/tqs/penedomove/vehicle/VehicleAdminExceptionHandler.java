@@ -21,7 +21,7 @@ class VehicleAdminExceptionHandler {
 
     @ExceptionHandler({
         VehicleCodeTakenException.class, HubFullException.class, TransitionNotAllowedException.class,
-        VehicleNotMovableException.class, VehicleUnderRepairException.class})
+        VehicleNotMovableException.class})
     ResponseEntity<Map<String, String>> conflict(RuntimeException e) {
         return respond(HttpStatus.CONFLICT, e.getMessage());
     }

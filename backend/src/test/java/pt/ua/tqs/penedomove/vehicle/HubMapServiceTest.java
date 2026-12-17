@@ -55,6 +55,19 @@ class HubMapServiceTest {
     }
 
     @Test
+    void eachHubCarriesItsClientId() {
+        // Testa: que cada hub do mapa traz o identificador do cliente a que pertence.
+        // Como: mock do repositório com Horta e Feteira, ambas do client-1; pesquisa sem veículos.
+        // Espera: os dois hubs do mapa têm clientId client-1.
+        given(hubs.findAll(null)).willReturn(List.of(HORTA, FETEIRA));
+        available();
+
+        var map= service.map(EMAIL, null);
+
+        assertThat(map).extracting(HubOnMap::clientId).containsExactly("client-1", "client-1");
+    }
+
+    @Test
     void countsTheAvailableVehiclesOfEachTypeAtEachHub() {
         // Testa: que cada hub traz o número de veículos disponíveis por tipo.
         // Como: mock da pesquisa com duas bicicletas e uma trotinete na Horta e nada na Feteira.
