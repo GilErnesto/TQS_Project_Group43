@@ -260,6 +260,21 @@ class TripServiceTest {
     }
 
     @Test
+    void aBookingForLaterCannotStartATripYet() {
+        // Testa: BR6, a viagem de uma reserva para mais tarde não começa antes da hora marcada.
+        // Como: a reserva b1 começa daqui a 2 horas e ainda segura o veículo.
+        // Espera: 409 e o veículo não muda.
+        vehicle(VehicleState.RESERVED, "HUB-01");
+        var start= NOW_MICROS.plus(Duration.ofHours(2));
+        var later= new Booking("b1", "a1", "EB-001", "HUB-01", "r1", UserProfile.TOURIST, BookingStatus.ACTIVE, start,
+                start.plus(Duration.ofMinutes(20)));
+        given(bookings.lockIfActive("b1")).willReturn(Optional.of(later));
+
+        refused(() -> service.start(EMMA, "HUB-01", null), HttpStatus.CONFLICT, "Your booking has not started yet.");
+        verify(vehicles, never()).startTrip(any(), any(), any());
+    }
+
+    @Test
     void aTripStartsOnlyAtTheHubWhereTheVehicleIs() {
         // Testa: AC1, a viagem começa no hub do veículo.
         // Como: EB-001 está no HUB-01 e a Emma diz estar no HUB-02.
