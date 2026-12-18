@@ -168,11 +168,11 @@ From the UA network or the VPN:
 
 | What | Where |
 |---|---|
-| Frontend | http://deti-tqs-20.ua.pt |
-| Backend health | http://deti-tqs-20.ua.pt:8080/actuator/health |
-| API documentation (Swagger) | http://deti-tqs-20.ua.pt:8080/swagger-ui.html |
+| Frontend | https://deti-tqs-20.ua.pt |
+| Backend health | https://deti-tqs-20.ua.pt/actuator/health |
+| API documentation (Swagger) | https://deti-tqs-20.ua.pt/swagger-ui.html |
 
-The site is served over plain HTTP: only SSH is open from outside the VM, so no public TLS certificate can be issued. The database and the broker are internal. The production stack uses about 540 MiB of RAM (the backend about 370 MiB of a 512 MiB limit) and its logs are capped. On start the backend applies the Flyway migrations in `backend/src/main/resources/db/migration`: the schema and the demo data (clients, hubs, routes, accounts and the 50 vehicles the simulator reports for). The demo accounts stay in production so that the site can be tried without registering.
+The site is served over HTTPS and port 80 redirects to it. Only SSH is open from outside the VM, so no public certificate can be issued: the service `tls-init` creates a self-signed one on the first start, and browsers show a warning until it is accepted. The backend is published only on the VM itself (`127.0.0.1:8080`). The database and the broker are internal. The production stack uses about 540 MiB of RAM (the backend about 370 MiB of a 512 MiB limit) and its logs are capped. On start the backend applies the Flyway migrations in `backend/src/main/resources/db/migration`: the schema and the demo data (clients, hubs, routes, accounts and the 50 vehicles the simulator reports for). The demo accounts stay in production so that the site can be tried without registering.
 
 **One-time VM setup**, after the runner is installed (see `infra/vm/README.md`). It adds the runner user to the `docker` group, creates `/srv/penedomove` and a new `.env` with generated passwords, including the first admin account (`PENEDOMOVE_ADMIN_EMAIL`, `PENEDOMOVE_ADMIN_PASSWORD`). The development `.env` is not copied. Run it before the first deploy: the admin is only created when its email does not exist yet, and its password is never changed afterwards. The `deploy` job refuses to run while the admin password is missing:
 
