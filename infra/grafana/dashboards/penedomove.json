@@ -76,6 +76,24 @@
         {"refId": "A", "expr": "process_cpu_usage", "legendFormat": "process"},
         {"refId": "B", "expr": "system_cpu_usage", "legendFormat": "system"}
       ]
+    },
+    {
+      "id": 7,
+      "type": "alertlist",
+      "title": "SLO alerts",
+      "gridPos": {"h": 7, "w": 24, "x": 0, "y": 24},
+      "options": {
+        "viewMode": "list",
+        "groupMode": "default",
+        "groupBy": [],
+        "maxItems": 20,
+        "sortOrder": 1,
+        "dashboardAlerts": false,
+        "alertName": "",
+        "alertInstanceLabelFilter": "",
+        "showInstances": false,
+        "stateFilter": {"firing": true, "pending": true, "noData": true, "normal": true, "error": true}
+      }
     }
   ]
 }

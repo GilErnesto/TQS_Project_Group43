@@ -1,0 +1,148 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: slo
+    folder: PenedoMove
+    interval: 1m
+    rules:
+      - uid: slo4-search-p95
+        title: SLO4 search p95 above 300 ms
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          slo: SLO4
+        annotations:
+          summary: The p95 latency of the vehicle search is above 300 ms for 5 minutes.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: penedomove-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri="/api/user/vehicles/search"}[5m])))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.3]
+              datasource:
+                type: __expr__
+                uid: __expr__
+
+      - uid: slo1-booking-p95
+        title: SLO1 booking p95 above 500 ms
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        isPaused: false
+        labels:
+          slo: SLO1
+        annotations:
+          summary: The p95 latency of creating a booking is above 500 ms for 5 minutes.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: penedomove-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri="/api/user/bookings",method="POST"}[5m])))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.5]
+              datasource:
+                type: __expr__
+                uid: __expr__
+
+      - uid: slo2-telemetry-rate
+        title: SLO2 telemetry below 8 readings per second
+        condition: C
+        for: 3m
+        noDataState: Alerting
+        execErrState: Error
+        isPaused: false
+        labels:
+          slo: SLO2
+        annotations:
+          summary: Fewer than 8 telemetry readings per second for 3 minutes. The simulator or the broker may be down.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: penedomove-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(rate(penedomove_telemetry_readings_total[2m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [8]
+              datasource:
+                type: __expr__
+                uid: __expr__

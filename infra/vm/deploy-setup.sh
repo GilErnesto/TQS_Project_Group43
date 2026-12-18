@@ -44,7 +44,7 @@ add_if_missing() {
 
 add_if_missing PENEDOMOVE_ADMIN_EMAIL "admin@penedomove.local"
 add_if_missing PENEDOMOVE_ADMIN_PASSWORD "$(openssl rand -hex 16)"
-add_if_missing PENEDOMOVE_MAIL_LINK_BASE_URL "http://deti-tqs-20.ua.pt"
+add_if_missing PENEDOMOVE_MAIL_LINK_BASE_URL "https://deti-tqs-20.ua.pt"
 add_if_missing PENEDOMOVE_METRICS_PASSWORD "$(openssl rand -hex 16)"
 add_if_missing GRAFANA_ADMIN_PASSWORD "$(openssl rand -hex 16)"
 
