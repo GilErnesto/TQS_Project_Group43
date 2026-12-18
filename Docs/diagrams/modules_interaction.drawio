@@ -1,0 +1,309 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Conceptual model" id="Conceptual-model">
+    <mxGraphModel dx="2438" dy="1426" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-131" parent="1" style="shape=umlLifeline;participant=umlActor;verticalLabelPosition=bottom;verticalAlign=top;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=60;fontSize=10;" value="" vertex="1">
+          <mxGeometry height="1330" width="30" x="154.768115942029" y="252.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-132" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=10;" value="Rider" vertex="1">
+          <mxGeometry height="16" width="50" x="144.768115942029" y="316.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-133" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Frontend" vertex="1">
+          <mxGeometry height="1330" width="98" x="305.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-134" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="REST API" vertex="1">
+          <mxGeometry height="1330" width="98" x="477.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-135" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Booking and usage" vertex="1">
+          <mxGeometry height="1330" width="98" x="613.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-136" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Rules and KPIs" vertex="1">
+          <mxGeometry height="1330" width="98" x="769.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-137" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Fleet and hubs" vertex="1">
+          <mxGeometry height="1330" width="98" x="931.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-138" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Payments" vertex="1">
+          <mxGeometry height="1330" width="98" x="1060.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-139" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Payment sandbox" vertex="1">
+          <mxGeometry height="1330" width="98" x="1216.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-140" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Fleet simulator" vertex="1">
+          <mxGeometry height="1330" width="98" x="1346.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-141" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="MQTT broker" vertex="1">
+          <mxGeometry height="1330" width="98" x="1495.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-142" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="MQTT adapter" vertex="1">
+          <mxGeometry height="1330" width="98" x="1624.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-143" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Telemetry and geofencing" vertex="1">
+          <mxGeometry height="1330" width="98" x="1802.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-144" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Maintenance" vertex="1">
+          <mxGeometry height="1330" width="98" x="2058.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-145" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;rounded=1;fontSize=10;" value="Notifications" vertex="1">
+          <mxGeometry height="1330" width="98" x="2225.768115942029" y="256.82608695652175" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-146" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontSize=11;" value="Rider" vertex="1">
+          <mxGeometry height="55" width="30" x="154.768115942029" y="1528.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-147" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Frontend" vertex="1">
+          <mxGeometry height="44" width="98" x="305.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-148" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="REST API" vertex="1">
+          <mxGeometry height="44" width="98" x="477.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-149" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Booking and usage" vertex="1">
+          <mxGeometry height="44" width="98" x="613.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-150" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Rules and KPIs" vertex="1">
+          <mxGeometry height="44" width="98" x="769.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-151" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Fleet and hubs" vertex="1">
+          <mxGeometry height="44" width="98" x="931.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-152" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Payments" vertex="1">
+          <mxGeometry height="44" width="98" x="1060.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-153" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Payment sandbox" vertex="1">
+          <mxGeometry height="44" width="98" x="1216.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-154" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Fleet simulator" vertex="1">
+          <mxGeometry height="44" width="98" x="1346.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-155" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="MQTT broker" vertex="1">
+          <mxGeometry height="44" width="98" x="1495.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-156" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="MQTT adapter" vertex="1">
+          <mxGeometry height="44" width="98" x="1624.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-157" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Telemetry and geofencing" vertex="1">
+          <mxGeometry height="44" width="98" x="1802.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-158" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Maintenance" vertex="1">
+          <mxGeometry height="44" width="98" x="2058.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-159" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=10;" value="Notifications" vertex="1">
+          <mxGeometry height="44" width="98" x="2225.768115942029" y="1540.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-160" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=36;height=18;fontSize=10;dashed=1;dashPattern=1 2;fillColor=none;" value="opt" vertex="1">
+          <mxGeometry height="59" width="330" x="1821.768115942029" y="845.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-161" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=10;" value="[Fault reported]" vertex="1">
+          <mxGeometry height="18" width="180" x="1896.768115942029" y="845.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-162" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=36;height=18;fontSize=10;dashed=1;dashPattern=1 2;fillColor=none;" value="opt" vertex="1">
+          <mxGeometry height="60" width="490" x="1821.768115942029" y="918.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-163" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=10;" value="[Vehicle leaves restricted zone]" vertex="1">
+          <mxGeometry height="18" width="180" x="1976.768115942029" y="918.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-164" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=36;height=18;fontSize=10;dashed=1;dashPattern=1 2;fillColor=none;" value="opt" vertex="1">
+          <mxGeometry height="130" width="330" x="1049.768115942029" y="1396.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-165" parent="1" style="text;html=1;align=center;verticalAlign=middle;fontSize=10;" value="[Payment refused or no method]" vertex="1">
+          <mxGeometry height="18" width="180" x="1124.768115942029" y="1396.8260869565217" as="geometry" />
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-166" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Book or start use of a vehicle">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="169.768115942029" y="361.82608695652175" as="sourcePoint" />
+            <mxPoint x="354.768115942029" y="361.82608695652175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-167" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Request booking (HTTPS)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="354.768115942029" y="391.82608695652175" as="sourcePoint" />
+            <mxPoint x="526.768115942029" y="391.82608695652175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-168" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Start use">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="526.768115942029" y="421.82608695652175" as="sourcePoint" />
+            <mxPoint x="662.768115942029" y="421.82608695652175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-169" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Check vehicle is available and battery is above minimum">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="662.768115942029" y="451.82608695652175" as="sourcePoint" />
+            <mxPoint x="980.768115942029" y="451.82608695652175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-170" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;dashed=1;endArrow=open;endFill=0;" value="Available">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="980.768115942029" y="481.82608695652175" as="sourcePoint" />
+            <mxPoint x="662.768115942029" y="481.82608695652175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-171" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Check rules of use">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="662.768115942029" y="510.82608695652175" as="sourcePoint" />
+            <mxPoint x="818.768115942029" y="510.82608695652175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-172" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;dashed=1;endArrow=open;endFill=0;" value="Allowed">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="818.768115942029" y="540.8260869565217" as="sourcePoint" />
+            <mxPoint x="662.768115942029" y="540.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-173" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Check payment method and unpaid charges">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="662.768115942029" y="570.8260869565217" as="sourcePoint" />
+            <mxPoint x="1109.768115942029" y="570.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-174" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;dashed=1;endArrow=open;endFill=0;" value="Allowed">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1109.768115942029" y="600.8260869565217" as="sourcePoint" />
+            <mxPoint x="662.768115942029" y="600.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-175" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Set vehicle in use">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="662.768115942029" y="630.8260869565217" as="sourcePoint" />
+            <mxPoint x="980.768115942029" y="630.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-176" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;dashed=1;endArrow=open;endFill=0;" value="Booking confirmed">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="526.768115942029" y="680.8260869565217" as="sourcePoint" />
+            <mxPoint x="354.768115942029" y="680.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-177" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Publish reading (MQTT)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1395.768115942029" y="738.8260869565217" as="sourcePoint" />
+            <mxPoint x="1544.768115942029" y="738.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-178" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Deliver reading">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1544.768115942029" y="767.8260869565217" as="sourcePoint" />
+            <mxPoint x="1673.768115942029" y="767.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-179" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Pass through TelemetryPort">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1673.768115942029" y="797.8260869565217" as="sourcePoint" />
+            <mxPoint x="1851.768115942029" y="797.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-180" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Update battery, position and state">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1851.768115942029" y="827.8260869565217" as="sourcePoint" />
+            <mxPoint x="980.768115942029" y="827.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-181" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Open maintenance ticket with SLA deadline">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1851.768115942029" y="877.8260869565217" as="sourcePoint" />
+            <mxPoint x="2107.768115942029" y="877.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-182" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Raise zone-exit alert, notify rider">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1851.768115942029" y="950.8260869565217" as="sourcePoint" />
+            <mxPoint x="2274.768115942029" y="950.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-183" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="End use at a hub">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="169.768115942029" y="1018.8260869565217" as="sourcePoint" />
+            <mxPoint x="354.768115942029" y="1018.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-184" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Request end of use (HTTPS)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="354.768115942029" y="1048.8260869565217" as="sourcePoint" />
+            <mxPoint x="526.768115942029" y="1048.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-185" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="End use at hub">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="526.768115942029" y="1078.8260869565217" as="sourcePoint" />
+            <mxPoint x="662.768115942029" y="1078.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-186" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Check hub has free space">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="662.768115942029" y="1108.8260869565217" as="sourcePoint" />
+            <mxPoint x="980.768115942029" y="1108.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-187" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;dashed=1;endArrow=open;endFill=0;" value="Free space">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="980.768115942029" y="1138.8260869565217" as="sourcePoint" />
+            <mxPoint x="662.768115942029" y="1138.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-188" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Set vehicle available at hub">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="662.768115942029" y="1213.8260869565217" as="sourcePoint" />
+            <mxPoint x="980.768115942029" y="1213.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-189" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;dashed=1;endArrow=open;endFill=0;" value="Use closed, receipt shown">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="526.768115942029" y="1243.8260869565217" as="sourcePoint" />
+            <mxPoint x="354.768115942029" y="1243.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-190" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Trip ended event (after commit)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="662.768115942029" y="1308.8260869565217" as="sourcePoint" />
+            <mxPoint x="1109.768115942029" y="1308.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-191" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;endArrow=block;endFill=1;" value="Charge payment method (HTTPS)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1109.768115942029" y="1338.8260869565217" as="sourcePoint" />
+            <mxPoint x="1265.768115942029" y="1338.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-192" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;rounded=0;labelBackgroundColor=none;dashed=1;endArrow=open;endFill=0;" value="Paid">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1265.768115942029" y="1368.8260869565217" as="sourcePoint" />
+            <mxPoint x="1109.768115942029" y="1368.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-193" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;endArrow=block;endFill=1;edgeStyle=orthogonalEdgeStyle;rounded=0;labelPosition=left;align=right;" value="Compute duration and overtime, create pending charge">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="692.768115942029" y="1168.8260869565217" />
+              <mxPoint x="692.768115942029" y="1188.8260869565217" />
+            </Array>
+            <mxPoint x="662.768115942029" y="1168.8260869565217" as="sourcePoint" />
+            <mxPoint x="662.768115942029" y="1188.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-194" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;endArrow=block;endFill=1;edgeStyle=orthogonalEdgeStyle;rounded=0;labelPosition=left;align=right;" value="Charge stays pending, user pays later">
+          <mxGeometry relative="1" x="0.2498" y="170" as="geometry">
+            <mxPoint x="170" y="-170" as="offset" />
+            <Array as="points">
+              <mxPoint x="1139.768115942029" y="1438.8260869565217" />
+              <mxPoint x="1139.768115942029" y="1458.8260869565217" />
+            </Array>
+            <mxPoint x="1109.768115942029" y="1438.8260869565217" as="sourcePoint" />
+            <mxPoint x="1109.768115942029" y="1458.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wIDJfWMLKHCPFydPSz3R-195" edge="1" parent="1" style="html=1;verticalAlign=bottom;fontSize=10;endArrow=block;endFill=1;edgeStyle=orthogonalEdgeStyle;rounded=0;labelPosition=left;align=right;" value="After 30 min the scheduler marks it unpaid">
+          <mxGeometry relative="1" x="0.1549" y="190" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1139.768115942029" y="1483.8260869565217" />
+              <mxPoint x="1139.768115942029" y="1503.8260869565217" />
+            </Array>
+            <mxPoint x="1109.768115942029" y="1483.8260869565217" as="sourcePoint" />
+            <mxPoint x="1109.768115942029" y="1503.8260869565217" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
