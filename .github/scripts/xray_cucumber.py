@@ -82,6 +82,17 @@ def test_tags(token, keys):
     return names
 
 
+def result_tag(name, tags):
+    name= name.strip()
+    if name in tags:
+        return tags[name]
+    for template, tag in tags.items():
+        parts= re.split(r"<[^>]+>", template)
+        if len(parts) > 1 and re.fullmatch(".+".join(re.escape(part) for part in parts), name):
+            return tag
+    return None
+
+
 def main(features_dir, results_file, project):
     token = call("/authenticate", body=json.dumps({"client_id": os.environ["XRAY_CLIENT_ID"],
                                                   "client_secret": os.environ["XRAY_CLIENT_SECRET"]}).encode())
@@ -103,7 +114,7 @@ def main(features_dir, results_file, project):
         kept = []
         for element in feature.get("elements", []):
             if element.get("type") == "scenario":
-                tag = tags.get(element["name"].strip())
+                tag = result_tag(element["name"], tags)
                 if not tag:
                     missing.add(element["name"])
                     continue
